@@ -1,5 +1,67 @@
 # Changelog
 
+## [v1.4.38] - 2026-11-28
+
+### Changed
+
+- **In THE STACK the floor above you is now a floor, not a label** (#421, PR #917). The mezzanine deck used
+  to stand at exactly the height of the hall's own ceiling plane, so looking up under it showed the hall
+  roof: nothing in the frame said *there is a room up there*. It now stands one quantum (0.25 m) higher
+  with its roof line unchanged, which lets the slab's underside win as a plane of its own. Measured at the
+  arrival seat on this build, the columns within 12 m that have a floor over their head go from 6 to 20 and
+  the soffit those seats actually resolve from 3,008 to 10,151 pixels, hanging 1.00-1.25 m over an eye at
+  0.50 m instead of at the 4.00 m roof. The climb up to it now turns at (4,5) rather than running four
+  quanta in a straight line, so the run no longer hands you off its far edge.
+- **A hostile between 4 and 8 m keeps the surface he has at 8 m** (#922, PR #950). The work in the last
+  release stopped him going flat across the middle of a fight; the very close end was left open, and he was
+  still flattest at the range a firefight actually happens at. Two authored numbers in the body mesh close
+  it: the near-field structure slope goes from 2.093 to 2.60 luma per screen pixel, and the ceiling's
+  projected-period gate moves from 49.7 px to the 40 px where that level reaches the ceiling, so the two
+  branches are one line again at the higher level. In THE STACK his torso seam reads 1.67 luma/px at 4 m
+  against 2.02 at 8 m, ratio 0.82, where it read 1.35 against 1.87 for a ratio of 0.73; the same walk in
+  the other two measurable rooms lands at 0.88-1.01 and 1.01-1.03. Nothing past about 17 m moves.
+- **The underside of a storey stops streaking along the ray** (#19, PR #962). That surface was the last one
+  in the ground pass answering a pixel with a single texel, and every filter built for this issue ran on the
+  level's own ceiling colour and was then overwritten by that point sample — which is why the spokes
+  survived five earlier rounds of knobs. A texel read at one point on a plane seen edge-on stretches into a
+  wedge narrowing at the vanishing point, so the underside now takes the same pair of taps (or the same
+  quartet where a pixel covers less than a texel) the ceiling body just worked out, at the same offsets, in
+  both copies of the ground pixel body. It is a mean-preserving average, so nothing is brightened and a
+  pixel covering a texel or less keeps the byte it had. Measured on this build the ceiling fan holds at
+  35 / 64 / 32 / 23 per sector — every one still at the accepted look against its own bar — with along-row
+  detail 20 / 28 / 33 / 22 where a textureless roof gives 11 / 14 / 13 / 12: quieter, and not softer.
+
+### Fixed
+
+- **A storey's far edge stops arriving as a hole** (#941, PR #955). Past the far radius a ray that left the
+  level answered with almost nothing — red 3, green 0, blue 0 — in one of the two copies of the ground pixel
+  body, while the other copy answered the same ray near 21 lumas. The missing term was the fog-weighted air
+  colour, never assigned in that copy; out where the void share saturates, every other term in it is
+  multiplied by about zero, so the one that should survive was the only survivor's source. Because queued
+  columns arrive in runs of one cell crossing, the shortfall drew one step per cell: a comb of black along
+  the far edge of a deck. That term is now assigned from the share and fog colour already in scope,
+  mirroring the row copy. At the two seats the issue names, pixels landing under luma 1.5 go from 477 and
+  277 down to none, and the frames do not get brighter to buy it (+0.1 to +0.2 luma).
+
+### What else is in this release
+
+No other merged work moved a shipped pixel. The census that kept the open deck-edge defect invisible counted
+*bands*, and a band can have four open sides a player strolls off: `node tools/view.js vert` now answers,
+per sector, what stops you when you walk into each tall drop edge. Measured on this build, 56 / 60 / 78 / 25
+tall drop edges on the four sectors, every one of them a walk-off and **zero** carrying a rail — the
+population the rail increment on #421 has to cover, which until now could not be stated (#961). The
+front page's eight frames are re-taken off the build that ships, with their captions re-measured (#958), and
+the ABATOIR 5 m seat and the edge-of-vision turn pair are attached to #922 as before/after frames taken off
+a running page (#956, #957). Both smoke lanes print `SMOKE PASSED` at the prepared head.
+
+### Still open
+
+Rails at deck edges are authored nowhere, so every raised deck edge is a walk-off; #941's far boundary still
+resolves one cell at a time where the march stops, which is now a resolution limit rather than a hole; the
+residual ceiling fan on #19 is charged to the near-field ceiling material and not to the deck's look; and
+THE STACK's authored arrival deal still fails its own placement row, a vacuity row that no height change can
+satisfy.
+
 ## [v1.4.37] - 2026-11-27
 
 ### Changed
