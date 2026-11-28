@@ -1433,14 +1433,30 @@ const MESH = (function () {
        with the ADS ramp cannot be served to the wrong pose by the geometry cache (#186's rule). */
     if (fing > 0) {
       const fs = fing * s;
+      /* #780 THE KNUCKLE ROW IS SET BY THE LENS, NOT MIRRORED BY THE HAND.
+         Both terms above carry `const w = back ? -1 : 1`, so the support hand's row was the STRONG hand's
+         row reflected: the strong hand sits outboard (x + 0.016 on the pistol) and its mirrored head at
+         -0.0245 lands on the lens side of its own fist tube, where it is the widest thing about it; the
+         support hand sits inboard (x - 0.026) and the same mirror puts its head +0.0245 INTO the gun's own
+         axis - behind the grip it wraps and behind the strong hand. What the lens got from the support hand
+         was therefore its back-of-hand barrel, one tube at one depth: the "flat plate pressed against the
+         pump" of the issue's title, and the reason #897's knuckles showed on one fist and not the other.
+         The strong-hand term is unchanged and the new one is written so it reduces to that same number for
+         back = false (`0.0245 = 0.0015 + 0.023` of fist axis to head, the tube's own radius 0.0125 + 10.5 mm
+         of proud), i.e. the two fists now put their widest line on the lens side by construction. It is a
+         `back`-gated offset, NOT a per-kind one, and every term still carries `fs = fing * s`, so at
+         `ads = 1` the row is not emitted at all and the sight picture builds the bytes `sight` and
+         `flatparity` record. */
+      const kx = x - (back ? 0.0135 : 0.0245) * fs;    // the head's near face, 10.5 mm proud of the fist tube
+      const kx2 = x - (back ? 0.0115 : 0.0225) * fs;   // and its far end, 2 mm back toward the hand's axis
       for (let k = 0; k < 4; k++) {
         const fy = (k - 1.5) * 0.0128 * fs;             // the pitch: 12.8 mm, wider than a finger
         /* The knuckle head, on the eye side of the back-of-hand barrel and 4.6 mm proud of its old surface.
            Same pitch as the finger it belongs to, so the four heads and the four fingers are one row of
            masses and not two; 9.2 mm of head against a 12.8 mm pitch leaves a 3.6 mm gap between knuckles,
            which at the hip's own ~5.7 mm / 8 px is about 5 device px of the part showing between them. */
-        b.tube(x - w * 0.0245 * fs, y + fy + 0.0035 * fs, z - 0.0225 * fs,
-          x - w * 0.0225 * fs, y + fy + 0.0030 * fs, z - 0.0155 * fs, 0.0048 * fs, 0.0042 * fs, VW.skin);
+        b.tube(kx, y + fy + 0.0035 * fs, z - 0.0225 * fs,
+          kx2, y + fy + 0.0030 * fs, z - 0.0155 * fs, 0.0048 * fs, 0.0042 * fs, VW.skin);
         b.tube(x - w * 0.0205 * fs, y + fy + 0.0035 * fs, z - 0.0205 * fs,
           x + w * 0.0060 * fs, y + fy - 0.0025 * fs, z - 0.0155 * fs, 0.0038 * fs, 0.0030 * fs, VW.skin);
       }
