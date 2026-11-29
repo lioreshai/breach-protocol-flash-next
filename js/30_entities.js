@@ -499,10 +499,40 @@ function tryMove(o, dx, dy, rad) {
    wedge probe explicitly, because the scratch object that stands in for the mover carries x and y
    only - read off that object the feet would be undefined and every probe would answer for the
    column floor, which is the subject error #833 is here to remove. */
+/* #421 WHERE THE GUARD STANDS. A guarded deck edge has no body: the far side is air at a lower floor,
+   and what stands at the lip is an author, not geometry. `slide` asks `canEnter` at the destination and
+   at two probes grown by the mover's radius, which is exactly right for a wall FACE - the disc must not
+   overlap it - and wrong for a LIP, because reading the guard at a grown probe moves its stop a whole
+   radius OUTSIDE the deck's own edge. Measured at 3841550 on level 1's `view.js props` face-graze pose:
+   a body riding a lamp's face stalled at y 14.716 needing 14.941, on a deck whose lip is the y 15.000
+   boundary and whose player radius is 0.28 - 15.000 - 0.28 = 14.720 is exactly where it stopped, and the
+   row called that a seal by the prop. So the guard is answered at the FEET - the mover's own centre,
+   where the engine keeps its z and its band - and a grown probe refused ONLY because an EK_RAIL boundary
+   stands past it is free: there is nothing there for the disc to collide with.
+   WHY THIS IS NOT THE SECOND PREDICATE (#633): the crossing answer stays `canEnter`'s alone, and the
+   centre question below is a `canEnter` call - so a walk-off is refused by the one predicate, on the
+   axis the caller is actually travelling along, which is the information `canEnter` is rightly not
+   handed. `railOnly` decides nothing; it recognises which of the three grown answers came from the
+   guard rather than from geometry, reading the same one byte the predicate reads. */
+function railOnly(fx, fy, tx, ty) {
+  const d = sideFrom(fx, fy, tx, ty);
+  return d >= 0 && !isSolid(tx, ty) && ekAt(fx, fy, d) === EK_RAIL;
+}
 function slide(o, dx, dy, rad, fz) {
   const cz = feetZ(o);                            // #893: the arc, not the column - see feetZ()
-  if (canEnter(o.x, o.y, o.x + dx + Math.sign(dx) * rad, o.y, cz) && canEnter(o.x, o.y, o.x + dx + Math.sign(dx) * rad, o.y - rad * 0.7, cz) && canEnter(o.x, o.y, o.x + dx + Math.sign(dx) * rad, o.y + rad * 0.7, cz) && !propBlocks(o.x + dx, o.y, rad, fz)) o.x += dx;
-  if (canEnter(o.x, o.y, o.x, o.y + dy + Math.sign(dy) * rad, cz) && canEnter(o.x, o.y, o.x - rad * 0.7, o.y + dy + Math.sign(dy) * rad, cz) && canEnter(o.x, o.y, o.x + rad * 0.7, o.y + dy + Math.sign(dy) * rad, cz) && !propBlocks(o.x, o.y + dy, rad, fz)) o.y += dy;
+  const sx = Math.sign(dx), sy = Math.sign(dy);
+  const feetX = canEnter(o.x, o.y, o.x + dx, o.y, cz);      // #421 the guard's own question: the centre
+  const px = o.x + dx + sx * rad;
+  if ((canEnter(o.x, o.y, px, o.y, cz) || (feetX && railOnly(o.x, o.y, px, o.y))) &&
+      (canEnter(o.x, o.y, px, o.y - rad * 0.7, cz) || (feetX && railOnly(o.x, o.y, px, o.y - rad * 0.7))) &&
+      (canEnter(o.x, o.y, px, o.y + rad * 0.7, cz) || (feetX && railOnly(o.x, o.y, px, o.y + rad * 0.7))) &&
+      !propBlocks(o.x + dx, o.y, rad, fz)) o.x += dx;
+  const feetY = canEnter(o.x, o.y, o.x, o.y + dy, cz);      // #421 after the x move, like the probes
+  const py = o.y + dy + sy * rad;
+  if ((canEnter(o.x, o.y, o.x, py, cz) || (feetY && railOnly(o.x, o.y, o.x, py))) &&
+      (canEnter(o.x, o.y, o.x - rad * 0.7, py, cz) || (feetY && railOnly(o.x, o.y, o.x - rad * 0.7, py))) &&
+      (canEnter(o.x, o.y, o.x + rad * 0.7, py, cz) || (feetY && railOnly(o.x, o.y, o.x + rad * 0.7, py))) &&
+      !propBlocks(o.x, o.y + dy, rad, fz)) o.y += dy;
 }
 /* The eight compass directions at unit length, so a direction is a DIRECTION and the probe length
    stays the command's own - the question is "could this mover have gone anywhere at all with the step
