@@ -5007,10 +5007,23 @@ if (MODE === 'vert') {
      THE CENSUS IS FALSIFIABLE IN BOTH DIRECTIONS: it prints the population it scored (climb cells, and
      lamps / crates / barrels per sector, split dealt against authored), so a run that finds no
      violation cannot have found it by scoring nothing - the population row goes red on its own.
-     AUTHORED IS NAMED, NOT COUNTED (#834 criterion 4): a prop whose cell came from a plan glyph carries
-     `plan` and is reported as authored, because a plan putting a lamp on a stair is a decision, while
-     the generator doing it is the defect. THE ARMS: `git stash` the placement predicate in js/20_level
-     .js's clearSpot (spotOk) and the dealt columns come back non-zero on the sectors that deal stairs. */
+     AUTHORED IS COUNTED (#951 retires #834 criterion 4's exemption). A prop whose cell came from a plan
+     glyph carries `plan` and is NAMED as authored on the example, but it is counted: on a flight one cell
+     wide the question "who placed the post?" is invisible to the player, because a sealed stair is a
+     sealed stair either way. #834 exempted the four authored `L` marks of THE STACK and the row printed
+     `ok` while all four sealed the level's only route (issue #951's table: no free disc centre in any of
+     them, at every seed); the exemption is now a label and the number is scored. A plan that really must
+     stand a post on a climb is still nameable - `AUTHCLIMB.stuck` prints the cell and the reason the walk
+     found nowhere to go, and the route the flight uses instead - but it is not exempt.
+     THE SECOND ORACLE IS THE PLAYER'S QUESTION, NOT THE GENERATOR'S. `climbCellAt` answers "is this cell
+     part of a route?"; what the player asks is "can I get past this cell?". `sealsRoute` sweeps the MOVER
+     CENTRE across the fixture's own cell over the span the walls allow (half a cell minus the player
+     radius, per axis, so a cell with no wall on one side can be passed beside the post) and asks the
+     SHIPPED movement predicate `propBlocks(x, y, PR, feet)`. A fixture with no free centre is a sealed
+     route whatever its cell's kind is, and the row goes red on that count alone. THE ARMS: (a) `git
+     stash` the placement predicate in js/20_level.js's `bodyOk` and the dealt columns come back non-zero
+     on the sectors that deal stairs; (b) delete the authored walk block in `buildAuthored` and THE STACK
+     comes back with 4 authored fixtures on a climb, 4 sealed cells and exit 1. */
   console.log('fixtures on a climb (#834)');
   for (let li = 0; li < NL; li++) {
     const f = run(`(function(){
@@ -5019,7 +5032,7 @@ if (MODE === 'vert') {
       let climb = 0;
       for (let i = 0; i < N * N; i++) if (!cell[i] && climbCellAt(i % N, (i / N) | 0)) climb++;
       const seen = {lamp: 0, crate: 0, barrel: 0}, bad = {lamp: 0, crate: 0, barrel: 0};
-      let auth = 0, srcd = 0; const ex = [], byN = {};
+      let auth = 0, srcd = 0, seal = 0; const ex = [], byN = {};
       /* #834 CRITERION 4, AS A MEASUREMENT AND NOT A FLAG. A fixture that must stand on a climb FOR A
        REASON is named rather than counted, and the reason here is two facts the probe can check: (a) a
        disc-less source stands at the fixture's own cell, so the mesh IS the lamp that lights the deck
@@ -5034,6 +5047,26 @@ if (MODE === 'vert') {
        expected to have walked there. THE FLOOR IS 0 on every sector now: what used to be carried by
        FLOOR = [1,1,1,0] is carried by these two clauses, so a deal that puts a footprint on a climb for
        no reason at all goes RED at zero rather than at one. */
+      /* #951: CAN A MOVER GET PAST THIS CELL AT ALL. The sweep is the issue's own measurement: the mover
+         centre crosses the fixture's cell within the span the two walls leave (0.5 - 0.28 = 0.22 m on a
+         one-cell flight), at the feet the fixture itself stands at, and the answer comes from the shipped
+         propBlocks. Every sample blocked = the post is a wall, not scenery. A cell open on one side is
+         passed beside the post, so this says nothing about a fixture in a room - which is the point: the
+         predicate is about ROUTES, and it is asked of every solid fixture, dealt or authored. PRAD is the
+         shipped disc radius, read off the one call site (js/30_entities.js tryMove(P, ..., 0.28)). THIS
+         BLOCK IS INSIDE A TEMPLATE LITERAL: a backtick here ends the string and the probe dies at load. */
+      const PRAD = 0.28;
+      const sealsRoute = p => {
+        if (propFootR(p) <= 0 || p.dead) return false;
+        const cx = p.x | 0, cy = p.y | 0, feet = floorAt(p.x, p.y);
+        const wall = (x, y) => (x < 0 || y < 0 || x >= MW || y >= MH) || !!MAP.cell[y * MW + x];
+        const ax = wall(cx - 1, cy) ? 0.5 - PRAD : 1, ay = wall(cx, cy - 1) ? 0.5 - PRAD : 1;
+        const bx = wall(cx + 1, cy) ? 0.5 - PRAD : 1, by = wall(cx, cy + 1) ? 0.5 - PRAD : 1;
+        for (let sy2 = -ay; sy2 <= by + 1e-9; sy2 += 0.11)
+          for (let sx2 = -ax; sx2 <= bx + 1e-9; sx2 += 0.11)
+            if (!propBlocks(cx + 0.5 + sx2, cy + 0.5 + sy2, PRAD, feet)) return false;
+        return true;
+      };
       const srcAt = p => LIGHTS.some(L => L.ovl && L.noglow &&
         Math.abs(L.x - p.x) < 0.35 && Math.abs(L.y - p.y) < 0.35);
       const deckCellOffRoute = p => {
@@ -5057,8 +5090,18 @@ if (MODE === 'vert') {
       for (const p of PROPS) {
         const k = p.kind; if (!seen.hasOwnProperty(k)) continue;
         seen[k]++;
+        const sealed = sealsRoute(p);
+        if (sealed) { seal++; if (ex.length < 2) ex.push(k + ' (SEALS the cell: no free disc centre at '
+          + (p.x | 0) + ',' + (p.y | 0) + (p.plan ? ', authored by the plan' : '') + ')'); }
         if (!climbCellAt(p.x, p.y)) continue;
-        if (p.plan) { auth++; if (ex.length < 2) ex.push(k + ' (authored) ' + (p.x | 0) + ',' + (p.y | 0)); continue; }
+        if (p.plan) {
+          auth++; bad[k]++;
+          byN['authored plan mark' + (sealed ? ', sealing the route' : '')] =
+            (byN['authored plan mark' + (sealed ? ', sealing the route' : '')] || 0) + 1;
+          if (ex.length < 2) ex.push(k + ' (authored' + (sealed ? ', SEALS the route' : '') + ') '
+            + (p.x | 0) + ',' + (p.y | 0));
+          continue;
+        }
         if (k === 'lamp' && p.ovl && srcAt(p) && !deckCellOffRoute(p)) {
           srcd++;
           if (ex.length < 2) ex.push(k + ' (its own light source, no cell off it on the deck) ' + (p.x | 0) + ',' + (p.y | 0));
@@ -5072,7 +5115,7 @@ if (MODE === 'vert') {
         if (ex.length < 2) ex.push(k + ' (' + by + ') ' + (p.x | 0) + ',' + (p.y | 0) + ' fz=' + MAP.fz[(p.y | 0) * N + (p.x | 0)]);
       }
       const lightBad = LIGHTS.filter(L => !cell[(L.y | 0) * N + (L.x | 0)] && climbCellAt(L.x, L.y)).length;
-      return {N: N, name: LEVELS[${li}].name, climb: climb, seen: seen, bad: bad, auth: auth, srcd: srcd, ex: ex, byN: byN, off: PROPSOFF, fix: PROPSCLIMB,
+      return {N: N, name: LEVELS[${li}].name, climb: climb, seen: seen, bad: bad, auth: auth, srcd: srcd, seal: seal, ex: ex, byN: byN, off: PROPSOFF, fix: PROPSCLIMB, authfix: AUTHCLIMB,
         lightBad: lightBad, open: (() => { let n = 0; for (let i = 0; i < N * N; i++) if (!cell[i]) n++; return n; })()};
     })()`);
     const nSeen = f.seen.lamp + f.seen.crate + f.seen.barrel;
@@ -5091,7 +5134,9 @@ if (MODE === 'vert') {
        turned into a step crossing, which is `PROPSCLIMB` below and is what L0's barrel at 22,10 fz=8 and
        L2's lamp at 12,22 were. The row goes red the day a deal puts one of THOSE back. */
     const FLOOR = [0, 0, 0, 0];
-    const ok = !vac && nBad <= FLOOR[li];
+    // #951: a fixture that leaves NO free disc centre in its own cell is a sealed route, and a sealed
+    // route has no floor. This clause cannot be widened: the population it scored is printed beside it.
+    const ok = !vac && nBad <= FLOOR[li] && f.seal === 0;
     bad += ok ? 0 : 1;
     console.log('  level ' + li + ' ' + f.name + ' ' +
       (vac ? 'VACUOUS: ' : '') +
@@ -5099,7 +5144,9 @@ if (MODE === 'vert') {
       `(lamps ${f.seen.lamp}, crates ${f.seen.crate}, barrels ${f.seen.barrel}) - ` +
       `on a climb ${nBad} (lamps ${f.bad.lamp}, crates ${f.bad.crate}, barrels ${f.bad.barrel}) ` +
       `against the measured floor ${FLOOR[li]}${nBad > FLOOR[li] ? ' FAIL' : ''}` +
-      `${f.auth ? ', plus ' + f.auth + ' AUTHORED by the plan (named, not counted)' : ''}` +
+      `${f.auth ? ' | ' + f.auth + ' AUTHORED by the plan, COUNTED (the label says who placed it, not whether it counts)' : ''}` +
+      `${f.seal ? ' | ' + f.seal + ' fixture(s) SEAL their cell: no free centre for a 0.28 m disc swept across it' : ''}` +
+      `${f.authfix && f.authfix.cand ? ' | authored climb clause: ' + f.authfix.cand + ' mark(s) on a route, ' + f.authfix.moved + ' walked off it, ' + f.authfix.stuck + ' with nowhere to go' + (f.authfix.stuck ? ' at ' + JSON.stringify(f.authfix.at) : '') : ''}` +
       `${f.lightBad ? ' | ' + f.lightBad + ' light source(s) on a climb, which blocks nothing' : ''}` +
       `${f.srcd ? ' | ' + f.srcd + ' deck lamp(s) that ARE their own light source with no cell off the route on their deck (named, not counted: criterion 4)' : ''}` +
       (Object.keys(f.byN).length ? ' | placed by ' + Object.keys(f.byN).map(k => k + ' ' + f.byN[k]).join(', ') : '') +

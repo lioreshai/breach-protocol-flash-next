@@ -369,6 +369,9 @@ let PROPSOFF = { cand: 0, moved: 0, stuck: 0, at: [] };
 /* #834: the counters for the clause that asks the climb question LAST, once the grid is final. See the
    block at the end of genLevel's attempt. `view.js vert` reads these; nothing renders them. */
 let PROPSCLIMB = { cand: 0, moved: 0, stuck: 0, at: [] };
+/* #951: the same counters for the AUTHORED plan's marks, which the generated path's `PROPSCLIMB` clause
+   never sees because `buildAuthored` returns before it. `view.js vert` reads these; nothing renders them. */
+let AUTHCLIMB = { cand: 0, moved: 0, stuck: 0, at: [] };
 
 const cellIdx = (x, y) => (y | 0) * MW + (x | 0);
 
@@ -3949,6 +3952,55 @@ function buildAuthored(li) {
   const sang = seatFacing(sp[0], sp[1], cfgL.seatAng);   // #421: derived UNLESS the level declares seatAng
   placeWallFixtures(cfgL, sp, sang);              // #400: the authored finale gets walls too
   rankLoudProps(sp[0], sp[1], sang);              // #695 take two: no occluding crate on the finale's centre line
+  /* #951: AN AUTHORED MARK MAY NOT SEAL A ROUTE, AND THE LIGHT MAY STAY WHERE THE PLAN PUT IT.
+     A flight in this level is ONE cell wide and a lamp post is `FOOT.lamp * 0.95 + the player's 0.28`
+     = 0.442 m across, wider than the 0.22 m the two walls leave for a mover centre, so a post standing
+     inside a stairwell does not decorate the climb, it ENDS it: `tryMove` stops at the cell boundary and
+     the deck above is unreachable, and `propTopZ` 0.80 against PROP_STEP_UP 0.75 makes the post too tall
+     to mantle, so it is a wall and not a handhold. Measured on the released bytes at the four `L` marks
+     (4,5) (13,9) (2,12) (2,16) at every seed, because a plan's marks are plan marks (#834's table).
+     The fix is the dealt path's own `bodySpot` walk (#834) applied to `p.plan` props: a CHEBYSHEV RING
+     WALK OUTWARD FROM THE MARK'S OWN CELL that draws nothing and rolls no dice, so the level downstream
+     of a moved post is the level the plan describes and the level is not re-dealt. It runs HERE, after
+     every pass that can move a body and after the grid is final, for the same reason `PROPSCLIMB` runs
+     last in the generated path: a walk that runs earlier can be undone by a later write or a later
+     relocation, and a climb question asked in the middle of the build answers the middle, not the game.
+     WHAT MOVES IS THE FOOTPRINT, NOT THE SOURCE. `LIGHTS` blocks nothing - it is a value in a lightmap -
+     and a stairwell whose treads are lit is the picture the lighting passes were written to deliver, so
+     the pool keeps standing in the stairwell the plan lit while the post steps onto the nearest deck
+     that is not part of the route. That is the split #834 already ships for dealt lamps (`clearSpot`
+     for the source, `bodySpot` for the body), and it is why `alt`, `exposure` and `contrast` cannot see
+     this change: no source, strength, radius or band rule is touched.
+     The destination refuses a wall, a cell another fixture / pickup / body already owns, the spawn
+     square and the exit pad, so a walk buys a route without plugging another one. */
+  {
+    AUTHCLIMB = { cand: 0, moved: 0, stuck: 0, at: [], log: [] };
+    const claimed = new Set([sy * N + sx, ey * N + ex]);
+    for (const q of PROPS) claimed.add((q.y | 0) * N + (q.x | 0));
+    for (const q of PICKUPS) claimed.add((q.y | 0) * N + (q.x | 0));
+    for (const q of ENEMIES) if (!q.dead) claimed.add((q.y | 0) * N + (q.x | 0));
+    for (const p of PROPS) {
+      if (!p.plan || !climbCellAt(p.x, p.y)) continue;
+      AUTHCLIMB.cand++;
+      const cx = p.x | 0, cy = p.y | 0;
+      let dest = null;
+      for (let r = 1; r <= 6 && !dest; r++)
+        for (let dy = -r; dy <= r && !dest; dy++) for (let dx = -r; dx <= r && !dest; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const nx = cx + dx, ny = cy + dy;
+          if (nx < 1 || ny < 1 || nx >= N - 1 || ny >= N - 1) continue;
+          const i = ny * N + nx;
+          if (cell[i] || claimed.has(i) || climbCellAt(nx, ny)) continue;
+          dest = [nx, ny];
+        }
+      if (!dest) { AUTHCLIMB.stuck++; AUTHCLIMB.at.push([cx, cy, p.kind]); continue; }
+      claimed.add(dest[0] * N + dest[1]);
+      p.x = dest[0] + 0.5; p.y = dest[1] + 0.5; p.z = floorAt(p.x, p.y);
+      p.yaw = propYaw(p.x, p.y); p.climbFixed = 1;
+      AUTHCLIMB.log.push([cx, cy, dest[0], dest[1], p.kind]);
+      AUTHCLIMB.moved++;
+    }
+  }
   exitX = ex + 0.5; exitY = ey + 0.5;
   P.x = sp[0]; P.y = sp[1]; P.ang = sang; P.vx = P.vy = 0; P.z = floorAt(sp[0], sp[1]);  // probes read P
   buildTint();
@@ -6153,6 +6205,7 @@ function genLevel(li) {
        barrel dealt by a distance rule - is what this clause removes. */
     {
       PROPSCLIMB = { cand: 0, moved: 0, stuck: 0, at: [] };
+      AUTHCLIMB = { cand: 0, moved: 0, stuck: 0, at: [] };   // #951: this deal has no plan marks; do not report the last authored sector's
       const fzSeat = MAP.fz[((seat[1] | 0) * N) + (seat[0] | 0)];
       const eyeZ = floorAt(seat[0], seat[1]) + cfg.eye;
       const onSightLine = (x, y) => {
