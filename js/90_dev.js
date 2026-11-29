@@ -290,6 +290,19 @@
        the same frame as `DEV.set('gndfade', 0)` (identical floor-streak digits on all four sectors, #952).
        To restore the shipped fetch exactly, set 1. */
     if (name === 'gndwalk') { GWALK = value === undefined ? 1 : value | 0; return { gndwalk: GWALK }; }
+    /* #952 take twenty-one's A/B. 0 (shipped) = the coarse share's two ends are read as WHOLE texels of
+       their level, which is what the shipped deck is. 1 = the same two ends, each read as a bilinear
+       quartet in its own level, so the box no longer snaps to a coarse texel boundary. Measured: one point
+       of floor streak on all four grazing sectors (30/37/49/39 -> 29/36/48/37), the same null take fifteen's
+       depth produced - so the texel phase is not what combs the deck, and this stays an arm, not a fix
+       (js/40_render.js, take twenty-one). */
+    if (name === 'gndbox') {
+      /* No-argument READS, it does not switch - the rule #969 set for `gndwalk`, so asking the page what
+         the fetch runs cannot silently move the picture to the arm. */
+      if (value === undefined) return { gndbox: GCBX };
+      GCBX = value ? 1 : 0;
+      return { gndbox: GCBX };
+    }
     /* #19 take sixteen's A/B. 1 (shipped) = a CEILING pixel's un-carried footprint share goes to its own
        chain's mean instead of to one coarser texel: w = 1 - min(1, 1/F) on the pixel's own F, so a pixel
        whose footprint is one texel or less keeps main's fetch exactly. 0 = main's ceiling, walk included. */
