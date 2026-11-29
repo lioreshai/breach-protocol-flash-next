@@ -1043,6 +1043,57 @@ function blocked(ax, ay, bx, by) {
   for (let i = 1; i < n; i++) { const t = i * st / d; if (isSolid(ax + dx * t, ay + dy * t)) return true; }
   return false;
 }
+/* #953 THE EDGE QUESTION FOR A BODY THAT WALKS NOWHERE. The eye asks an edge through `bandExitT`, the
+   feet through `canEnter`, and both read the ONE stored kind `linkBoundaries` writes to `MAP.ek` (#633).
+   The two consumers added last never asked at all: `updateProjectiles` tested `isSolid(nx, ny)` - two
+   dimensions, and a raised band is not solid - and `explode` gated damage on a floor DELTA, a height
+   comparison no byte in `MAP.vb` or `MAP.ek` makes. Both answers disagreed with the face the frame
+   paints (measured on the deploy at a 1.00 m riser: eye blocked, feet blocked, round stops at t 0.80,
+   grenade crosses at 8.03 and its blast is cancelled both ways by the 2*ZQ window).
+   This is the same stored kind, asked by a body that has no radius and no gait: the boundary the step
+   crosses is read from `MAP.ek`, and it stops the body unless the body is already ABOVE the higher
+   lip - which is exactly `bandExitT`'s riser rule (the round stops when its z is under the entered
+   column's floor and carries on over it) and `canEnter`'s airborne arm lifted into one line. It reads
+   no new number and it does NOT test solidity: the callers keep their own wall terms, so on a generated
+   level - every floor 0, every boundary EK_ROOM, nothing above anything - both terms are inert and the
+   answers are the ones those callers already gave. That inertness is the control, not a tolerance.
+   KNOWN GAP, stated rather than papered: an EK_RAIL edge (guard geometry, no author on main - #421)
+   stops a grounded body but lets one at the deck line over it, because "how tall is the guard" is the
+   picture decision #421 owns and this line invents no height for it. */
+function edgeStop(fx, fy, tx, ty, z) {
+  const gx = fx | 0, gy = fy | 0;
+  if ((tx | 0) === gx && (ty | 0) === gy) return false;            // no boundary inside the step
+  if (!MAP.ek) return false;                                      // no kind store: isSolid is the whole story
+  const dx = (tx | 0) - gx, dy = (ty | 0) - gy;
+  for (let d = 0; d < 4; d++) {
+    const ad = DIRX[d] ? DIRX[d] : DIRY[d], sgn = DIRX[d] || DIRY[d];
+    const delta = DIRX[d] ? dx : dy;
+    if (!delta || (delta > 0) !== (sgn > 0)) continue;             // this axis did not cross this edge
+    const k = ekAt(gx, gy, d);
+    if (!k || (k & EK_WALK)) continue;              // deck, tread, an edge you can step off: go
+    const nx = gx + DIRX[d], ny = gy + DIRY[d];
+    const lip = Math.max(floorAt(gx + 0.5, gy + 0.5), floorAt(nx + 0.5, ny + 0.5));
+    if (!(z > lip)) return true;                                  // at or under the higher lip: the face
+  }
+  return false;
+}
+/* The blast's own version: the shock travels the deck the blast stands on, so it is asked once per
+   boundary between the blast and the body, at the BLAST's floor - never as a delta between two floors,
+   which is the window a 1.00 m riser fell straight through (#105's fix, right in intent, wrong in
+   arithmetic: it cancelled EVERY damage term across any slab over 0.50 m and passed a shock through a
+   same-floor edge that blocks the eye). Flat: every floor equal, every kind EK_ROOM, inert. */
+function shockClear(ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy);
+  if (d < 1e-4) return true;
+  const z = floorAt(ax, ay), st = 0.14, n = (d / st) | 0;
+  let px = ax, py = ay;
+  for (let i = 1; i <= n; i++) {
+    const t = Math.min(i * st, d) / d, x = ax + dx * t, y = ay + dy * t;
+    if (edgeStop(px, py, x, y, z)) return false;
+    px = x; py = y;
+  }
+  return true;
+}
 function los(ax, ay, bx, by) { return !blocked(ax, ay, bx, by); }
 /* A raised band is not SOLID, so the march above walks straight through a slab of floor whose riser the
    wall pass paints and whose boundary byte makes it impassable: an enemy behind a platform saw through

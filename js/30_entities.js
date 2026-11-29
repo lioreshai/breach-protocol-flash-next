@@ -351,8 +351,16 @@ function explode(x, y, z, radius, dmg, ownDmg) {
   // band - a grenade's mid-air p.z at :540, a literal 0.55 for a chained barrel at :564 - so
   // gating on |dz| would have quietly disarmed every airburst. Comparing the two columns' floors
   // leaves a flat level bit-identical (every floor is 0) and makes a slab over 2*ZQ stop the shock.
-  const bf = floorAt(x, y);                                // the band the blast is in
-  const banded = (fx, fy) => Math.abs(floorAt(fx, fy) - bf) <= 2 * ZQ;
+  /* #953 THE WINDOW BECOMES AN EDGE. The 2*ZQ floor delta this line used to read was #105's fix, and it
+     was right about the world and wrong about the arithmetic: it asked HOW FAR APART two columns are, so
+     a 1.00 m riser - a face that stops the eye, the round and the feet - fell through it and cancelled
+     EVERY damage term on both sides, while a same-floor boundary whose slab the #189 ceiling pass paints
+     let the shock walk straight through on the 2-D `los` inside it. `shockClear` asks the stored kind of
+     each boundary the shock crosses instead, at the blast's own deck: EK_ROOM/EK_STEP/EK_DROP carry it,
+     EK_CLIFF and EK_WALL stop it. Flat levels are inert by construction (every floor equal, every kind
+     EK_ROOM), which is the control, and smoke's V4 (a body 2.00 m up is spared) and V7 (a body on the
+     blast's own band still takes its 50.6) are the two directions it must not be bought with. */
+  const banded = (fx, fy) => shockClear(x, y, fx, fy);
   for (const e of ENEMIES) {
     if (e.state === 'dead') continue;
     const d = Math.hypot(e.x - x, e.y - y);
@@ -1039,7 +1047,15 @@ function updateProjectiles(dt) {
     p.t -= dt;
     p.vz -= (p.kind === 'gren' ? 6.4 : 0.9) * dt;
     const nx = p.x + p.vx * dt, ny = p.y + p.vy * dt, nz = p.z + p.vz * dt;
-    if (isSolid(nx, ny)) {
+    /* #953 THE ARC OBEYS THE EDGE. This test was `isSolid(nx, ny)` - two dimensions, and a raised band is
+       not solid - so a grenade crossed the boundary the frame paints as a face, the eye and the round and
+       the feet all refuse, and its z then snapped to the deck column's floor plane (measured on the
+       deploy, SECTOR 4, cells 7,17 -> 8,17 at a 1.00 m riser: 7.97,-0.63 -> 8.03,+0.08 while a round
+       aimed along the same line stops at t 0.80). `edgeStop` asks the SAME stored kind canEnter and
+       bandExitT ask, so one edge answers one way to all five consumers; a body already above the higher
+       lip still goes over it, which is the rule the shot's kind-2 stop already applies. Flat and even:
+       every boundary EK_ROOM, so this arm never fires and the track is byte-for-byte the old one. */
+    if (isSolid(nx, ny) || edgeStop(p.x, p.y, nx, ny, p.z)) {
       if (p.kind === 'gren') { p.vx *= -0.45; p.vy *= -0.45; p.vz += 1.2; burstParts(p.x, p.y, p.z, 3, 1.2, '#ffd08a', 0.2, 0.04, true, 0.6); }
       else { popOrb(p); PROJ.splice(i, 1); continue; }
     } else { p.x = nx; p.y = ny; }

@@ -5791,6 +5791,108 @@ if (MODE === 'sight') {
         + ' command and no chase direction can move this body at all - the row fails there, whichever way it wants to go'
         + (WC.bodyMoved > 0.2 ? '' : ' - FROZEN, which is the shipped defect')
         : 'the sweep found no wedge on this level, so the body has nowhere to be seated - VACUOUS');
+    /* #953 ONE EDGE, ONE KIND, FIVE ANSWERS - the two consumers that were added last. The eye asks an
+       edge through losZ, the feet through canEnter, the round through bandExitT; the arc tested
+       isSolid(nx,ny) - two dimensions, and a raised band is not solid - and the blast gated damage on a
+       floor DELTA of 2*ZQ, a height comparison no byte makes. Measured on the deployed v1.4.37 bytes at
+       a 1.00 m riser (SECTOR 4, cells 7,17 -> 8,17): the eye blocked, the feet blocked, a round stopped
+       at t 0.80, and the grenade's own track ran 7.97,-0.63 -> 8.03,+0.08 straight through the face the
+       frame paints, after which its blast was cancelled on BOTH sides by the window.
+       Both rows build one lane, author one band across it, and ask the arc, the orb and the blast the
+       same question in both directions, so neither answer can be bought by closing everything: the
+       riser must stop the arc AND hold its blast, and the walk-off lip must let BOTH through - which is
+       the stored kind talking (EK_CLIFF stops, EK_DROP is walkable), not a gate that never opens.
+       SABOTAGE: revert the obstacle test in js/30_entities.js to `isSolid(nx, ny)` and the riser arm
+       prints crossed 1 with the grenade standing in the deck column, on this same deal; put the 2*ZQ
+       delta back and both blast terms read zero damage in both directions. Neither is hypothetical -
+       those two lines are the bytes this row was written against. */
+    const PJ = run(`(function(){
+      const out = {skip: null};
+      let lane = null;
+      for (let y = 2; y < MH - 2 && !lane; y++) for (let x = 2; x < MW - 9 && !lane; x++) {
+        let n = 0; for (let k = 0; k < 8; k++) if (!MAP.cell[y * MW + x + k]) n++;
+        if (n >= 8) lane = {x: x + 0.5, y: y + 0.5};
+      }
+      if (!lane) { out.skip = 'no 8-cell straight run on this level'; return out; }
+      startLevel(${li}, true);
+      const en = ENEMIES[0];
+      if (!en) { out.skip = 'no enemy generated'; return out; }
+      ENEMIES.length = 0; ENEMIES.push(en);            // the cast is out of the lane, not merely asleep
+      const lx = lane.x | 0, ly = lane.y | 0, B = lx + 4;   // the boundary plane the arc must not cross
+      const fz0 = MAP.fz.slice();
+      const arm = (dq) => {
+        for (let i = 0; i < MAP.fz.length; i++) MAP.fz[i] = fz0[i];
+        for (let k = 4; k <= 7; k++) MAP.fz[ly * MW + lx + k] += dq;
+        linkBoundaries();
+        const sx = lx + 2.5, sy = lane.y, tx = lx + 5.5;
+        const o = {kind: ekName(ekAt(lx + 3, lane.y, 0)), f0: floorAt(sx, sy), f1: floorAt(tx, sy)};
+        /* the arc: thrown flat and low at the face, stepped by the real updateProjectiles, tracking
+           whether it ever stands in the far column and how far out its nose got */
+        PROJ.length = 0;
+        PROJ.push({kind: 'gren', x: sx, y: sy, z: floorAt(sx, sy) + 0.30, vx: 6.0, vy: 0, vz: 0.1,
+          t: 3.0, tex: PROP.grenade, scale: 0.2});
+        let cross = 0, mx = sx, stopx = sx;
+        for (let f = 0; f < 90; f++) {
+          updateProjectiles(1 / 60);
+          if (!PROJ.length) break;
+          const p = PROJ[0];
+          if ((p.x | 0) >= B) cross = 1;
+          if (p.x > mx) { mx = p.x; stopx = p.x; }
+        }
+        o.crossed = cross; o.nose = +mx.toFixed(2); o.plane = B;
+        PROJ.length = 0;
+        /* the orb, same line, same altitude: it pops on the face, so "did it cross" is where PROJ lost it */
+        PROJ.push({kind: 'orb', x: sx, y: sy, z: floorAt(sx, sy) + 0.30, vx: 6.0, vy: 0, vz: 0.1,
+          t: 3.0, tex: PROP.orb[0], scale: 0.42, dmg: 0, src: null});
+        let opop = 0, omx = sx;
+        for (let f = 0; f < 90; f++) {
+          updateProjectiles(1 / 60);
+          if (!PROJ.length) { opop = 1; break; }
+          if (PROJ[0].x > omx) omx = PROJ[0].x;
+        }
+        o.orbPopped = opop; o.orbX = +omx.toFixed(2); PROJ.length = 0;
+        /* the blast, both bodies at once: one on the FAR side of the edge, one on the blast's OWN band
+           behind it. The second is the vacuity control - a gate that only closes passes the first term. */
+        const put = (x, hp) => { en.x = x; en.y = sy; en.z = floorAt(x, sy); en.state = 'idle';
+          en.alert = false; en.dead = false; en.vx = en.vy = 0; en.hp = hp; };
+        const ex = lx + 3.5;
+        put(lx + 3.5, 1e6);
+        o.kindAt = ekName(ekAt((ex | 0), ly, 0));
+        put(tx, 100); const far0 = en.hp; const farOnDeck = tx;
+        put(sx, 100); const near0 = en.hp;
+        put(farOnDeck, 100);
+        P.x = lx + 0.5; P.y = lane.y; P.z = floorAt(P.x, P.y); P.hp = 0; P.deadT = 1;   // the player is out
+        const log0 = Math.random;
+        explode(ex, sy, floorAt(ex, sy) + 0.1, 3.4, 90, 0);              // the far body only: blast on the near band
+        o.farHp = +en.hp.toFixed(1);
+        put(sx, 100);
+        explode(ex, sy, floorAt(ex, sy) + 0.1, 3.4, 90, 0);              // the same-band body: the control
+        o.nearHp = +en.hp.toFixed(1);
+        o.far0 = far0; o.near0 = near0;
+        return o;
+      };
+      out.up = arm(4);      // the far deck a metre ABOVE the shooter: EK_CLIFF, a face
+      out.dn = arm(-4);     // the far deck a metre BELOW: EK_DROP, a lip you walk off
+      for (let i = 0; i < MAP.fz.length; i++) MAP.fz[i] = fz0[i];
+      linkBoundaries();
+      return out; })()`);
+    if (PJ.skip) row(`L${li} arc and blast rows`, false, PJ.skip + ' - VACUOUS');
+    else {
+      const u = PJ.up, d = PJ.dn, ef2 = v => (+v).toFixed(2);
+      row(`L${li} a grenade and its blast stop at the band the eye, feet and round stop at`,
+        u.crossed === 0 && u.nose <= u.plane && u.orbPopped === 1 && u.orbX <= u.plane && u.farHp >= 100,
+        `riser ${u.kindAt} ${ef2(u.f0)} -> ${ef2(u.f1)} at x ${u.plane}: grenade crossed ${u.crossed}, nose ${ef2(u.nose)}; `
+        + `orb popped ${u.orbPopped} at ${ef2(u.orbX)}; body one band past the face hp ${u.far0} -> ${u.farHp}  `
+        + '| the same edge blocks losZ, canEnter and bandExitT (smoke V15, sight slab rows), so an arc that '
+        + 'crosses it is a fourth answer to one edge  | SABOTAGE: the obstacle test back to isSolid(nx,ny) reads '
+        + 'crossed 1 with the nose past the plane on this deal; the 2*ZQ window back reads farHp 0 in both arms');
+      row(`L${li} a walk-off lip is the SAME kind answer for the arc and the blast, not a closed gate`,
+        d.crossed === 1 && d.nearHp < 100 && d.farHp < 100,
+        `lip ${d.kindAt} ${ef2(d.f0)} -> ${ef2(d.f1)}: grenade crossed ${d.crossed} to ${ef2(d.nose)}, orb popped `
+        + `${d.orbPopped} at ${ef2(d.orbX)}; far body ${d.far0} -> ${d.farHp}, same-band control ${d.near0} -> ${d.nearHp}  `
+        + '| EK_DROP is in EK_WALK, so the arc and the shock both go where the feet go; the same-band term is the '
+        + 'vacuity control - a blast that damages nothing anywhere passes the row above and fails here');
+    }
   }
   console.log(bad ? `SIGHT ${bad} FAILURES` : 'SIGHT ok - hit tests follow the body they hit');
   process.exit(bad ? 1 : 0);
