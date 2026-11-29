@@ -1299,7 +1299,24 @@ const MESH = (function () {
      revealing anything; the bar on that weapon is a placement problem (#780's other lever, a round part
      nearer the eye than the box carrying it), not a thinner slab. The shotgun has 40 mm of pump behind
      the row, which is why the same 0.40 there is what makes the gaps read. */
-  const VMFIST = { pistol: 0.14, shotgun: 0.40, rifle: 0.40 };
+  /* #780 THE RIFLE'S FIST GIVES UP LESS OF ITS OWN RADIUS, 0.40 -> 0.35. This is the FATTENING direction and
+     it is the one the two earlier passes never ran: every arm swept against this constant went THINNER
+     (0.60 / 0.75), which shrinks the tube and therefore shrinks the hand - hip fist paint fell 963 -> 899 /
+     847 px and the `grip` share rose only because there was less hand to place. At 0.35 the hip fist shows
+     MORE hand AND MORE contact: the `hands` row's hip fist paint goes 963 -> 976 px and `grip`'s on-weapon
+     mass 2708 -> 2721 px of 3671 -> 3697, i.e. the 73.8 % the round handguard (#901) cost this weapon is
+     given back by 0.2 pp without taking a pixel of fist away. `rounds` is unmoved at 1172 px MET against its
+     own 8 % bar - a fatter tube covers nothing new because the row's ceiling on this gun is the gun's own
+     housing, not the hand (delete every hand prism at the setter and it still reads 1171 px).
+     WHY NOT 0.30, which measures better on both counts (995 px fist, 2738 on-metal): the knuckle heads sit at
+     a fixed 13.5 mm off the hand's axis while the tube's own radius is 18.5 * (1 - VMFIST) mm, so below about
+     0.27 the fattened tube swallows the row that is this issue's criterion 2 - at 0.30 the heads stand only
+     0.55 mm proud of it, against 1.5 mm here. The fist is the mass the knuckles must come out OF.
+     HIP-ONLY by construction, like every other term in `vHand`: `fth` is `1 - VMFIST * fing` and `fing`
+     carries `(1 - ads)`, so at `ads = 1` this is exactly 1.0 and the sight picture builds the bytes `sight`
+     and `flatparity` record - the ADS fist / gun-only counts come back main's to the pixel. Per kind, no
+     fallback, like `VMGRIP` and `VMHSIZE`. */
+  const VMFIST = { pistol: 0.14, shotgun: 0.40, rifle: 0.35 };
   /* #780 THE CARRIED ROUND PART COMES Nearer THE EYE AT HIP, and this is the OTHER lever the row names.
      `rounds` prices how many of a gun's own tube pixels reach the screen, and with every hand prism deleted
      at the setter it reads 185 / 1171 / 188 px - so on two of the three weapons the hand is NOT what hides
