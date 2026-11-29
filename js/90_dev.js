@@ -314,10 +314,18 @@
        issue's own cross-process wobble, so it is an arm and not a fix (js/40_render.js, take eighteen).
        `mip`'s magnified-share row is the A/B and renders BOTH senses in one process. */
     if (name === 'gndmag') { CGWN = value === undefined ? 1 : (value ? 1 : 0); return { gndmag: CGWN }; }
-    /* #19 take twenty's A/B. 1 = the share of a minified pixel's strip that the walk's own taps do not
-       stand for goes to the material's mean instead of being left on them; 0 (shipped) = main, because
-       measured, the gate never opens - see js/40_render.js. A value above 1 scales the share. */
-    if (name === 'gndmean') { GNDMM = value === undefined || value > 0 ? 1 : 0; if (value > 1) GNDMMS = value; return { gndmean: GNDMM, gndmeans: GNDMMS }; }
+    /* #19 take twenty's A/B, RE-ARMED by #952 take twenty-two. 1 = each walked level keeps only the step of
+       the strip its OWN box reaches (2^j texels of that level) and the part of the strip past that reach
+       goes to the material's mean; 0 (shipped) = main, pixel for pixel. NO-ARGUMENT READS, it does not
+       switch - the rule #969 set for `gndwalk`, so asking the page what ships cannot quietly move the build
+       to the arm. Take twenty's `rep` gate never opened; the reach gate DOES (#952: grazing floor streak
+       27/35/47/34 against the shipped 30/37/49/39) and `mip` reddens on all four levels under it, so it
+       stays an A/B and not a look - see js/40_render.js. A value above 1 scales the share. */
+    if (name === 'gndmean') {
+      if (value === undefined) return { gndmean: GNDMM, gndmeans: GNDMMS };
+      GNDMM = value > 0 ? 1 : 0; if (value > 1) GNDMMS = value;
+      return { gndmean: GNDMM, gndmeans: GNDMMS };
+    }
     /* #353's `slabgrain` A/B is GONE with the term it switched: the soffit's joist is baked into
        CEILS.SOFFIT now (js/10_assets.js, and the note at SLABUND in js/40_render.js), so a switch here
        would gate a term that is no longer in the build and hand a probe a green row that cannot fail. The

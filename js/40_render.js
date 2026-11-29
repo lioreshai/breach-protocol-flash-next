@@ -1477,7 +1477,28 @@ let GCBX = 0;
    reason a third area term is not what is left on this issue.
    GNDMM therefore ships at 0 - main's picture, pixel for pixel, nothing re-keyed - and stays in the tree
    as the one-constant A/B of that claim, beside `gndwash` and `gndwalk`: `DEV.set('gndmean', 1)` is the
-   arm and a value above 1 scales the share. What the mush arm - a ceiling with NO texture at all, which
+   arm and a value above 1 scales the share.
+
+   #952 TAKE TWENTY-TWO RE-ARMED THAT GATE, AND THE SHAPE DOES MOVE THE DECK - AND IT IS STILL NOT
+   SHIPPABLE. Issue #952's decision (comment 7257504084) asked for exactly this shape rather than take
+   twenty's `rep`: cap each level's step at the strip its OWN box reaches, `2^j` texels of the level it is
+   read from, and send what is left of the strip to the mean - the arithmetic the ceiling half already runs.
+   Both copies carry it (`cr` beside `cn`). Measured with `JSDIR=`, one process per arm, `mip`'s four grazing
+   seats, floor-side streak: arm 1 gives 27 / 35 / 47 / 34 against the shipped 30 / 37 / 49 / 39 - AT OR
+   UNDER the recorded figure on all four sectors, which is acceptance point 1, and the textureless control
+   barely moves (15 / 17 / 18 / 16 against 16 / 17 / 18 / 17). So the strings are the un-reached step and the
+   mean does take them. AND THE PROBE SAYS NO: the same run fails on all four levels with `NOT BETTER THAN
+   THE 1-D CONTROL` - the control (`MIPAX = 0`) mis-selects to a much finer mip, so its `fLong` is enormous,
+   its un-reached step is most of the pixel, and the mean flattens IT harder than it flattens the shipped
+   frame (control ceiling streak 24 / 53 / 24 / 9 against the shipped arm's 31 / 60 / 29 / 23). The clause
+   that has guarded #19 since take one - two-axis selection must beat the 1-D fetch on every level - is
+   exactly the falsifier the decision named, and it is the one that reddens: a mean is phase-free, so it
+   quiets any frame it is handed, and a share graded on an un-reached strip buys smoothness the selection
+   then cannot be credited for. Detail holds (17 / 25 / 30 / 21 against a mush floor of 10 / 13 / 12 / 12),
+   so the deck is not porridge; what the shape cannot do is stay inside the fetch's own credit.
+   Ship at 1 and `mip` exits 1. Ship at 0, as here, and both copies are main's bytes: `cr === cn`, the mean
+   share is 0 and `gW0 === 1 - sum`. The A/B stays for the next reader, who owes a share that is graded on
+   something the SELECTION is credited for, not on the strip the taps miss. What the mush arm - a ceiling with NO texture at all, which
    measures 27 / 57 / 24 / 23 here - leaves on these four seats is where the rest of the fan lives, and
    `mip`'s own band rows say it is not out in the far field: at 12 m+ the shipped ceiling streak is 49
    against that textureless roof's 50 on level 0 and 111 against 116 on level 1, so by this probe's own
@@ -2650,22 +2671,29 @@ function castGround(flash, fcR, fcG, fcB) {
         for (; j <= GWALK && kRow + j < tex.mips.length; j++) {
           const last = j === GWALK || kRow + j + 1 >= tex.mips.length;
           const cn = last || (1 << j) >= fLong ? 1 : (1 << j) / fLong;
+          /* #952 TAKE TWENTY-TWO, ROW copy - THE PAIR'S OWN REACH. The last level read is forced to carry
+             the whole rest of the strip (`cn = 1`), and at GWALK = 1 that is ONE level whose box covers
+             2^j texels of THIS level: past 2^j the pair is standing for texels it never reads, and which
+             two it does read depends on the pixel's phase in the strip - a family of lines through the
+             vanishing point, which is the 1-2 px comb a dark deck wears at a grazing angle. So the pair is
+             capped at its reach and the part of the strip it cannot stand for goes to the material's mean,
+             graded by the same footprint number the ceiling's wash uses (take sixteen) - a mean has no edge
+             at any phase. The step is SPLIT, not moved: the weights still add to one, `gW0` comes back to
+             `1 - sum - gMw` (which is main's `1 - sum` while the arm is off), and every pixel that lands
+             inside 2^j texels is byte-identical. meanALL, as take twenty chose, because this share folds in
+             BEFORE the emissive return and a far lamp must not darken by the share this term moves. */
+          const cr = GNDMM && (1 << j) < fLong ? (1 << j) / fLong : cn;
           const mu = tex.mips[kRow + j];
           gwd[j - 1] = mu.data; gwmw[j - 1] = mu.w; gwmk[(j - 1) * 2] = mu.w - 1; gwmk[(j - 1) * 2 + 1] = mu.h - 1;
-          gws[j - 1] = sc * mu.w; gwox[j - 1] = j - 1; gww[j - 1] = GNDFA * (cn > c ? cn - c : 0);
-          sum += gww[j - 1]; c = cn; gnw = j; rep += 1 << (j + 1);     // rep: texels of THIS level the taps hold
+          gws[j - 1] = sc * mu.w; gwox[j - 1] = j - 1; gww[j - 1] = GNDFA * (cr > c ? cr - c : 0);
+          sum += gww[j - 1]; gMw += GNDFA * (cn > cr ? cn - cr : 0);    // the mean takes the step past the reach
+          c = cn; gnw = j; rep += 1 << (j + 1);                          // rep: texels of THIS level the taps hold
           if (c >= 1) break;
         }
-        gW0 = 1 - sum;                        // the selected level keeps the share its texel carries
-        /* #19 take twenty, ROW copy: the share no tap stands for goes to the material's mean and the walk's
-           shares scale by what is left, so the weights still add to one. Ships off (GNDMM = 0): see the
-           measurement above. meanALL, not the wash's meanNE, because this share is folded in BEFORE the
-           emissive return and a far lamp must not darken by the share this term moves. */
-        if (GNDMM && fLong > rep) {
-          const sC = 1 - GNDMMS * (1 - rep / fLong), mmW = tex.mips[tex.mips.length - 1];
+        gW0 = 1 - sum - gMw;                  // the selected level keeps the share its texel carries
+        if (GNDMM && gMw > 0) {
+          const mmW = tex.mips[tex.mips.length - 1];
           texAvg(mmW);
-          for (let q = 0; q < gnw; q++) gww[q] *= sC;
-          gW0 *= sC; gMw = 1 - sC;
           gMr = mmW.meanALL[0] * gMw; gMg = mmW.meanALL[1] * gMw; gMb = mmW.meanALL[2] * gMw;
         }
       }
@@ -3868,20 +3896,21 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
       for (; j <= GWALK && k + j < gMN; j++) {
         const last = j === GWALK || k + j + 1 >= gMN;
         const cn = last || (1 << j) >= fLong ? 1 : (1 << j) / fLong;
+        /* #952 take twenty-two, DEFERRED copy: this pixel's OWN F, OWN levels and OWN reach - the step past
+           the pair's reach goes to the material's mean, same arithmetic as the row copy (AGENTS.md counts
+           the duplication as the price of the row loop's registers). */
+        const cr = GNDMM && (1 << j) < fLong ? (1 << j) / fLong : cn;
         const mu = tex.mips[k + j];
         gwd[j - 1] = mu.data; gwmw[j - 1] = mu.w; gwmk[(j - 1) * 2] = mu.w - 1; gwmk[(j - 1) * 2 + 1] = mu.h - 1;
-        gws[j - 1] = sc * mu.w; gwox[j - 1] = j - 1; gww[j - 1] = GNDFA * (cn > c ? cn - c : 0);
-        sum += gww[j - 1]; c = cn; gnw = j; rep += 1 << (j + 1);       // rep, second copy (AGENTS.md)
+        gws[j - 1] = sc * mu.w; gwox[j - 1] = j - 1; gww[j - 1] = GNDFA * (cr > c ? cr - c : 0);
+        sum += gww[j - 1]; gMw += GNDFA * (cn > cr ? cn - cr : 0);      // the mean, second copy (AGENTS.md)
+        c = cn; gnw = j; rep += 1 << (j + 1);
         if (c >= 1) break;
       }
-      gW0 = 1 - sum;
-      /* #19 take twenty, DEFERRED copy: this pixel's OWN F and OWN levels, same arithmetic as the row copy
-         (AGENTS.md counts the duplication as the price of the row loop's registers). */
-      if (GNDMM && fLong > rep) {
-        const sC = 1 - GNDMMS * (1 - rep / fLong), mmW = tex.mips[gMN - 1];
+      gW0 = 1 - sum - gMw;
+      if (GNDMM && gMw > 0) {
+        const mmW = tex.mips[gMN - 1];
         texAvg(mmW);
-        for (let q = 0; q < gnw; q++) gww[q] *= sC;
-        gW0 *= sC; gMw = 1 - sC;
         gMr = mmW.meanALL[0] * gMw; gMg = mmW.meanALL[1] * gMw; gMb = mmW.meanALL[2] * gMw;
       }
     }
