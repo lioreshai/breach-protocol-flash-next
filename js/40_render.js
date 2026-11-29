@@ -3433,7 +3433,13 @@ function stepEdgeDownLum(gx, gy, dRow, absP) {
   const j = ny * N + nx;
   if (cell[j] || fzs[j] >= fzs[i]) return 0;               // not a step DOWN
   const kind = ek[(i << 2) + (axX ? (s > 0 ? 0 : 2) : (s > 0 ? 1 : 3))];
-  if (kind !== EK_STEP && kind !== EK_DROP) return 0;      // a wall, a cliff, a ramp, a ladder: no edge here
+  /* #421: EK_RAIL belongs in this list with EK_STEP and EK_DROP, and it is a MEMBERSHIP test, not a
+     height test - so leaving a guard kind out would silently switch off the deck's own nosing on every
+     edge that just became a guard (41 / 45 / 63 / 16 edges on the four dealt sectors at this head). The
+     lip the player stands at is the same lip whether or not something stops them crossing it; what the
+     guard changes is the feet, and the feet answer lives in canEnter, not in this mark. A wall, a cliff,
+     a ramp and a ladder still have no EK_STEP/EK_DROP/EK_RAIL down-crossing to key to. */
+  if (kind !== EK_STEP && kind !== EK_DROP && kind !== EK_RAIL) return 0;   // wall, cliff, ramp, ladder: no edge here
   const kx = axX ? (s > 0 ? gx + 1 : gx) : gx, ky = axX ? gy : (s > 0 ? gy + 1 : gy);
   const dp = ((kx - camX) * dirX + (ky - camY) * dirY) - dRow;
   if (dp < 0 || dp > STEPROW * dRow / absP) return 0;

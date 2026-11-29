@@ -4544,7 +4544,7 @@ if (MODE === 'vert') {
       /* #421 THE GUARD CENSUS. An edge your FEET cross into a fall of more than one quantum is a
          walk-off, and the maintainer's ruling on this issue is that such an edge is either guarded
          (a rail or a wall) or it is a deliberate drop. Nothing authors EK_RAIL today, so every
-         walk-off on every shipped layout is unguarded, and the census that made that invisible is
+         walk-off on every shipped layout was unguarded, and the census that made that invisible is
          the one that counted bands rather than edges: "8 bands, no guard" passed while the deck you
          stand on had four open sides. The three counters below are the edge-shaped question: how
          many sides can you walk off, how many of those carry a rail, and how many raised cells
@@ -4630,7 +4630,8 @@ if (MODE === 'vert') {
     console.log(`    guard   ${e.tallDrop} tall drop edge(s): ${e.walkOff} you can walk off, ${e.railEdge} rail, ` +
       `${e.blockedTall} blocked by a wall or cliff; ${e.bandCells} cell(s) on a raised band, tallStep ${e.tallStep}` +
       (vac ? '  NO TALL DROP EDGE ON A GRID THAT HAS A TALL RISER FAIL' : '') +
-      `  ${gOk ? 'ok' : (vac ? 'FAIL' : (gStrict ? 'FAIL' : 'KNOWN #421 ' + e.walkOff + ' walk-off edge(s), no rail authored'))}`);
+      `  ${gOk ? 'ok' : (vac ? 'FAIL' : (gStrict ? 'FAIL' : 'KNOWN #421 ' + e.walkOff + ' walk-off edge(s): the descent the level authored '
+        + '(a pit rim, or a landing with no route back) - every other tall edge carries the guard'))}`);
   }
   };
   /* ---- M3 step 2: the player has to OBEY the grid. No shipped level has a height or a ladder
@@ -19577,12 +19578,23 @@ if (MODE === 'props') {
        along the free axis and end past the prop's far edge of the ghost; a seal blocks the whole
        move at first contact and the pose dies beside the face */
     const spos = [];
+    let sGuard = 0;
     for (const c of cands) {
       if (FOOTK[c.k] <= 0) continue;
       const cx = Math.floor(c.x), cy = Math.floor(c.y);
       const r = FOOTK[c.k] * c.s + RAD218;
-      const laneOK = run(`!isSolid(${(c.x + r + 0.45).toFixed(4)},${(c.y - r - 0.2).toFixed(4)})&&!isSolid(${cx + 1},${cy - 1})&&!isSolid(${cx + 1},${cy + 1})&&!(typeof propBlocks==='function'&&propBlocks(${(c.x + r + 0.45).toFixed(4)},${(c.y - r - 0.2).toFixed(4)},${RAD218}))`);
-      if (laneOK) spos.push(c);
+      const lx = (c.x + r + 0.45).toFixed(4), ly = (c.y - r - 0.2).toFixed(4);
+      const laneOK = run(`!isSolid(${lx},${ly})&&!isSolid(${cx + 1},${cy - 1})&&!isSolid(${cx + 1},${cy + 1})&&!(typeof propBlocks==='function'&&propBlocks(${lx},${ly},${RAD218}))`);
+      /* #421: a lane the LEVEL guards is a pose that tests nothing about the prop. The drive walks
+         north, so the crossing it must make is the lane cell's own north boundary; if the stored kind
+         there is the guard's, the deck ends and the feet are refused AT THE LIP - the body stops two
+         metres short of the ghost for a reason the level authored, and the row would call a guard a
+         seal. Same standing as the `skipped N that never met the ghost` clause below: the pose is
+         dropped, counted, and printed, not excused. A wall or an unclimbed riser is NOT skipped here -
+         those are stops the row must still catch - only the authored guard. */
+      const laneGuard = run(`ekAt(${lx},${ly},1)===EK_RAIL`);
+      if (laneGuard) sGuard++;
+      else if (laneOK) spos.push(c);
       if (spos.length >= 4) break;
     }
     /* #318: two reporting faults here, both of which pointed a reader at the wrong body.
@@ -19613,7 +19625,8 @@ if (MODE === 'props') {
     row218('slides, does not seal',
       sBrush > 0 && sCross === sBrush,
     sBrush === 0 ? 'VACUITY: ' + spos.length + ' candidate props on level ' + li + ', NONE brushed the ghost (skipped ' + sSkip + ') - the row tested nothing' :
-      spos.length + ' face-graze poses at ~30 deg, brushed ' + sBrush + ' (skipped ' + sSkip + ' that never met the ghost), crossed the lane ' + sCross +
+      spos.length + ' face-graze poses at ~30 deg, brushed ' + sBrush + ' (skipped ' + sSkip + ' that never met the ghost'
+      + (sGuard ? ', and ' + sGuard + ' whose lane the level guards' : '') + '), crossed the lane ' + sCross +
       (sCross < sBrush ? ' - stuck beside the face on ' + who318 + ', max ghost overhang here ' +
         sOverMax.toFixed(2) + ' m (#318 retired the KNOWN row that used to excuse a snag past 0.12 m,'
         + ' so a seal is a FAILURE on every level now)'
