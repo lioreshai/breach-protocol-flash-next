@@ -5876,6 +5876,86 @@ if (MODE === 'sight') {
       out.dn = arm(-4);     // the far deck a metre BELOW: EK_DROP, a lip you walk off
       for (let i = 0; i < MAP.fz.length; i++) MAP.fz[i] = fz0[i];
       linkBoundaries();
+      /* #953 THE GUARD, WHICH IS NO LONGER HYPOTHETICAL. linkBoundaries' tallStep pass now re-spells a
+         tall EK_DROP that has a route back as EK_RAIL, and view.js vert counts them on every dealt level
+         (41 / 45 / 63 / 16 directed edges on L0-L3), so most deck lips on a dealt map carry the guard.
+         #421's ruling for that byte is narrow: a rail blocks a pair of feet, yields to a jump, and
+         answers nothing else - not the eye, a round or a blast. Read carelessly it forks inside
+         edgeStop: EK_RAIL sits outside EK_WALK, so a consumer with no feet falls through to the z>lip
+         arm, and shockClear asks at the BLAST's own deck, where z IS the higher lip. Spelled that way
+         the post switches the shock OFF while the identical lip with no post carries it, and the arc,
+         the round and the eye cross both - which is the incoherence #953 was filed for, in a costume
+         neither arm above can see, because both of them author a cliff or a walk-off. So this arm asks
+         an AUTHORED guard, off the dealt map rather than a poke, and asks the blast twice on one
+         geometry: the byte spelled EK_RAIL, then spelled the EK_DROP it replaced. The two damages must
+         be the same number, and they must be damage. SABOTAGE: let EK_RAIL stop a footless body again
+         and hpRail reads 100 in this arm while the walk-off arm above stays ok. */
+      out.rail = (function () {
+        const o = {found: 0};
+        let hit = null;
+        for (let y = 2; y < MH - 2 && !hit; y++) for (let x = 2; x < MW - 3 && !hit; x++) {
+          if (MAP.cell[y * MW + x]) continue;
+          for (let dd = 0; dd < 4 && !hit; dd++) {
+            if (ekAt(x, y, dd) !== EK_RAIL) continue;
+            const ux = DIRX[dd], uy = DIRY[dd], nx = x + ux, ny = y + uy;
+            if (nx < 0 || ny < 0 || nx >= MW || ny >= MH) continue;
+            if (MAP.cell[ny * MW + nx]) continue;                     // a wall answers this, not the post
+            if (MAP.fz[ny * MW + nx] > MAP.fz[y * MW + x] - 1) continue;  // not a fall past one quantum
+            hit = {x: x, y: y, nx: nx, ny: ny, d: dd, ux: ux, uy: uy, i: y * MW + x,
+                   f0: MAP.fz[y * MW + x] * ZQ, f1: MAP.fz[ny * MW + nx] * ZQ};
+          }
+        }
+        if (!hit) return o;
+        o.found = 1; o.kindAt = ekName(EK_RAIL);
+        o.x = hit.x; o.y = hit.y; o.f0 = hit.f0; o.f1 = hit.f1;
+        const bx = hit.x + 0.5, by = hit.y + 0.5;                    // the deck, at the lip
+        const tx = hit.nx + 0.5, ty = hit.ny + 0.5;                  // one cell out, on the band BELOW
+        const sgn = hit.ux || hit.uy;
+        // LAUNCHED INSIDE THE DECK CELL. An earlier draft started 1.5 cells back along the band, and on
+        // L2/L3 of this deal that lane is a different floor from the deck it walks off, so the arc was
+        // stopped by the deck's own riser at x 18.9 (L2) and 5.64 (L3) and never reached the guard - a
+        // row about the post answering geometry two cells away, red for a reason the row is not about.
+        // From half a cell back inside the deck the ONLY boundary the arc crosses is the guard.
+        const sx = hit.x + 0.5 - hit.ux * 0.45, sy = hit.y + 0.5 - hit.uy * 0.45;
+        const put = (x, y, hp) => { en.x = x; en.y = y; en.z = floorAt(x, y); en.state = 'idle';
+          en.alert = false; en.dead = false; en.vx = en.vy = 0; en.hp = hp; };
+        P.x = lx + 0.5; P.y = lane.y; P.z = floorAt(P.x, P.y); P.hp = 0; P.deadT = 1;  // the player is out
+        const barrels = PROPS.filter(p => p.kind === 'barrel'), bWas = barrels.map(p => p.dead);
+        /* the arc, thrown flat along the deck at the post: it goes OVER it, which is the same sentence
+           the jump reads - the arc is asked at its own altitude, above the deck line */
+        PROJ.length = 0;
+        PROJ.push({kind: 'gren', x: sx, y: sy, z: floorAt(sx, sy) + 0.30,
+          vx: 6.0 * hit.ux, vy: 6.0 * hit.uy, vz: 0.1, t: 3.0, tex: PROP.grenade, scale: 0.2});
+        const plane = (hit.ux ? (hit.ux > 0 ? hit.x + 1 : hit.x)
+                              : (hit.uy > 0 ? hit.y + 1 : hit.y)) * sgn;
+        let cross = 0, mx = (hit.ux ? sx : sy) * sgn;
+        for (let f = 0; f < 90; f++) {
+          updateProjectiles(1 / 60);
+          if (!PROJ.length) break;
+          if ((PROJ[0].x | 0) === hit.nx && (PROJ[0].y | 0) === hit.ny) cross = 1;
+          const along = (hit.ux ? PROJ[0].x : PROJ[0].y) * sgn;
+          if (along > mx) mx = along;
+        }
+        o.crossed = cross; o.nose = +mx.toFixed(2); o.plane = +plane.toFixed(2); PROJ.length = 0;
+        /* the feet, at the same edge: refused spelled with and without the optional altitude argument
+           (#893.4's law), and crossed by a body the game's own gravity has lifted over the deck */
+        o.feetBlocked = canEnter(bx, by, tx, ty) ? 0 : 1;
+        o.feetBlockedZ = canEnter(bx, by, tx, ty, floorAt(bx, by)) ? 0 : 1;
+        o.airCross = canEnter(bx, by, tx, ty, floorAt(bx, by) + 0.6) ? 1 : 0;
+        /* the blast, twice on one geometry: the guard byte, then that byte spelled as the walk-off it
+           replaced. Same floors, same walls, same bodies - only the kind the shock reads differs. */
+        const ei = (hit.i << 2) + hit.d, keep = MAP.ek[ei];
+        put(tx, ty, 100);
+        explode(bx, by, floorAt(bx, by) + 0.1, 3.4, 90, 0);
+        o.hpRail = +en.hp.toFixed(1);
+        MAP.ek[ei] = EK_DROP;
+        put(tx, ty, 100);
+        explode(bx, by, floorAt(bx, by) + 0.1, 3.4, 90, 0);
+        o.hpNoGuard = +en.hp.toFixed(1);
+        MAP.ek[ei] = keep;
+        barrels.forEach((p, k) => { p.dead = bWas[k]; if (!p.dead) p.boom = 0; });
+        return o;
+      })();
       return out; })()`);
     if (PJ.skip) row(`L${li} arc and blast rows`, false, PJ.skip + ' - VACUOUS');
     else {
@@ -5893,6 +5973,20 @@ if (MODE === 'sight') {
         + `${d.orbPopped} at ${ef2(d.orbX)}; far body ${d.far0} -> ${d.farHp}, same-band control ${d.near0} -> ${d.nearHp}  `
         + '| EK_DROP is in EK_WALK, so the arc and the shock both go where the feet go; the same-band term is the '
         + 'vacuity control - a blast that damages nothing anywhere passes the row above and fails here');
+      const r = PJ.rail;
+      if (r.found) row(`L${li} an authored guard stops the feet and carries the arc and the shock`,
+        r.hpRail < 100 && Math.abs(r.hpRail - r.hpNoGuard) < 0.05 && r.crossed === 1 &&
+        r.feetBlocked === 1 && r.feetBlockedZ === 1,
+        `guard ${r.kindAt} at ${r.x},${r.y} (${ef2(r.f0)} -> ${ef2(r.f1)}): body on the band below hp 100 -> `
+        + `${r.hpRail} with the byte spelled EK_RAIL and ${r.hpNoGuard} spelled the EK_DROP it replaced; arc `
+        + `crossed ${r.crossed} (nose ${r.nose} past the plane ${r.plane}); feet refused ${r.feetBlocked} with no `
+        + `altitude argument and ${r.feetBlockedZ} with the column floor, and a body lifted over the deck crosses `
+        + `${r.airCross}  | the post is a byte whose only job is to stop WALKING, so it answers the feet and nothing `
+        + 'that has no feet (#421: blocks the body, yields to a jump, does not stop the eye, a round or a blast)  '
+        + '| SABOTAGE: put EK_RAIL back into the stop set in edgeStop and hpRail reads 100 here while the walk-off '
+        + 'arm above stays ok - which is the fork this row exists to close');
+      else row(`L${li} an authored guard stops the feet and carries the arc and the shock`, false,
+        'no EK_RAIL edge with a clear launch lane on this level - VACUOUS, the guard has no author here');
     }
   }
   console.log(bad ? `SIGHT ${bad} FAILURES` : 'SIGHT ok - hit tests follow the body they hit');

@@ -1134,9 +1134,17 @@ function blocked(ax, ay, bx, by) {
    no new number and it does NOT test solidity: the callers keep their own wall terms, so on a generated
    level - every floor 0, every boundary EK_ROOM, nothing above anything - both terms are inert and the
    answers are the ones those callers already gave. That inertness is the control, not a tolerance.
-   KNOWN GAP, stated rather than papered: an EK_RAIL edge (guard geometry, no author on main - #421)
-   stops a grounded body but lets one at the deck line over it, because "how tall is the guard" is the
-   picture decision #421 owns and this line invents no height for it. */
+   A GUARDED EDGE ANSWERS FEET AND NOTHING ELSE (#421's ruling, and the reason this line reads the kind
+   and not the height). EK_RAIL now has an author on main - linkBoundaries' tallStep pass re-spells a
+   tall EK_DROP with a route back as the guard, 41/45/63/16 directed edges on the four dealt levels
+   (`view.js vert` counts them) - so a footless body meets it on dealt maps, not only in a probe. It is
+   OUTSIDE EK_WALK because the question it answers is "do your feet go this way", and that question is
+   `canEnter`'s, where the guard yields to a body the game has lifted over the deck and refuses one
+   that is standing on it. A body with no feet - an arc, an orb, a shock - is not that question's
+   subject, so this line lets it by, exactly as it lets a walk-off lip of the same height: the shock
+   would otherwise be switched off by a post that the eye sees through, the round crosses and the arc
+   goes over. No guard height is read here; what a guard looks like and how tall it stands is #421's
+   picture call, drawn in PR #974. */
 function edgeStop(fx, fy, tx, ty, z) {
   const gx = fx | 0, gy = fy | 0;
   if ((tx | 0) === gx && (ty | 0) === gy) return false;            // no boundary inside the step
@@ -1147,7 +1155,8 @@ function edgeStop(fx, fy, tx, ty, z) {
     const delta = DIRX[d] ? dx : dy;
     if (!delta || (delta > 0) !== (sgn > 0)) continue;             // this axis did not cross this edge
     const k = ekAt(gx, gy, d);
-    if (!k || (k & EK_WALK)) continue;              // deck, tread, an edge you can step off: go
+    // deck, tread, an edge you step off: go. And a guard: go, for a body with no feet (#421).
+    if (!k || (k & EK_WALK) || k === EK_RAIL) continue;
     const nx = gx + DIRX[d], ny = gy + DIRY[d];
     const lip = Math.max(floorAt(gx + 0.5, gy + 0.5), floorAt(nx + 0.5, ny + 0.5));
     if (!(z > lip)) return true;                                  // at or under the higher lip: the face
