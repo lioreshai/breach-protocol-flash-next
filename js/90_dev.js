@@ -320,11 +320,13 @@
        switch - the rule #969 set for `gndwalk`, so asking the page what ships cannot quietly move the build
        to the arm. Take twenty's `rep` gate never opened; the reach gate DOES (#952: grazing floor streak
        27/35/47/34 against the shipped 30/37/49/39) and `mip` reddens on all four levels under it, so it
-       stays an A/B and not a look - see js/40_render.js. A value above 1 scales the share. */
+       stays an A/B and not a look - see js/40_render.js. ONE BIT, no strength: a value above 1 used to be
+       reported as scaling the share while nothing in the renderer read it, and past 1 the share stops being
+       a fraction of the pixel's strip (`gW0` goes negative), so both the claim and the variable are gone. */
     if (name === 'gndmean') {
-      if (value === undefined) return { gndmean: GNDMM, gndmeans: GNDMMS };
-      GNDMM = value > 0 ? 1 : 0; if (value > 1) GNDMMS = value;
-      return { gndmean: GNDMM, gndmeans: GNDMMS };
+      if (value === undefined) return { gndmean: GNDMM };
+      GNDMM = value > 0 ? 1 : 0;
+      return { gndmean: GNDMM };
     }
     /* #353's `slabgrain` A/B is GONE with the term it switched: the soffit's joist is baked into
        CEILS.SOFFIT now (js/10_assets.js, and the note at SLABUND in js/40_render.js), so a switch here

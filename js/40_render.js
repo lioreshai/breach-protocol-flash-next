@@ -1460,8 +1460,8 @@ let GCBX = 0;
    same tree with the term switched off (`JSDIR=` + `node tools/view.js mip`, one process per arm, this
    head; the shipped arm is ceiling streak per sector, then the 1-D CONTROL the same probe renders):
      GNDMM 0 (ships)   ceil 48 / 76 / 32 / 24      ctl 55 / 93 / 39 / 33    mip ok
-     GNDMMS 0.25, 0.5  the same four rows to the digit, control included
-     GNDMM 1, strength 1   ceil 47 / 75 / 32 / 24  ctl 46 / 74 / 35 / 18    mip FAILS
+     the share scaled 0.25 / 0.5   the same four rows to the digit, control included
+     GNDMM 1              ceil 47 / 75 / 32 / 24  ctl 46 / 74 / 35 / 18    mip FAILS
    Two things that row says, and they are the same thing twice. On the SHIPPED arm the gate barely opens:
    `mipSel` selects the level whose texel is the pixel's footprint rounded up to a power of two, so a
    correctly-selected pixel's long-axis F lands in [1, 2) and `fLong > rep` with rep = 5 is false on
@@ -1476,8 +1476,17 @@ let GCBX = 0;
    long strip from a wrong selection - which is the arithmetic behind take fifteen's one point, and the
    reason a third area term is not what is left on this issue.
    GNDMM therefore ships at 0 - main's picture, pixel for pixel, nothing re-keyed - and stays in the tree
-   as the one-constant A/B of that claim, beside `gndwash` and `gndwalk`: `DEV.set('gndmean', 1)` is the
-   arm and a value above 1 scales the share.
+   as the one-constant A/B of that claim, beside `gndwash` and `gndwalk`: `DEV.set('gndmean', 1)` is the arm
+   and NO argument READS it (the rule #969 set for `gndwalk`). THERE IS NO STRENGTH KNOB, and the review
+   round of this branch deleted the one it used to carry: `GNDMMS` was declared and reported by the console
+   but read by NEITHER copy, so the page was describing arithmetic the build did not run - the same fault
+   #969 removed from `DEV.set('gndwalk')`, and on this issue that class of fault is what once pointed the
+   diagnosis at the wrong term. A strength is also the wrong SHAPE for this share: it is a FRACTION of one
+   pixel's strip, so above 1 `gW0` goes negative, the weights stop being a convex combination and the term
+   is no longer a fetch with a mean in it. The arm is one bit.
+   The same round deleted take twenty's `rep` accumulator from BOTH copies. It was still incremented once
+   per walked level after take twenty-two replaced the quantity it measured with the per-level reach `2^j`,
+   so it cost an add and a shift per level in the hottest loop in the frame to produce a value nothing read.
 
    #952 TAKE TWENTY-TWO RE-ARMED THAT GATE, AND THE SHAPE DOES MOVE THE DECK - AND IT IS STILL NOT
    SHIPPABLE. Issue #952's decision (comment 7257504084) asked for exactly this shape rather than take
@@ -1518,7 +1527,7 @@ let GCBX = 0;
    bilinear light plane are, and smoothing it would spend `exposure.js`'s pinned medians and the lamp
    pools those changes built. The fan is left at the accepted floor and waits on ADDING light high on a
    wall (#860), not on spreading the light that is already there. */
-let GNDMM = 0, GNDMMS = 1;
+let GNDMM = 0;
 
 /* #19, TAKE SIXTEEN - THE CEILING WASH, and the measurement that decided its shape.
    Take fifteen falsified COVERAGE (reading the whole footprint from the chain moved the ceiling streak by
@@ -2667,7 +2676,7 @@ function castGround(flash, fcR, fcG, fcB) {
     } else if (GNDFA && kRow + 1 < tex.mips.length) {
       const fLong = colA * colA * 4 >= rowT2 ? colA * 2 : Math.sqrt(rowT2);
       if (fLong > 1) {
-        let c = 1 / fLong, j = 1, sum = 0, rep = 1;
+        let c = 1 / fLong, j = 1, sum = 0;
         for (; j <= GWALK && kRow + j < tex.mips.length; j++) {
           const last = j === GWALK || kRow + j + 1 >= tex.mips.length;
           const cn = last || (1 << j) >= fLong ? 1 : (1 << j) / fLong;
@@ -2687,7 +2696,7 @@ function castGround(flash, fcR, fcG, fcB) {
           gwd[j - 1] = mu.data; gwmw[j - 1] = mu.w; gwmk[(j - 1) * 2] = mu.w - 1; gwmk[(j - 1) * 2 + 1] = mu.h - 1;
           gws[j - 1] = sc * mu.w; gwox[j - 1] = j - 1; gww[j - 1] = GNDFA * (cr > c ? cr - c : 0);
           sum += gww[j - 1]; gMw += GNDFA * (cn > cr ? cn - cr : 0);    // the mean takes the step past the reach
-          c = cn; gnw = j; rep += 1 << (j + 1);                          // rep: texels of THIS level the taps hold
+          c = cn; gnw = j;
           if (c >= 1) break;
         }
         gW0 = 1 - sum - gMw;                  // the selected level keeps the share its texel carries
@@ -3892,7 +3901,7 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
     const colT = gMCf * ms * 0.5, colA = colT < 0 ? -colT : colT, rowT2 = (gMCxs * gMCxs + gMCys * gMCys) * ms * ms;
     const fLong = colA * colA * 4 >= rowT2 ? colA * 2 : Math.sqrt(rowT2);
     if (fLong > 1) {
-      let c = 1 / fLong, j = 1, sum = 0, rep = 1;
+      let c = 1 / fLong, j = 1, sum = 0;
       for (; j <= GWALK && k + j < gMN; j++) {
         const last = j === GWALK || k + j + 1 >= gMN;
         const cn = last || (1 << j) >= fLong ? 1 : (1 << j) / fLong;
@@ -3904,7 +3913,7 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
         gwd[j - 1] = mu.data; gwmw[j - 1] = mu.w; gwmk[(j - 1) * 2] = mu.w - 1; gwmk[(j - 1) * 2 + 1] = mu.h - 1;
         gws[j - 1] = sc * mu.w; gwox[j - 1] = j - 1; gww[j - 1] = GNDFA * (cr > c ? cr - c : 0);
         sum += gww[j - 1]; gMw += GNDFA * (cn > cr ? cn - cr : 0);      // the mean, second copy (AGENTS.md)
-        c = cn; gnw = j; rep += 1 << (j + 1);
+        c = cn; gnw = j;
         if (c >= 1) break;
       }
       gW0 = 1 - sum - gMw;
