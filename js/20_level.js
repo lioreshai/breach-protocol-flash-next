@@ -958,6 +958,19 @@ function canEnter(fx, fy, tx, ty, fz) {
      still gets you down and a walk does not get you off. No new number and no second predicate: the guard
      reads STEP_Z and standability, the same two a CLIFF already reads (#893). */
   if (!(b & VB_BLOCK)) return true;
+  /* #421 A GUARDED EDGE ANSWERS FEET, NOT CALLING CONVENTION. EK_RAIL is outside EK_WALK, so the stop is
+     VB_BLOCK - and that is where this head went wrong: the stop then differed between the two readings of
+     the optional fifth argument. A walker handing no `z` was refused by VB_BLOCK; the SAME walker handed
+     its own column's floor was ALLOWED, because on a tall DROP the far deck is below and the rise clause
+     below is never reached, leaving only standability. `view.js drop`'s #893.4 row is the law that those
+     two calls are one fact - it is the only gate keeping the generator's `nearestOpen` / `bfsReach`
+     census from moving - and it counted 4 directed boundaries of a dealt level disagreeing. So the guard
+     yields to a body the game's own gravity has taken OFF THE DECK IT STANDS ON (`fz > floorAt(fx,fy)`),
+     which is the same sentence #421 publishes - a jump gets you down, a walk does not get you off - and
+     refuses a grounded pair of feet spelled either way. No new number: the guard reads the stored kind,
+     the deck and the arc, the three a CLIFF already reads (#633, #893). */
+  if (ekAt(fx, fy, d) === EK_RAIL &&
+      (!feetZEnabled || fz === undefined || fz <= floorAt(fx, fy))) return false;
   if (!feetZEnabled || fz === undefined || (b & (VB_RAMP | VB_LADDER))) return false;
   const df = floorAt(tx, ty);
   if (fz + STEP_Z < df) return false;              // still more than a step BELOW the far deck: the grounded answer
