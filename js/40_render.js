@@ -1398,7 +1398,25 @@ const GJITPX = 48;      // GJIT 1 keeps the mirror only where a cell is this man
    The two terms are therefore in disjoint bands, which is the whole reason this knob stays at 1 as a
    one-constant A/B rather than becoming a seventeenth filter. The figures are printed, not transcribed:
    `node tools/view.js mip` (its band row and its magnified-share row), and `DEV.set('gndwalk', 3)` is the
-   A/B in the running page. */
+   A/B in the running page.
+
+   #952 READ THIS BEFORE RUNNING THAT A/B. Issue #952 attributes a dark deck's comb of 1-2 px strings, at a
+   grazing angle, to "the walk shipped at 3 with GWN = 4 levels walked". The shipped constant is 1 (above),
+   so the shipped fetch reads the un-carried share from ONE level coarser and never walks the chain; the
+   issue's reading came from `DEV.set('gndwalk')` with NO argument, which defaulted to 3 and moved the
+   picture while pretending to report it (fixed in js/90_dev.js by this change). Measured on this tree with
+   the depth swept through JSDIR variant trees (`node tools/view.js mip`, SEED 12345, floor-side streak per
+   sector): depth 1 (ships) 30/33/55/38, depth 2 and 3 both 29/33/53/37, depth 0 35/39/67/45, against a
+   1-D-control of 34/40/67/42 and a textureless deck of 17/16/16/18. Two things that row says. The depth is
+   NOT the lever - 1 to 3 is one point of streak, inside the +-3 this metric carries, the same null take
+   fifteen measured on the ceiling. And 0 is not depth zero: at 0 the loop never runs and `gW0` stays 1, so
+   the whole coarse share is gone, which is `GNDFA = 0`'s frame - its four digits are identical to the
+   `GNDFA = 0` tree's. So the A/B that issue ran (0 against 3) was the graded blend OFF against the DEEP
+   WALK, and the strings it saw belong to the blend's coarse SHARE (take six / take eight), not to walk
+   depth; the arm that removes them at that seat is `DEV.set('gndfade', 0)`, and it takes the blend's
+   anti-aliasing with it. What remains open on #952 is exactly that trade - the share is doing real work at
+   the four seats above (it moves the floor streak 5-12 points DOWN, away from the mush floor) and is still
+   named as combing at one dark-deck seat - and it is unfixed here: nothing in the fetch changed. */
 let GWALK = 1;
 const GWN = 4;                                   // hard cap on levels walked (mips are 5 deep)
 
