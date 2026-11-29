@@ -8998,7 +8998,17 @@ if (MODE === 'mip') {
          arithmetic on that frame at all, which is the vacuity this row cannot survive. */
       ck: ck };
   };
-  let bad = 0, bandBad = 0, spBad = 0, magBad = 0, magPx = 0, fanBad = 0;
+  let bad = 0, bandBad = 0, spBad = 0, magBad = 0, magPx = 0, fanBad = 0, combBad = 0;
+  /* #952's grazing-deck figures, MEASURED by this row on the tree that carries the comment above (the
+     `shipped` column, SEED 12345, the probe's own longest-sight-line seat pitched to 0): 30 / 37 / 49 /
+     39, against a coarse-share-off control of 35 / 44 / 57 / 46 and a textureless deck of 16 / 17 / 18 /
+     17. They are CEILINGS, and the shape is the point: the fetch can only sit under them by running the
+     coarse share, which is the term the strings belong to. The `share off` column on the row below IS that
+     arm - the same frame, the same seat, one register switched - and it is the falsification: a build that
+     deletes the blend from js/40_render.js lands at those digits and cannot get under this figure by
+     filtering better. CEIL_REG 4 is reused unmoved: one point past the +-3 cross-process wobble #19
+     records for this metric. */
+  const FLOOR_ACCEPT = [30, 37, 49, 39];
   const DEF = run('({ax:MIPAX,ar:MIPAR})');
   if (process.env.AR) DEF.ar = +process.env.AR;          // sweep the ratio clamp to re-justify MIPAR
   // longest sight line, then the same cell turned 45 deg: the axis-aligned heading is where the
@@ -9210,6 +9220,69 @@ if (MODE === 'mip') {
         : 'FAIL vacuous: the magnified share reached no pixel - the term is gone from a copy of the ground pixel body') +
       `${mgScope ? '' : `  FAIL SCOPE: ${mgD.below} FLOOR pixel(s) moved, the gate no longer says which surface it owns`}` +
       `${mgClean ? '' : '  FAIL the arm is not a clean A/B'}`);
+
+    /* #952 - THE GRAZING DECK, and the trade the fetch actually runs on it.
+     Issue #952 reports a dark deck seen edge-on combing into 1-2 px dark strings, and attributes them to
+     the ground mip WALK. The walk ships at GWALK = 1 (js/40_render.js), so that attribution came from
+     `DEV.set('gndwalk')` with no argument, which SET the deep-walk arm instead of reporting the term
+     (fixed in js/90_dev.js by PR #969). Sweeping the depth through `JSDIR=` variant trees moves the
+     floor streak by ONE point of the +-3 this metric carries, so depth is not the lever; the switch that
+     does remove the strings is the GRADED BLEND's coarse share, `DEV.set('gndfade', 0)` - and that arm
+     also takes the blend's anti-aliasing away, which is the whole trade. This row renders it.
+
+     The seat is the probe's own longest sight line, pitched to 0 so the deck runs edge-on to the frame:
+     the angle the issue names, and the one the level rows above (pitch BH*0.02) only reach in their far
+     band. Three arms, one register apart, all on the SAME level and the SAME seat:
+       shipped  js/40_render.js GNDFA = 1 - the un-carried share read from the chain;
+       share off  GNDFA = 0 - the negative control the issue's A/B was reaching for: the coarse share is
+                gone, the strings go with it, and so does the term's own work;
+       mush     the textureless deck, which has no strings and no surface either.
+     TEETH, and only one of them gates: REACH. The off arm must MOVE the FLOOR half of the ground pass, or
+     the blend is not in the build and the row is measuring nothing - vacuity, which here is a FAILURE and
+     never a debt. The picture figure is the debt and is REPORTED: the shipped floor streak beside a
+     control that can beat it only by deleting the fetch's work, `KNOWN` at the measured baseline, gated
+     only under STRICT=1, the same shape `alt`/`contrast` use. It is not a claim the strings are gone. */
+    const CB_PITCH = 0;
+    const cbWas = run('GNDFA');
+    run(SEAT(0));
+    run(`P.pitch=${CB_PITCH};P.z=floorAt(P.x,P.y);`);
+    run('renderWorld()');
+    const cbShip = sel(DEF.ax, DEF.ar, false);
+    run(GROUND + ';globalThis.__cb=px.slice();0');
+    run('GNDFA=0;');
+    const cbOff = sel(DEF.ax, DEF.ar, false);
+    const cbD = run(`(()=>{const o=globalThis.__cb,hz=Math.round(horizon);let n=0,floor=0,mx=0;
+      const lu=v=>0.2126*(v&255)+0.7152*(v>>8&255)+0.0722*(v>>16&255);
+      for(let y=hz+1;y<BH;y++){const r=y*BW;for(let x=0;x<BW;x++){const a=o[r+x],b=px[r+x];
+        if(a===b)continue;n++;floor++;const d=Math.abs(lu(a)-lu(b));if(d>mx)mx=d;}}
+      globalThis.__cb=null;return {n,floor,mx}})()`);
+    run(`GNDFA=${cbWas};`);
+    const cbBack = sel(DEF.ax, DEF.ar, false);
+    const cbMush = sel(DEF.ax, DEF.ar, true);
+    /* REACH: the off arm must move floor pixels on this seat's frame. CLEAN is the same A/B honesty the
+       magnified row carries: switching the register back restores the shipped byte, so the row's shipped
+       column is the shipped picture and not a state leak (`GNDFA` is one global; `gW0`/`gnw` are per row).
+       The floor-only count is the SCOPE: this term is the ground fetch's, so a diff that lands above the
+       horizon would be a different term answering for it. */
+    const cbReach = cbWas !== 0 && cbD.floor > 0 && cbShip.ck !== cbOff.ck;
+    const cbClean = cbBack.ck === cbShip.ck;
+    if (!cbReach || !cbClean) combBad++;
+    /* THE DEBT, reported. `FLOOR_ACCEPT` is this row's own shipped figure rounded up to the point, taken
+       from the run that wrote this comment, and CEIL_REG is the same +-4 wobble allowance the ceiling fan
+       clause uses - one point past the +-3 cross-process wobble #19 records for this metric. A deck whose
+       grazing streak rises past it is a deck that combed further than this build was accepted at, which
+       is what the row exists to see; it is gated under STRICT only, because the strings themselves are a
+       picture debt this figure prices only in part. The control cannot reach this figure by being better:
+       it reaches it by switching the fetch off, and the row prints the delta so nobody reads it as one. */
+    const cbSeat = run('({x:P.x,y:P.y,a:P.ang})');
+    const cbOk = cbShip.streakF <= FLOOR_ACCEPT[li] + CEIL_REG;
+    if (!cbOk && process.env.STRICT) combBad++;
+    console.log(`         grazing deck  floor streak ${cbShip.streakF.toFixed(0)} (share off ${cbOff.streakF.toFixed(0)} `
+      + `${cbOff.streakF > cbShip.streakF ? '+' : ''}${(100 * (cbOff.streakF / cbShip.streakF - 1)).toFixed(0)}%, mush ${cbMush.streakF.toFixed(0)})`
+      + `  seat ${cbSeat.x.toFixed(2)},${cbSeat.y.toFixed(2)} heading ${cbSeat.a.toFixed(2)} pitch ${CB_PITCH}  accepted <=${FLOOR_ACCEPT[li]}+${CEIL_REG} ${cbOk ? (process.env.STRICT ? 'ok' : 'reported, not gated') : (process.env.STRICT ? 'FAIL past the recorded figure' : 'KNOWN past the recorded figure (STRICT gates)')}`
+      + `\n         ${cbD.floor} px of the DECK differ, max ${cbD.mx.toFixed(1)} luma  frame ${cbShip.ck === cbOff.ck ? 'UNCHANGED' : 'MOVED'}  off-on-off ${cbClean ? 'restores the shipped byte' : 'FAIL arm leaks state'}`
+      + `  ${cbReach ? 'ok the coarse share reaches this seat (the strings are the share\'s, not the walk\'s: GWALK ships at 1)'
+        : `FAIL vacuous: switching the coarse share off moved ${cbD.floor} deck pixel(s) on a seat pitched to ${CB_PITCH} - the term is gone from both copies of the ground pixel body`}`);
   }
   /* CAMPAIGN-WIDE VACUITY. The per-level clause above can legitimately find a seat with no magnified
      ceiling pixel in frame; what no seat in the campaign can do is move NO pixel anywhere. 0 across all
@@ -9379,8 +9452,10 @@ if (MODE === 'mip') {
     + (magBad ? `  + FAIL: ${magBad} level(s) where the MAGNIFIED-SHARE ARM moved no pixel it should have, moved the deck, or did not restore its byte` : '')
     + (magVac ? '' : `  + FAIL: the MAGNIFIED-SHARE ARM moved no pixel on ANY level - the term is not in the build`)
     + (spBad ? `  + FAIL: ${spBad} level(s) whose SPACING ARM moved the wrong frames` :
-      `  | spacing arm ${+(process.env.SPACING || 4)}x: not a lever on the ceiling fan (reporting; SPACING=1 is the sabotage)`));
-  process.exit(bad || fanBad || bandBad || spBad || magBad || !magVac || !markOk || !fetchOk ? 1 : 0);
+      `  | spacing arm ${+(process.env.SPACING || 4)}x: not a lever on the ceiling fan (reporting; SPACING=1 is the sabotage)`)
+    + (combBad ? `  + FAIL: ${combBad} level(s) where the GRAZING DECK row could not see the coarse share, or could not switch it back off (#952)` :
+      `  | grazing deck #952: the deck's strings are the graded blend's coarse share, priced at the four seats above and reported, not gated - GNDFA=0 is the arm that removes them and the fetch's work with them`));
+  process.exit(bad || fanBad || bandBad || spBad || magBad || combBad || !magVac || !markOk || !fetchOk ? 1 : 0);
 }
 
 if (MODE === 'exposure') {
