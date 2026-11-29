@@ -1420,6 +1420,30 @@ const GJITPX = 48;      // GJIT 1 keeps the mirror only where a cell is this man
 let GWALK = 1;
 const GWN = 4;                                   // hard cap on levels walked (mips are 5 deep)
 
+/* #952, TAKE TWENTY-ONE - THE COARSE BOX INTERPOLATED, and the falsification it carries. Issue #952
+   reports a dark deck seen edge-on combing into 1-2 px dark strings, and PR #969 established that the term
+   which owns them is the graded blend's coarse SHARE (take six / take eight), not the walk's depth. The
+   shape hypothesis that follows from that is this file's own oldest one: the coarse pair loads TWO WHOLE
+   TEXELS at offsets rounded to whole texels of that level, so the pixel's own phase INSIDE the coarse
+   texel is thrown away - a nearest-neighbour sample, the same hard edge take three and take nine removed
+   from the fine fetch. So the arm is: read each end of the pair as a bilinear quartet in its own level,
+   keeping the pair's span, so the box the taps stand for is the same but is no longer snapped to a texel
+   boundary. Four loads per end instead of one, and only on a pixel whose footprint is already minified.
+   MEASURED, AND IT IS NOT THE LEVER EITHER - by the same instrument that priced take fifteen's walk. The
+   grazing seat issue #952 names, rendered once per arm through variant trees (`JSDIR=`, one process per
+   arm, SEED 12345, the probe's longest sight line pitched to 0, floor-side streak per sector):
+     GCBX 0 (ships)   30 / 37 / 49 / 39
+     GCBX 1           29 / 36 / 47 / 37
+   One point on all four sectors, the same one point take fifteen's depth produced, inside the +-3 this
+   metric carries across processes and in the SAME direction as a small blur - and the mush control under
+   it moves too (16 / 17 / 18 / 17 -> 15 / 17 / 18 / 17), which is take eighteen's signature for a filter
+   that is quietly averaging rather than a fetch that stopped aliasing. Interpolating the box therefore
+   prices the STRIP'S LENGTH as the thing the taps do not cover - which is take twenty's `rep`, already
+   falsified as a share of the mean - and not the texel phase. The strings stay.
+   GCBX ships at 0: main's picture, pixel for pixel, nothing re-keyed. It stays in the tree as the
+   one-constant A/B of that claim, beside `gndwalk` and `gndmean`: `DEV.set('gndbox', 1)` is the arm. */
+let GCBX = 0;
+
 /* #19, TAKE TWENTY - THE TAPS' OWN SPAN, and the falsification it carries.
    Take fifteen handed the strip a selected texel cannot carry UP the chain, to a pair one level coarser,
    and measured that walking deeper changes nothing. The obvious next question is the one this term answers
@@ -2938,6 +2962,26 @@ function castGround(flash, fcR, fcG, fcB) {
              offset is a MAGNITUDE on purpose: the shipped rounding of ox is round-half-UP, and halving the
              rounded value directly would make the filter depend on which way the ray points. */
           const sh = gwox[q], fox = (oxi < 0 ? 1 - oxi : oxi + 1) >> (sh + 1), foy = (oyi < 0 ? 1 - oyi : oyi + 1) >> (sh + 1);
+          if (GCBX) {
+            /* #952 take twenty-one, ROW copy: the same two ends of the same box, each read as a bilinear
+               quartet in the level it belongs to. The fraction is the pixel's OWN phase inside a coarse
+               texel, flipped when the cell is mirrored exactly as the fine fetch flips ufx/ufy. */
+            let qfx = vx - Math.floor(vx), qfy = vy - Math.floor(vy);
+            if (mir & 1) qfx = 1 - qfx;
+            if (mir & 2) qfy = 1 - qfy;
+            const qwx = 1 - qfx, qwy = 1 - qfy;
+            let bxr = 0, bxg = 0, bxb = 0;
+            for (let qs = -1; qs <= 1; qs += 2) {
+              const ix = (t2 + qs * fox) & fmx, iy = (t3 + qs * foy) & fmy;
+              const p0 = fd[iy * fmw + ix], p1 = fd[iy * fmw + ((ix + 1) & fmx)],
+                    p2 = fd[((iy + 1) & fmy) * fmw + ix], p3 = fd[((iy + 1) & fmy) * fmw + ((ix + 1) & fmx)];
+              bxr += (((p0 & 255) * qwx + (p1 & 255) * qfx) * qwy + ((p2 & 255) * qwx + (p3 & 255) * qfx) * qfy) * 0.5;
+              bxg += ((((p0 >> 8 & 255) * qwx + (p1 >> 8 & 255) * qfx) * qwy + ((p2 >> 8 & 255) * qwx + (p3 >> 8 & 255) * qfx) * qfy)) * 0.5;
+              bxb += ((((p0 >> 16 & 255) * qwx + (p1 >> 16 & 255) * qfx) * qwy + ((p2 >> 16 & 255) * qwx + (p3 >> 16 & 255) * qfx) * qfy)) * 0.5;
+            }
+            ar += bxr * sq; ag += bxg * sq; ab += bxb * sq;
+            continue;                       // colour only, exactly as the pair it replaces
+          }
           const cA = fd[((t3 - foy) & fmy) * fmw + ((t2 - fox) & fmx)];
           const cB = fd[((t3 + foy) & fmy) * fmw + ((t2 + fox) & fmx)];
           ar += ((cA & 255) + (cB & 255)) * 0.5 * sq;
@@ -3927,6 +3971,23 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
        offset is 0 and this degrades to the single coarse fetch it was, which is what `DEV.set('gndax',0)`
        still A/Bs. Colour only: a coarse texel's alpha describes an AREA, not this pixel's footprint. */
     const sh = gwox[q], fox = (ox < 0 ? 1 - ox : ox + 1) >> (sh + 1), foy = (oy < 0 ? 1 - oy : oy + 1) >> (sh + 1);
+    if (GCBX) {                               // the arm, DEFERRED copy - second copy (AGENTS.md)
+      let qfx = vx - Math.floor(vx), qfy = vy - Math.floor(vy);
+      if (mir & 1) qfx = 1 - qfx;
+      if (mir & 2) qfy = 1 - qfy;
+      const qwx = 1 - qfx, qwy = 1 - qfy;
+      let bxr = 0, bxg = 0, bxb = 0;
+      for (let qs = -1; qs <= 1; qs += 2) {
+        const ix = (t2 + qs * fox) & fmx, iy = (t3 + qs * foy) & fmy;
+        const p0 = fd[iy * fmw + ix], p1 = fd[iy * fmw + ((ix + 1) & fmx)],
+              p2 = fd[((iy + 1) & fmy) * fmw + ix], p3 = fd[((iy + 1) & fmy) * fmw + ((ix + 1) & fmx)];
+        bxr += (((p0 & 255) * qwx + (p1 & 255) * qfx) * qwy + ((p2 & 255) * qwx + (p3 & 255) * qfx) * qfy) * 0.5;
+        bxg += ((((p0 >> 8 & 255) * qwx + (p1 >> 8 & 255) * qfx) * qwy + ((p2 >> 8 & 255) * qwx + (p3 >> 8 & 255) * qfx) * qfy)) * 0.5;
+        bxb += ((((p0 >> 16 & 255) * qwx + (p1 >> 16 & 255) * qfx) * qwy + ((p2 >> 16 & 255) * qwx + (p3 >> 16 & 255) * qfx) * qfy)) * 0.5;
+      }
+      gar += bxr * sq; gag += bxg * sq; gab += bxb * sq;
+      continue;                               // colour only, second copy
+    }
     const cA = fd[((t3 - foy) & fmy) * fmw + ((t2 - fox) & fmx)];
     const cB = fd[((t3 + foy) & fmy) * fmw + ((t2 + fox) & fmx)];
     const wq = sq;
