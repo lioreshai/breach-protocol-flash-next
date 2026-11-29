@@ -5156,6 +5156,63 @@ if (MODE === 'vert') {
       (ex => ex ? ' | e.g. ' + ex : '')(f.ex.join(' ; ')) +
       `  ${ok ? (nBad ? 'KNOWN #834 (a non-pool pass still stands ' + nBad + ')' : 'ok') : 'FAIL'}`);
   }
+  /* ---- #959 A BODY IN A COLUMN SHORTER THAN ITSELF ---------------------------------------------
+     One row per level: how many LIVE hostiles stand with their own top above the governing ceiling of
+     the cell they occupy. The issue's census is a placement fact, not a render fact - `ceilAt` is drawn
+     correctly and the body is where it should not have been put - so the row reads the same pair the
+     frame reads: `top = bodyAlt + scale` (js/40_render.js centres a body at z + scale * 0.5) against
+     `ceilAt` of the body's own column.
+
+     WHICH LINE CREATES THE GEOMETRY THIS DEPENDS ON: `seatHostilesToGrid` (js/20_level.js), called
+     after the last `fz`/`cz` write on a dealt level (after `authorOverlooked` / `lightUnauthoredDecks`)
+     and after the plan seats on an authored one. It is the line that creates the population, and this
+     row runs it BOTH WAYS IN ONE TREE: `bodyFitEnabled = false` is main's placement rule, and the same
+     deal dealt with the SAME seed in the same process is the control that says the delta is the rule
+     and not the dice. Without that arm the row could print 0 because the level happened to be tall.
+     Vacuity is a FAILURE: a level with no live body measures nothing, and a level whose knob-off count
+     is also 0 on every generated sector says the rule prevented nothing. */
+  console.log('hostile fit (a body against the ceiling of its own cell, #959)');
+  let fitEverPrevented = 0;
+  for (let li = 0; li < NL; li++) {
+    const fitOne = (on) => {
+      run('bodyFitEnabled = ' + (on ? 'true' : 'false') + ';');
+      seedRng(9507 + li * 101);                    // both arms deal ONE level, from one seed
+      const j = run(`(function(){
+        startLevel(${li}, true);
+        let over = 0, tot = 0, worst = 0, by = {}, ex = [];
+        for (const e of ENEMIES) {
+          tot++;
+          const top = bodyAlt(e) + e.scale, cl = ceilAt(e.x, e.y);
+          if (top > cl + 1e-9) { over++; by[e.kind] = (by[e.kind] || 0) + 1;
+            if (top - cl > worst) { worst = top - cl; ex = [e.kind, e.x | 0, e.y | 0, +(cl - floorAt(e.x, e.y)).toFixed(2), +top.toFixed(2), +cl.toFixed(2)]; } }
+        }
+        return JSON.stringify({over: over, tot: tot, worst: +worst.toFixed(2), by: by, ex: ex,
+          name: LEVELS[${li}].name, auth: !!LEVELS[${li}].authored});
+      })()`);
+      return JSON.parse(j);
+    };
+    const on = fitOne(true), off = fitOne(false);
+    run('bodyFitEnabled = true;');
+    const vac = on.tot === 0;
+    if (!on.auth && off.over > 0) fitEverPrevented += off.over;
+    const ok = !vac && on.over === 0;
+    bad += ok ? 0 : 1;
+    console.log('  level ' + li + ' ' + on.name + ' ' +
+      (vac ? 'VACUOUS: no live body on the level ' : '') +
+      `bodies ${on.tot} - top above its own ceiling ${on.over}${on.over ? ' FAIL ' + JSON.stringify(on.by) : ''}` +
+      ` | the same deal with the placement rule OFF: ${off.over}${off.over ? ' (' + JSON.stringify(off.by) + ', worst +' + off.worst + ' m at ' + off.ex[0] + ' ' + off.ex[1] + ',' + off.ex[2] + ' clearance ' + off.ex[3] + ', top ' + off.ex[4] + ' against ceiling ' + off.ex[5] + ')' : ''}` +
+      (on.auth ? ' | AUTHORED plan seats' : '') +
+      `  ${ok ? 'ok' : 'FAIL'}`);
+  }
+  // The rule is only proven to do something if a generated sector actually had a body to move.
+  if (fitEverPrevented === 0) {
+    bad++;
+    console.log('  hostile fit prevention census FAIL  no generated level had a body the rule moved -' +
+      ' the rule is inert on this seed, so every zero above measures the deal and not the fix (SEED ' + SEED + ')');
+  } else {
+    console.log('  hostile fit prevention census ok  ' + fitEverPrevented +
+      ' body(ies) the same seeds would have put under a ceiling too low for them (rule OFF vs ON, one tree)');
+  }
   if (bad) { console.log('vert: FAILED'); process.exit(1); }
   console.log('vert: all levels ok');
   // Without this the pass path fell through into the scene dump: CI's gate step printed a
