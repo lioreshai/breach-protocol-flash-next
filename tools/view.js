@@ -4544,7 +4544,7 @@ if (MODE === 'vert') {
       /* #421 THE GUARD CENSUS. An edge your FEET cross into a fall of more than one quantum is a
          walk-off, and the maintainer's ruling on this issue is that such an edge is either guarded
          (a rail or a wall) or it is a deliberate drop. Nothing authors EK_RAIL today, so every
-         walk-off on every shipped layout is unguarded, and the census that made that invisible is
+         walk-off on every shipped layout was unguarded, and the census that made that invisible is
          the one that counted bands rather than edges: "8 bands, no guard" passed while the deck you
          stand on had four open sides. The three counters below are the edge-shaped question: how
          many sides can you walk off, how many of those carry a rail, and how many raised cells
@@ -4630,7 +4630,8 @@ if (MODE === 'vert') {
     console.log(`    guard   ${e.tallDrop} tall drop edge(s): ${e.walkOff} you can walk off, ${e.railEdge} rail, ` +
       `${e.blockedTall} blocked by a wall or cliff; ${e.bandCells} cell(s) on a raised band, tallStep ${e.tallStep}` +
       (vac ? '  NO TALL DROP EDGE ON A GRID THAT HAS A TALL RISER FAIL' : '') +
-      `  ${gOk ? 'ok' : (vac ? 'FAIL' : (gStrict ? 'FAIL' : 'KNOWN #421 ' + e.walkOff + ' walk-off edge(s), no rail authored'))}`);
+      `  ${gOk ? 'ok' : (vac ? 'FAIL' : (gStrict ? 'FAIL' : 'KNOWN #421 ' + e.walkOff + ' walk-off edge(s): the descent the level authored '
+        + '(a pit rim, or a landing with no route back) - every other tall edge carries the guard'))}`);
   }
   };
   /* ---- M3 step 2: the player has to OBEY the grid. No shipped level has a height or a ladder
