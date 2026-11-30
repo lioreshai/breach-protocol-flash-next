@@ -283,6 +283,16 @@ function grain(p, amt, seed, base) {
    4 rows red (L0's seeded median 75 -> 76, and the L1/L2/L3 spawn mean or mid by one luma) on a tree
    whose base reads `EXPOSURE ok - 45 rows`. Equal-area dark and light around a thin line is what keeps
    the rank of the middle pixel where it was.
+   WHY THIS ARM IS PARKED AND NOT SHIPPED (measured at 5fe4dde, `node tools/view.js matband` and
+   `exposure` in one tree, gain 0.6): the term is zero-sum in the PAINT and still moves the BAKE. A
+   tile's baked mean is `mean(AL * sh * cav)`, not `mean(AL)`, and the joint is periodic while every
+   shading field on the sheet is not, so the product keeps a small correlation — `matband`'s ceiling
+   mean 85.5 -> 85.7 and three `exposure` rows cross: the L0 seeded median 75.48 -> 75.50 (a rounding
+   boundary, not a relight), the L1 spawn mean 75.40 -> 75.73 and the L3 centre-half mid 87.38 -> 87.67.
+   `mip` came back ok with the ceiling streak unmoved (11, accepted <=25+4) and both smoke lanes passed,
+   so the picture is what the increment wants and the light is what it is not allowed to be. The next
+   pass buys the joint out of the term's own shading correlation, not out of a threshold: state the seam
+   so the baked product — not merely the authored albedo — is what balances.
    NO LIGHT AND NO RELIEF ARE TOUCHED: no `alb`, `amb`, `spec`, bump, grain, bias, lamp or height moves
    here, and the seam does not dip `p.h`, so the bake's shading field is byte-for-byte the one #495 and
    #19 took twenty-one tunes of. What is left of the staircase after this — the 24 columns with a 117 px
