@@ -8998,7 +8998,7 @@ if (MODE === 'mip') {
          arithmetic on that frame at all, which is the vacuity this row cannot survive. */
       ck: ck };
   };
-  let bad = 0, bandBad = 0, spBad = 0, magBad = 0, magPx = 0, fanBad = 0, combBad = 0;
+  let bad = 0, bandBad = 0, spBad = 0, magBad = 0, magPx = 0, fanBad = 0, combBad = 0, resBad = 0;
   /* #952's grazing-deck figures, MEASURED by this row on the tree that carries the comment above (the
      `shipped` column, SEED 12345, the probe's own longest-sight-line seat pitched to 0): 30 / 37 / 49 /
      39, against a coarse-share-off control of 35 / 44 / 57 / 46 and a textureless deck of 16 / 17 / 18 /
@@ -9049,6 +9049,7 @@ if (MODE === 'mip') {
       nbC: avgB(a, 'bandC', 'nb'), nbF: avgB(a, 'bandF', 'nb'),
       nC: a.reduce((s, v) => s + v.bandC.n, 0) / a.length, nF: a.reduce((s, v) => s + v.bandF.n, 0) / a.length,
       pairs: a.reduce((s, v) => s + v.pairs, 0) / a.length,
+      ck: a.reduce((s, v) => (s ^ v.ck) | 0, 0),
       hist: a[0].hist });
     const [fix, ctl, mush] = per.map(avg);
     const dC = 100 * (fix.sc / ctl.sc - 1), dF = 100 * (fix.sf / ctl.sf - 1);
@@ -9076,6 +9077,34 @@ if (MODE === 'mip') {
          printed too - a band the mush frame reports in the same proportion is reporting texture. */
     const twoBands = (n) => n.filter((v) => v > 0).length >= 2;
     const covOk = nCover > 0 && Math.abs(nCover - fix.pairs) < 1 && twoBands(fix.nbC) && twoBands(fix.nbF);
+    /* #19 TAKE TWENTY-TWO - THE RESIDUAL BY BAND. Every earlier verdict on this issue read ONE excess
+       number per surface (raw streak minus the same frame with no ceiling texture) and then argued, in
+       prose, which distance band that number lives in. Twenty takes turned whole fetch terms on and off
+       to attribute it; none of them measured it. This row measures it: the same subtraction, done per
+       band, against that band's OWN textureless figure - because a band whose shipped streak is at or
+       below the same band with nothing drawn on it has no fetch contribution left to own, whatever the
+       frame total says, and a band ABOVE it is the only place a fetch term can still reach.
+
+       WHAT GATES, AND WHY IT IS NOT THE PICTURE. The three figures are reported, never thresholded - the
+       accepted-look clause above stays the only fan gate in this probe, and it is a floor, not a target.
+       What reaches the exit code is the CONTROL: this row's verdict is a subtraction, so a mush frame
+       that stopped being a control would turn every "at or below its own floor" into a tautology. Two
+       clauses, neither of them arithmetic-on-itself: the MUSH arm must bucket the SAME pixels into the
+       SAME bands as the shipped arm (a one-texel material changes no solve, so a control that rendered a
+       different frame is not this control), and its pixel digest must DIFFER from the shipped arm's - a
+       mush swap that silently no-ops leaves mush == shipped, every residual at 0 and this row reading
+       "nothing left" on a build that still has plenty. That is the row's ability to fail. */
+    const sameBands = fix.nbC.every((v, i) => Math.abs(v - mush.nbC[i]) < 1)
+      && fix.nbF.every((v, i) => Math.abs(v - mush.nbF[i]) < 1);
+    const ctrlDiff = (mush.ck | 0) !== (fix.ck | 0);
+    const resOk = sameBands && ctrlDiff;
+    if (!resOk) resBad++;
+    const exH = fix.bCs.map((v, i) => v - mush.bCs[i]);
+    const exF = fix.bFs.map((v, i) => v - mush.bFs[i]);
+    console.log(`         residual over a textureless roof  ` + BN.map((t, i) => `CEIL ${t} ${exH[i] >= 0 ? '+' : ''}${exH[i].toFixed(0)}`).join(' ')
+      + `   FLOOR ` + exF.map((v, i) => `${BN[i]} ${v >= 0 ? '+' : ''}${v.toFixed(0)}`).join(' ')
+      + `  | far ceiling band ${exH[2] <= 0 ? 'AT or BELOW its own no-texture floor - no fetch term has work left out there' : `+${exH[2].toFixed(0)} ABOVE it - a fetch lever still reaches`}`
+      + `  | control ${resOk ? `ok (${ctrlDiff ? 'mush frame differs' : 'FAIL mush frame identical'}${sameBands ? ', same pixels per band' : ', FAIL band census differs from the shipped arm'})` : 'FAIL'}`);
     /* THE ACCEPTED-LOOK CLAUSE, and the only part of this line that gates on the fan. It is a FLOOR: red
        when the shipped streak exceeds what this build was accepted at, by more than the wobble allowance.
        The excess beside it is the fan the FETCH still owns - raw streak minus the same frame with no
@@ -9449,6 +9478,8 @@ if (MODE === 'mip') {
     + (fanBad ? `  + FAIL: ${fanBad} level(s) whose CEILING FAN regressed past the accepted look (${CEIL_ACCEPT.join('/')} +${CEIL_REG})` :
       `  | ceiling fan at the accepted look - a FLOOR at the shipped picture, not a claim the fan is gone; the raw streak and its excess over a textureless roof print on every level row`)
     + (bandBad ? `  + FAIL: ${bandBad} level(s) whose DISTANCE CENSUS did not account for its own frame` : '')
+    + (resBad ? `  + FAIL: ${resBad} level(s) where the PER-BAND RESIDUAL's textureless control was not a control (#19)` :
+      `  | per-band residual #19: the frame's excess over a textureless roof split <4m / 4-12m / 12m+, against each band's own textureless figure - reported, not gated`)
     + (magBad ? `  + FAIL: ${magBad} level(s) where the MAGNIFIED-SHARE ARM moved no pixel it should have, moved the deck, or did not restore its byte` : '')
     + (magVac ? '' : `  + FAIL: the MAGNIFIED-SHARE ARM moved no pixel on ANY level - the term is not in the build`)
     + (spBad ? `  + FAIL: ${spBad} level(s) whose SPACING ARM moved the wrong frames` :
