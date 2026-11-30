@@ -4544,25 +4544,55 @@ function lightOverlookDecks(cfgL) {
    relocates are chosen by descending distance from the arrival seat, so the first move is a body the
    arrival camera cannot contain, and the second is further out still; the frame `flatparity` hashes and
    the seats `exposure` samples are painted by what is NEAR the seat. No RNG is drawn here, so the dice
-   downstream - props, lamps, fixtures, every height write - land where they landed before. */
+   downstream - props, lamps, fixtures, every height write - land where they landed before.
+   #959 ADDS THE OTHER HALF OF THAT SENTENCE: A DECK YOU GARRISON IS NOT A CRAWLSPACE. This pass puts a
+   body on a mezzanine and stops asking whether the body fits the air it was just put in, and the deck's
+   OWN clearance is whatever the volume pass left it - measured CZ_DEF (1.00 m) on the CI deal's pairs,
+   against a 1.02 m grunt. `seatHostilesToGrid`, which runs after the last height write for exactly that
+   reason, then obligingly walks that body off the deck it is the garrison of: the deck stays lit and
+   reachable with nobody on it, which is #353's defect re-opened by the row at `alt`. So the pass that
+   stands a body on a deck now authors the air above it, ONE `cz` write on the deck cell itself, sized by
+   the body's own height. That is the same claim `CZ_AUTH_TALL` makes for the LOW cell of the pair, in the
+   deck's own dialect, and `heights`' CZ_PUNCH census is the bound: what is authored here is the tallest
+   hostile plus the fit slack (a brute is 7 quanta, 1.75 m, under the 12-quanta punch), never a vault.
+   No RNG is drawn and no body is picked differently: WHICH body goes on WHICH deck is unchanged from
+   main, and a deck the deal already garrisons needs no write because `bodySeat` already put a fitting
+   body there. */
 function authorOverlooked(dist) {
+  globalThis.BODYDECK = { seats: overlookPairs.length, raised: 0, at: null };
   if (!overlookPairs.length || !ENEMIES.length) return;
   const N = MAP.w;
   const seats = overlookPairs.map(p => [p[1] % N, (p[1] / N) | 0]);
   const onADeck = e => seats.some(s => (e.x | 0) === s[0] && (e.y | 0) === s[1]);
   const posted = new Set();
-  for (const s of seats) {
-    if (ENEMIES.some(e => (e.x | 0) === s[0] && (e.y | 0) === s[1])) continue;   // the deal garrisons it
-    let pick = null, best = -1;
-    for (const e of ENEMIES) {
-      if (posted.has(e) || onADeck(e)) continue;      // never strip one deck to fill another
-      const d = dist[(e.y | 0) * N + (e.x | 0)];
-      if (d > best) { best = d; pick = e; }           // furthest from the seat: outside the dealt frame
+  for (let k = 0; k < seats.length; k++) {
+    const s = seats[k];
+    let who = ENEMIES.find(e => (e.x | 0) === s[0] && (e.y | 0) === s[1]);      // the deal garrisons it
+    if (!who) {
+      let pick = null, best = -1;
+      for (const e of ENEMIES) {
+        if (posted.has(e) || onADeck(e)) continue;    // never strip one deck to fill another
+        const d = dist[(e.y | 0) * N + (e.x | 0)];
+        if (d > best) { best = d; pick = e; }         // furthest from the seat: outside the dealt frame
+      }
+      if (!pick) break;
+      posted.add(pick);
+      pick.x = s[0] + 0.5; pick.y = s[1] + 0.5; pick.lx = pick.x; pick.ly = pick.y;
+      who = pick;
     }
-    if (!pick) break;
-    posted.add(pick);
-    pick.x = s[0] + 0.5; pick.y = s[1] + 0.5; pick.lx = pick.x; pick.ly = pick.y;
+    // #959: the deck holds the body this pass stood on it. `cz` is the whole write - the tallest hostile
+    // plus the fit slack, rounded up to a quantum, and NOTHING rewinds it: the authored pass's undo log
+    // is long closed here. A `cz` write without the relink below ships last frame's ceilings (AGENTS).
+    if (!bodyFits(s[0] + 0.5, s[1] + 0.5, who.scale)) {
+      const i = s[1] * N + s[0];
+      const need = Math.ceil((who.scale + BODY_FIT) / ZQ);
+      if (MAP.cz[i] < need) {
+        MAP.cz[i] = need;
+        const L = globalThis.BODYDECK; L.raised++; L.at = L.at || [s[0], s[1], need];
+      }
+    }
   }
+  if (globalThis.BODYDECK.raised) linkBoundaries();
 }
 
 /* #695 take two: the arrival sight line, applied. Called once per level from BOTH placement paths,
