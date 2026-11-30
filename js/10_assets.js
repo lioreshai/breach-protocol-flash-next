@@ -258,9 +258,49 @@ function grain(p, amt, seed, base) {
    39 / 33 -> 37 / 88 / 34 / 27, so the fan is bought by painting and not by blurring), ARCHIVE SUBLEVEL's
    `<4 m` band 123 -> 69 against a textureless 38. The row stays `mip ok` exit 0 with CEIL_ACCEPT,
    CEIL_REG, MUSHMARGIN, the detail floor and every census clause UNMOVED. */
+/* #941 THE SLAB BAY IS A JOINT, NOT A CHECKER.
+   `ceilBlocks` grouped the roof's panels into 0.45 m bays by giving each of the tile's four blocks a
+   BRIGHTNESS OFFSET (+amt, +amt, 0, -2amt) whose sum is exactly zero. Zero-mean made it free in light,
+   and it is free in light — but a brightness step is a SQUARE, and a square is read as an edge. The
+   largest surface in a standing frame therefore came back as a woven grid of light and dark
+   quadrilaterals, and the dark quadrilaterals are the second-darkest thing overhead: the shipped census
+   of the frame's far edge (`view.js scene`'s `far edge` line) counts a column as stepped when its
+   underside band delivers a pixel under 25 luma, so a painted dark bay is counted there as though it
+   were a geometry tear. Measured at THE STACK's arrival seat (`SEED=60 SEAT=1.5,2.5,0.8761 scene 3 0`)
+   on main 5fe4dde by setting the four doses to zero in a variant tree: 40 stepped columns -> 24 and 49
+   band ends -> 39, frame mean within 0.3 luma, and the worst step UNMOVED at 117 px. So 16 of the 40
+   columns that read as a torn far edge at that seat are this term, and the tear the issue is about is
+   still 24 columns wide behind it.
+   WHAT CHANGED: the bay is stated where a bay is actually marked — on its BOUNDARY. The four offsets
+   are gone; one thin seam sits on each bay edge, flanked by a lit lip of the same area, and the bay's
+   interior carries no offset at all. The two halves are equal and opposite in INTEGRAL, not merely in
+   sum: `ceilJointAxis` integrates to exactly zero over one bay on each axis, so the term is zero-mean on
+   every channel and every sheet AND leaves the majority of the roof's texels byte-identical. That second
+   property is what the first one does not buy. A zero-SUM term lifts most of the tile by a small amount
+   and darkens a few texels heavily; a median is a rank statistic, so "the mean is preserved" is not "the
+   frame is no brighter", and the first version of this change — a 23 %-coverage seam whose darkening was
+   spread as a lift over the other 77 % — held `matband`'s ceiling mean exactly and still read `exposure`
+   4 rows red (L0's seeded median 75 -> 76, and the L1/L2/L3 spawn mean or mid by one luma) on a tree
+   whose base reads `EXPOSURE ok - 45 rows`. Equal-area dark and light around a thin line is what keeps
+   the rank of the middle pixel where it was.
+   NO LIGHT AND NO RELIEF ARE TOUCHED: no `alb`, `amb`, `spec`, bump, grain, bias, lamp or height moves
+   here, and the seam does not dip `p.h`, so the bake's shading field is byte-for-byte the one #495 and
+   #19 took twenty-one tunes of. What is left of the staircase after this — the 24 columns with a 117 px
+   worst step — is the underside boundary resolving to whole cells, and that is geometry, filed on this
+   issue as its own increment. */
+const CEILJOINT_W = 0.0625;           // seam half-width in fractions of ONE BAY: 4 texels of a 64-texel bay
+const CEILJOINT_GAIN = 0.6;           // luma of the seam per unit dose; the lit lip beside it is the same luma
+// Distance-stated profile, +1 on the bay edge falling to 0 one seam-width out, then a lit LIP of the same
+// area and the same depth over the next seam-width, then nothing. Its integral over a bay is zero.
+function ceilJointAxis(t) {
+  const g = (t * 2) % 1, d = g < 0.5 ? g : 1 - g;            // distance to the nearest bay edge, in bays
+  if (d < CEILJOINT_W) return -(0.5 + 0.5 * Math.cos(Math.PI * d / CEILJOINT_W));
+  if (d < 2 * CEILJOINT_W) return 0.5 - 0.5 * Math.cos(Math.PI * (d - CEILJOINT_W) / CEILJOINT_W);
+  return 0;
+}
 function ceilBlocks(p, amt) {
-  const k = ((p.u * 2) | 0) + ((p.v * 2) | 0);      // 0, 1, 1, 2 across the tile's four blocks
-  const t = k === 1 ? amt : k === 2 ? -2 * amt : 0; // 0 + amt + amt - 2*amt = 0 exactly
+  if (p.avg) return;                 // the mean-only bake: this term's mean is zero, so it pins to nothing
+  const t = CEILJOINT_GAIN * amt * (ceilJointAxis(p.u) + ceilJointAxis(p.v));
   p.r += t; p.g += t * 0.98; p.b += t * 1.06;
 }
 // Cracks are the near-flat centreline of the ridged field, and that field spends most of
