@@ -9479,14 +9479,19 @@ if (MODE === 'mip') {
       `  | ceiling fan at the accepted look - a FLOOR at the shipped picture, not a claim the fan is gone; the raw streak and its excess over a textureless roof print on every level row`)
     + (bandBad ? `  + FAIL: ${bandBad} level(s) whose DISTANCE CENSUS did not account for its own frame` : '')
     + (resBad ? `  + FAIL: ${resBad} level(s) where the PER-BAND RESIDUAL's textureless control was not a control (#19)` :
-      `  | per-band residual #19: the frame's excess over a textureless roof split <4m / 4-12m / 12m+, against each band's own textureless figure - reported, not gated`)
+      `  | per-band residual #19: the frame's excess over a textureless roof split <4m / 4-12m / 12m+, against each band's own textureless figure - the three figures are REPORTED, never thresholded, and what reaches the exit code is their CONTROL (same pixels per band, and a textureless frame that differs)`)
     + (magBad ? `  + FAIL: ${magBad} level(s) where the MAGNIFIED-SHARE ARM moved no pixel it should have, moved the deck, or did not restore its byte` : '')
     + (magVac ? '' : `  + FAIL: the MAGNIFIED-SHARE ARM moved no pixel on ANY level - the term is not in the build`)
     + (spBad ? `  + FAIL: ${spBad} level(s) whose SPACING ARM moved the wrong frames` :
       `  | spacing arm ${+(process.env.SPACING || 4)}x: not a lever on the ceiling fan (reporting; SPACING=1 is the sabotage)`)
     + (combBad ? `  + FAIL: ${combBad} level(s) where the GRAZING DECK row could not see the coarse share, or could not switch it back off (#952)` :
       `  | grazing deck #952: the deck's strings are the graded blend's coarse share, priced at the four seats above and reported, not gated - GNDFA=0 is the arm that removes them and the fetch's work with them`));
-  process.exit(bad || fanBad || bandBad || spBad || magBad || combBad || !magVac || !markOk || !fetchOk ? 1 : 0);
+  /* #980 REVIEW: `resBad` has to reach this expression, not just the string above - exactly the #496 bug
+     one counter later. The per-band residual's verdict is a SUBTRACTION, so its only teeth are its
+     control; a control that stops being a control while the smoothness floor stays happy printed
+     `control FAIL` on every row, the verdict named 4 failing levels, and the process exited 0 - a silent
+     green in ci.yml's mip step. Proven by sabotage in one tree on this head (see the PR body). */
+  process.exit(bad || fanBad || bandBad || resBad || spBad || magBad || combBad || !magVac || !markOk || !fetchOk ? 1 : 0);
 }
 
 if (MODE === 'exposure') {
