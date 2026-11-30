@@ -23888,11 +23888,11 @@ if (MODE === 'stats') {
   {
     const TOP = (BH * 0.45) | 0;
     const edge = new Int32Array(BW).fill(-1);
-    let black = 0, bandEnd = 0, stepped = 0, worstStep = 0;
+    let black = 0, bandEnd = 0, stepped = 0, worstStep = 0, dark = 0;
     for (let x = 0; x < BW; x++) {
       for (let y = 0; y < TOP; y++) {
         const l = lum2(buf, y * BW + x);
-        if (l < 25) edge[x] = y;
+        if (l < 25) { edge[x] = y; dark++; }
         if (l < 1.5) black++;
       }
     }
@@ -23906,7 +23906,9 @@ if (MODE === 'stats') {
     }
     console.log(`  far edge: ${stepped} of ${BW} columns step by more than 2 px (worst ${worstStep} px), ` +
       `${bandEnd} column(s) where the band itself ends, ${black} px of the top ` +
-      `${Math.round(TOP / BH * 100)} % delivered under luma 1.5`);
+      `${Math.round(TOP / BH * 100)} % delivered under luma 1.5; band area ${dark} px under luma 25 ` +
+      `of ${TOP * BW} (${(dark / (TOP * BW) * 100).toFixed(2)} %) -- the AREA that pairs with the edge ` +
+      `count, so an arm that deletes the band cannot read as one that straightened it`);
   }
   dump(`scene L${LVL} cam${CAM}`, buf, BW, BH, 2);
   if (process.env.WARM) {
