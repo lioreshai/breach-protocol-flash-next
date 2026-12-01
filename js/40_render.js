@@ -1428,11 +1428,24 @@ const GWN = 4;                                   // hard cap on levels walked (m
    of that same next level - a step of half the pixel's colour from one 5 cm of walking to the next. That
    is the part of #19 a player feels as movement rather than as a streak: walk forward and the roof a
    metre ahead re-paints itself.
-   So the share the selected level carries is FADED OUT over the last half-octave before its own flip:
+   So the share the selected level carries is FADED OUT just before its own flip:
 
-     s = 0                       for F <= sqrt(2)          (well-sampled: nothing moves)
-     s = (F - sqrt(2)) / (2 - sqrt(2))   for sqrt(2) < F < 2
-     s = 1                       for F >= 2                (the flip itself)
+     s = 0                       for F <= sqrt(2)
+     s = (F - sqrt(2)) * XBS     for sqrt(2) < F < sqrt(2) + 1/XBS = 2*sqrt(2) - 1 = 1.828...
+     s = 1                       for F >= 2*sqrt(2) - 1    (the fade is DONE here)
+
+   WHERE THE RAMP SATURATES, SETTLED BY MEASUREMENT (#19 review). `XBS` is 1/(sqrt(2) - 1) = 1 + sqrt(2)
+   = 2.4142, so the fade completes at F = 2*sqrt(2) - 1 = 1.828 - a third of an octave before the flip at
+   F = 2 - and the note here previously read "1 / (2 - sqrt(2))", which is 1.7071 and would instead put
+   the saturation AT the flip. The two arms differ only over that last 0.13 octave, where the wider ramp
+   still hands part of the share to the finer level. Both are continuous, because all continuity needs is
+   s = 1 by the time the selector flips. They were A/B'd in `mip` (the shipped constant against the same
+   tree with XBS = 1.7071, `JSDIR=`): `MIP ok` either way, and every streak digit moves by AT MOST ONE
+   pixel and only on two levels - L1 ceil 62 -> 61 (its control 73 -> 72) and its floor control 37 -> 38,
+   L0's floor control 35 -> 34 - with all eight detail digits and both remaining levels byte-for-byte the
+   same. So the wider ramp buys nothing this census can see and would cost a second pass over every
+   ground-pixel digest for no visible change. Shipped constant kept; the frame digests in `flatparity`,
+   `bands` and `cull`'s CZBAND lane are recorded against THIS ramp.
 
    and `s` times the selected level's share is handed to the level the selection is about to pick. The
    shares still add to ONE, so no pixel brightens or darkens from WHERE it is read; at the flip the
@@ -1443,7 +1456,8 @@ const GWN = 4;                                   // hard cap on levels walked (m
    texel and a half is well-sampled and must keep its own detail (`mip`'s detail-vs-mush row is the
    census that says it does). Second copy: groundPixel. `DEV.set('gndcross', 0)` is the A/B. */
 let GNDXB = 1;
-const XBH = 1.41421356, XBS = 2.41421356;        // sqrt(2), and 1 / (2 - sqrt(2))
+const XBH = 1.41421356, XBS = 2.41421356;        // sqrt(2), and 1 / (sqrt(2) - 1) = 1 + sqrt(2):
+                                                   // width 1/XBS = 0.414 in F, so s = 1 at F = 2*sqrt(2)-1
 
 /* #952, TAKE TWENTY-ONE - THE COARSE BOX INTERPOLATED, and the falsification it carries. Issue #952
    reports a dark deck seen edge-on combing into 1-2 px dark strings, and PR #969 established that the term

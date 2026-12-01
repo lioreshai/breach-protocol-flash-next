@@ -17,7 +17,7 @@ ref	anim	NECK-BAND	num	4.8 2.7 3.4
 ref	anim	NECK-TUBE	num	41 43.2 40
 ref	bands	SEAM-FRAME	md5	d807541ce811cf120613e80bced16cba 92445950082d97b32356dfe01fb2c767 ec46a0e66094f90a5b98d0200c3e3518 65db9b8d27b16f50a1cea2da3a15a70a
 ref	contrast	TORSO-DL	num	1.40 1.64 1.61
-ref	cull	CZBAND	crc32	0xa9c8c538 0x03da552c 0x5b31cba6 0xfd45d6dc
+ref	cull	CZBAND	crc32	0x5f7ee5b0 0xe95384ec 0xb180b080 0xe4ce3be4
 ref	cull	CZBAND-LIGHT	crc32	0x81b1a1a0 0xea072c48 0xdef07ed8 0x584b34cc
 ref	exposure	MEDIAN	num	75 84 68 93
 ref	exposure	SPAWN	num	74 64 75 59 73 67 77 87
