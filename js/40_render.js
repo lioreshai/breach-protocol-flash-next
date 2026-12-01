@@ -1420,6 +1420,31 @@ const GJITPX = 48;      // GJIT 1 keeps the mirror only where a cell is this man
 let GWALK = 1;
 const GWN = 4;                                   // hard cap on levels walked (mips are 5 deep)
 
+/* #19, TAKE TWENTY-TWO - THE CROSSING BLEND, and why the walk's own grading is not enough.
+   `mipSel` picks a level by a FLOOR: the answer is continuous in the pixel's footprint right up to the
+   moment the footprint reaches two texels of the level it chose, and at that instant the selection jumps
+   a whole octave. The walk hands (1 - 1/F) of a minified pixel up the chain, so just BEFORE the jump the
+   pixel is half its own level and half the next one, and just AFTER it the pixel is one hundred per cent
+   of that same next level - a step of half the pixel's colour from one 5 cm of walking to the next. That
+   is the part of #19 a player feels as movement rather than as a streak: walk forward and the roof a
+   metre ahead re-paints itself.
+   So the share the selected level carries is FADED OUT over the last half-octave before its own flip:
+
+     s = 0                       for F <= sqrt(2)          (well-sampled: nothing moves)
+     s = (F - sqrt(2)) / (2 - sqrt(2))   for sqrt(2) < F < 2
+     s = 1                       for F >= 2                (the flip itself)
+
+   and `s` times the selected level's share is handed to the level the selection is about to pick. The
+   shares still add to ONE, so no pixel brightens or darkens from WHERE it is read; at the flip the
+   pixel is already entirely that next level, which is what the flip then makes it officially - the
+   crossing is continuous BY CONSTRUCTION, the same shape VOIDK uses at the FARB radius. Cost is three
+   flops and NO extra texel load, because the level `s` hands the share to is the one the walk above
+   already fetched. The ramp starts at sqrt(2), not at 1, on purpose: a pixel whose footprint is under a
+   texel and a half is well-sampled and must keep its own detail (`mip`'s detail-vs-mush row is the
+   census that says it does). Second copy: groundPixel. `DEV.set('gndcross', 0)` is the A/B. */
+let GNDXB = 1;
+const XBH = 1.41421356, XBS = 2.41421356;        // sqrt(2), and 1 / (2 - sqrt(2))
+
 /* #952, TAKE TWENTY-ONE - THE COARSE BOX INTERPOLATED, and the falsification it carries. Issue #952
    reports a dark deck seen edge-on combing into 1-2 px dark strings, and PR #969 established that the term
    which owns them is the graded blend's coarse SHARE (take six / take eight), not the walk's depth. The
@@ -2657,6 +2682,11 @@ function castGround(flash, fcR, fcG, fcB) {
           if (c >= 1) break;
         }
         gW0 = 1 - sum;                        // the selected level keeps the share its texel carries
+        /* #19 take twenty-two, ROW copy: the crossing blend, a ROW constant here because F is one. */
+        if (GNDXB && fLong > XBH && gW0 > 0) {
+          let s = (fLong - XBH) * XBS; if (s > 1) s = 1;
+          const x = gW0 * s; gW0 -= x; gww[0] += x;
+        }
         /* #19 take twenty, ROW copy: the share no tap stands for goes to the material's mean and the walk's
            shares scale by what is left, so the weights still add to one. Ships off (GNDMM = 0): see the
            measurement above. meanALL, not the wash's meanNE, because this share is folded in BEFORE the
@@ -3875,6 +3905,12 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
         if (c >= 1) break;
       }
       gW0 = 1 - sum;
+      /* #19 take twenty-two, DEFERRED copy: the crossing blend from THIS pixel's OWN F, same arithmetic,
+         second copy (AGENTS.md counts the duplication as the price of the row loop's registers). */
+      if (GNDXB && fLong > XBH && gW0 > 0) {
+        let s = (fLong - XBH) * XBS; if (s > 1) s = 1;
+        const x = gW0 * s; gW0 -= x; gww[0] += x;
+      }
       /* #19 take twenty, DEFERRED copy: this pixel's OWN F and OWN levels, same arithmetic as the row copy
          (AGENTS.md counts the duplication as the price of the row loop's registers). */
       if (GNDMM && fLong > rep) {
