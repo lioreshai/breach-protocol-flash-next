@@ -1291,6 +1291,14 @@ let FARCROSS = 1;
    and #19's spokes stay impossible. `DEV.set('fardist', 0)` is the A/B: it leaves the fetch and its fog
    exactly as they shipped. */
 let FARDST = 1;
+/* #941 - PARKED EXPERIMENT, NOT SHIPPED. The crossing tap read as a bilinear quartet instead of one
+   texel, in BOTH copies of the ground-pixel body. Measured at the issue's three seats with
+   `SEED=.. SEAT=.. node tools/view.js scene L C`: the PNG digest moves, and the far-edge census does not -
+   ABATOIR seed 63 9.50,10.50 gives 9 stepped / worst 15 px with the filter AND with FARCFIL=0 (mean 86.6
+   both arms), the control seat 0/0 both, THE STACK 33/76 both. So the per-cell step is NOT the texel
+   quantisation; it is the mean term's per-column share (1 - fogAt(crossing distance)), which changes a
+   whole cell at a time. Kept so the next pass can A/B it in one run rather than rebuild it. */
+let FARCFIL = 1;
 /* Where each screen column's ray leaves the authored [0,N) square: distance, the point just inside it,
    and the fog of that distance. A ray's DIRECTION depends only on its column (dir + plane*(x*2/BW-1)),
    so this is a FRAME constant - two divides, one min and one fog per column, rebuilt when gSer moves and
@@ -2439,7 +2447,17 @@ function castGround(flash, fcR, fcG, fcB) {
               let tx = ux | 0, ty = uy | 0;
               if (ux < 0) tx--;                            // floor, not truncate - the guard both copies use
               if (uy < 0) ty--;
-              const cF = xxd[(ty & (xxh - 1)) * xxw + (tx & (xxw - 1))];
+              let cF = xxd[(ty & (xxh - 1)) * xxw + (tx & (xxw - 1))];
+              if (FARCFIL) {                                   // #941 parked: bilinear on the crossing tap
+                const xg = tx & (xxw - 1), xa = (tx + 1) & (xxw - 1);
+                const ya = (ty & (xxh - 1)) * xxw, yb = ((ty + 1) & (xxh - 1)) * xxw;
+                const q1 = ux - tx, q0 = 1 - q1, s1 = uy - ty, s0 = 1 - s1;
+                const w0 = s0 * q0, w1 = s0 * q1, w2 = s1 * q0, w3 = s1 * q1;
+                const t0 = xxd[ya + xg], t1 = xxd[ya + xa], t2 = xxd[yb + xg], t3 = xxd[yb + xa];
+                cF = ((w0 * (t0 >> 16 & 255) + w1 * (t1 >> 16 & 255) + w2 * (t2 >> 16 & 255) + w3 * (t3 >> 16 & 255)) | 0) << 16 |
+                  ((w0 * (t0 >> 8 & 255) + w1 * (t1 >> 8 & 255) + w2 * (t2 >> 8 & 255) + w3 * (t3 >> 8 & 255)) | 0) << 8 |
+                  (w0 * (t0 & 255) + w1 * (t1 & 255) + w2 * (t2 & 255) + w3 * (t3 & 255)) | 0;
+              }
               /* #616 - THE DISTANCE, SECOND HALF OF THE ROW COPY (AGENTS.md: the ground pixel body exists
                  twice; the other copy is gndBuild/groundPixel). The mean of the fetched crossing keeps the
                  fog weight it shipped with, so this pixel's AVERAGE is the frame that shipped; the fetch's
@@ -3840,7 +3858,17 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
         let tx = ux | 0, ty = uy | 0;
         if (ux < 0) tx--;                              // floor, not truncate - the guard both copies use
         if (uy < 0) ty--;
-        const cX = gMXD[(ty & (gMXH - 1)) * gMXW + (tx & (gMXW - 1))];
+        let cX = gMXD[(ty & (gMXH - 1)) * gMXW + (tx & (gMXW - 1))];
+        if (FARCFIL) {                                    // #941 parked: SECOND COPY, same four taps
+          const xg = tx & (gMXW - 1), xa = (tx + 1) & (gMXW - 1);
+          const ya = (ty & (gMXH - 1)) * gMXW, yb = ((ty + 1) & (gMXH - 1)) * gMXW;
+          const q1 = ux - tx, q0 = 1 - q1, s1 = uy - ty, s0 = 1 - s1;
+          const w0 = s0 * q0, w1 = s0 * q1, w2 = s1 * q0, w3 = s1 * q1;
+          const t0 = gMXD[ya + xg], t1 = gMXD[ya + xa], t2 = gMXD[yb + xg], t3 = gMXD[yb + xa];
+          cX = ((w0 * (t0 >> 16 & 255) + w1 * (t1 >> 16 & 255) + w2 * (t2 >> 16 & 255) + w3 * (t3 >> 16 & 255)) | 0) << 16 |
+            ((w0 * (t0 >> 8 & 255) + w1 * (t1 >> 8 & 255) + w2 * (t2 >> 8 & 255) + w3 * (t3 >> 8 & 255)) | 0) << 8 |
+            (w0 * (t0 & 255) + w1 * (t1 & 255) + w2 * (t2 & 255) + w3 * (t3 & 255)) | 0;
+        }
         if (FARDST) {
           /* #616, SECOND COPY: the fetched crossing keeps its shipped AVERAGE - the mean rides `ivf`, the
              fog of the crossing distance, exactly as it did - and its DEVIATION from the mip's own mean
