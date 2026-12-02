@@ -1796,8 +1796,23 @@ let floorWalkEnabled = true;
    plane's solve, painted as far as the eye can see); ON answers the floor the ray arrives at. Same idiom
    as `floorWalkEnabled` and `marchSkipEnabled` so a probe A/Bs both arms in one process. */
 let floorFarWalk = true;
+/* #960 THE CEILING HALF OF THE SAME DECISION, and the mirror image of #518's complaint. The floor half
+   got the far arm and the ceiling half was withheld from it on purpose: there, a ray that leaves its cell
+   ABOVE the neighbour's ceiling has reached a slab edge the wall pass owns (the CZBAND control). But the
+   other shape is not a slab edge at all: the ray leaves a LOW ceiling — the underside of a slab it has
+   walked out from under — into a cell whose own ceiling is HIGHER, so the surface it arrives at lies
+   FURTHER out than the solve of the plane it was handed, and the march's own reach limit refuses to look
+   for it. The slab's underside is then painted stretched past its own edge, and which cell supplies the
+   answer is re-decided as the eye moves: walk half a metre and the roof overhead changes surface in the
+   same part of the frame (issue #960, seats 18.50,8.50 and 18.94,8.68 of the ABATOIR deal).
+   ON runs that mirror: at the cap break, standing in an AIR cell whose own ceiling is more than half a
+   quantum ABOVE the handed plane, extend the reach once to that ceiling's own solve and let the loop's
+   existing arrival test answer it — the same per-cell test, the same riser test, no new answer type.
+   OFF is the shipped behaviour. The FLOOR half's expression is untouched, so the floor half cannot move. */
+let ceilFarWalk = true;
 let gndFloorWalk = 0;      // deferred floor pixels whose PLANE the walk answered (census: view.js cull)
 let gndFloorFar = 0;       // deferred floor pixels whose PLANE the FAR arm answered (census: view.js cull)
+let gndCeilFar = 0;        // #960 ceiling pixels whose PLANE the mirrored far arm answered (census: view.js cull)
 /* #518 THE DISTANCE A MARCH'S RISER ANSWER MEANS. `planeAlong` returns a PLANE and every caller turns it
    into a distance by SOLVING it - d = (plane - eyeZ) * BH / |p| - which is right for the per-cell case
    (the ray reaches that plane while it is still inside the cell that owns it) and wrong for the riser
@@ -1836,14 +1851,16 @@ let gWalkHit = 0;
 const PV_W = 128;                                    // plane/ZQ indices [-64 .. 63] = altitudes -16 .. 15.75 m
 const PV_FLAG = new Uint8Array(PV_W), PV_VAL = new Float64Array(PV_W);
 let PV_N = 0, gPVSer = -1, gPVFz = null, gPVCp = null, gPVWide = 0;
-let gPVEye = NaN, gPVAbove = Infinity, gPVCbelow = -Infinity, gPVFmin = -Infinity;
+let gPVEye = NaN, gPVAbove = Infinity, gPVCbelow = -Infinity, gPVFmin = -Infinity, gPVCmax = Infinity;
 function buildPlaneInv() {
   const fzs = MAP.fz, cp = MAP.ceilPlane, n = fzs && cp ? fzs.length : 0;
   PV_FLAG.fill(0); gPVWide = cp && fzs ? 0 : 1;
-  let fmin = Infinity;
+  let fmin = Infinity, cmax = -Infinity;
   for (let i = 0; i < n; i++) {
     let v = fzs[i] * 4;                              // floors: fz * ZQ, and 4*ZQ is exactly 1
     if (v < fmin) fmin = v;                          // #518: also the LOWEST floor, see the far-aware skip
+    v = cp[i] * 4;                                   // #960: and the HIGHEST ceiling, see the same skip
+    if (v > cmax) cmax = v;
     if (v >= -64 && v <= 63 && v === (v | 0)) PV_FLAG[v + 64] = 1; else gPVWide = 1;
     v = cp[i] * 4;                                   // ceilAt; a solid column's floor counts too
     if (v >= -64 && v <= 63 && v === (v | 0)) PV_FLAG[v + 64] = 1; else gPVWide = 1;
@@ -1854,6 +1871,7 @@ function buildPlaneInv() {
      grid, or no grid at all), which is the value that makes the far test always say "something may be
      down there" - the safe direction, since gPVWide already turns the skip off in that case. */
   gPVFmin = fmin === Infinity ? -Infinity : fmin * ZQ;
+  gPVCmax = cmax === -Infinity ? Infinity : cmax * ZQ;   // #960, same safe direction: Infinity = may walk
   gPVSer = gSer; gPVFz = fzs; gPVCp = cp; gPVEye = NaN;      // the split is rebuilt on the first march
 }
 /* The two altitudes the test needs, as of this eye altitude: ascending values, so two short scans, and
@@ -1915,7 +1933,8 @@ function planeAlong(rx, ry, pl, isF, absP, farOK) {
          onto anything lower, the far arm has nothing to answer, and the shipped arithmetic stands bit
          for bit (a flat level: `gPVFmin === pl`, so this is exactly one compare and no march). On the
          CEILING half the far arm never runs (`isF`), so the test is the shipped one unchanged. */
-      const farMay = isF && farOK && floorFarWalk && gPVFmin < pl - ZQ * 0.5;
+      const farMay = farOK && (isF ? (floorFarWalk && gPVFmin < pl - ZQ * 0.5)
+                                   : (ceilFarWalk && gPVCmax > pl + ZQ * 0.5));
       if (!(dpQ > 1e-9 && dpQ * invAbsP < cap) && !farMay) { gWalkHit = 1; return pl; }
     }
   }
@@ -1989,7 +2008,9 @@ function planeAlong(rx, ry, pl, isF, absP, farOK) {
              type. The ceiling half is excluded by `isF` (a slab edge, stated above); a floor whose cell
              carries the plane the march was handed fails the half-quantum test and never gets here, so
              a flat level, and every column that crossed no height boundary, costs one compare. */
-          if (isF && farOK && floorFarWalk && !farGo && (pe - pl) < -ZQ * 0.5) {
+          const farShape = farOK && (isF ? (floorFarWalk && (pe - pl) < -ZQ * 0.5)
+                               : (ceilFarWalk && (pe - pl) > ZQ * 0.5));   // #960: the mirror, a HIGHER ceiling
+          if (!farGo && farShape) {
             farGo = 1;
             const tPe = (pe - eyeZ) * sgn * invAbsP;
             if (tPe > cap) {
@@ -2471,7 +2492,7 @@ function castGround(flash, fcR, fcG, fcB) {
         const GOCCS = 8;
         for (let x = 0; x < BW; x += GOCCS) {
           const cam0 = (x + (GOCCS >> 1)) * stepBase - 1;
-          const plS = planeAlong(dirX + planeX * cam0, dirY + planeY * cam0, planeA, isF, absP);
+          const plS = planeAlong(dirX + planeX * cam0, dirY + planeY * cam0, planeA, isF, absP, 1);
           const dzS = plS - eyeZ;
           if (plS === planeA || dzS <= 1e-9) continue;
           const dS = dzS * BH / absP;
@@ -2555,7 +2576,7 @@ function castGround(flash, fcR, fcG, fcB) {
       const pl0 = isF ? fzs[cIdx] * ZQ : cp[cIdx];
       planeC = (isF ? pl0 < eyeZ : pl0 > eyeZ) ? pl0 : planeA;
       // the first column's ray is the row's left edge, dir - plane. Ceiling rows only, see below.
-      if (!isF && planeC !== planeA) planeC = planeAlong(dirX - planeX, dirY - planeY, planeC, isF, absP);
+      if (!isF && planeC !== planeA) planeC = planeAlong(dirX - planeX, dirY - planeY, planeC, isF, absP, 1);
       /* #170, the row path's own occluder. The march above answers the pixel the row will PAINT
          DIFFERENTLY; it never runs when the walk's cell carries the row's own plane, and that is exactly
          where the leak lives: on a multi-quantum stack the row's ceiling plane can be 10-28 m out while
@@ -2570,7 +2591,7 @@ function castGround(flash, fcR, fcG, fcB) {
          the wrong census, because that flag now answers "is there a FACE to draw", which one-quantum
          treads answer yes to). */
       if (!isF && gndSteps && planeC === planeA) {
-        const plO = planeAlong(dirX - planeX, dirY - planeY, planeA, isF, absP);
+        const plO = planeAlong(dirX - planeX, dirY - planeY, planeA, isF, absP, 1);
         const dzO = plO - eyeZ;
         if (plO !== planeA && dzO > 1e-9) { const dO = dzO * BH / absP; if (dO < dRaw) occD = dO; }
       }
@@ -2874,7 +2895,7 @@ function castGround(flash, fcR, fcG, fcB) {
            repainted by the wall pass, so the composited frame is identical in all 48 configs. */
         if (!isF && (planeC !== planeA)) {
           const cam0 = x * stepBase - 1;
-          planeC = planeAlong(dirX + planeX * cam0, dirY + planeY * cam0, planeC, isF, absP);
+          planeC = planeAlong(dirX + planeX * cam0, dirY + planeY * cam0, planeC, isF, absP, 1);
         }
         /* The run that just ENDED carried the occluder decided at its own crossing: give its columns the
            nearer depth, then decide the new run's on this column's ray (one march per (row, cell), the
@@ -2886,7 +2907,7 @@ function castGround(flash, fcR, fcG, fcB) {
           occD = -1; occX0 = x;
           if (planeC === planeA) {
             const cam0 = x * stepBase - 1;
-            const plO = planeAlong(dirX + planeX * cam0, dirY + planeY * cam0, planeA, isF, absP);
+            const plO = planeAlong(dirX + planeX * cam0, dirY + planeY * cam0, planeA, isF, absP, 1);
             const dzO = plO - eyeZ;
             if (plO !== planeA && dzO > 1e-9) { const dO = dzO * BH / absP; if (dO < dRaw) occD = dO; }
           }
@@ -3589,7 +3610,7 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
        every re-solvable column through here, is what makes the agreement between the two copies of this
        body a row rather than a claim. A future split that queues what the row used to paint therefore
        still hides the prop, because the rule lives in both copies and not in which path ran. */
-    const plO = planeAlong(rx, ry, plA, false, absP);
+    const plO = planeAlong(rx, ry, plA, false, absP, 1);
     const dzO = plO - eyeZ;
     if (plO !== plA && dzO > 1e-9) {
       const dO = dzO * BH / absP;
@@ -4590,8 +4611,17 @@ function seamCrease(x, t, zA, zB, amp, dir, deckLit, yCap, zg) {
    dealt column reaches within noise, and still a cap, not a claim about the level. Eight was measured
    too - it costs the same and changes 3840 further L2 pixels on 6 remaining capped columns, which no
    dealt seat is asking for yet. */
+/* #421 THE GUARD STANDS THIS TALL. An open deck edge the level guarded (`EK_RAIL`, js/20_level.js)
+   has stopped the feet since #971 and drew NOTHING above its deck line, so the seat gave no sign the
+   deck ended - an invisible wall over a fall. The guard is now drawn: the face at that boundary is
+   recorded with its TOP lifted by this height, which is 60 % of the standing eye (`cfg.eye`, 0.5),
+   high enough to read as a barrier and low enough that its top stays under the eye at the deck it
+   stands on. That last clause is not cosmetic: the ceiling-corner band is gated on `z1 > eyeZ`, so a
+   guard that reached the eye would arm a ceiling crease in mid-air. The height is the one number this
+   issue owns - #953 deliberately invented none, and the feet answer in `canEnter` reads no height. */
+const GUARD_Z = 0.3;
 const WST = 8;
-const WSP = new Float64Array(WST), WZ0 = new Float64Array(WST), WZ1 = new Float64Array(WST),
+const WSP = new Float64Array(WST), WZ0 = new Float64Array(WST), WZ1 = new Float64Array(WST), WZT = new Float64Array(WST),
   WZE = new Float64Array(WST), WZF = new Float64Array(WST), WZN = new Float64Array(WST),
   WMX = new Int32Array(WST), WMY = new Int32Array(WST), WTV = new Int32Array(WST),
   WSD = new Int8Array(WST * 3), WSF = new Uint8Array(WST),
@@ -4638,7 +4668,7 @@ function castWalls(flash, fcR, fcG, fcB) {
     let stepX, stepY, sdx, sdy, side = 0;
     if (rdx < 0) { stepX = -1; sdx = (camX - mx) * ddx; } else { stepX = 1; sdx = (mx + 1 - camX) * ddx; }
     if (rdy < 0) { stepY = -1; sdy = (camY - my) * ddy; } else { stepY = 1; sdy = (my + 1 - camY) * ddy; }
-    let tv = 0, guard = 0, riser = 0, rz0 = 0, rz1 = 1, rze = 0, rzf = 1, rzn = -1, stepFace = 0;
+    let tv = 0, guard = 0, riser = 0, rz0 = 0, rz1 = 1, rzt = 1, rze = 0, rzf = 1, rzn = -1, stepFace = 0;
     let nSt = 0;                                  // #829: how many faces this column stopped at
     /* #466: the accent band for THIS column, as a screen row and its reciprocal. Both stay at the
        "no band" values on every wall face of a level that authors no accent, so such a pixel pays one
@@ -4733,7 +4763,34 @@ function castWalls(flash, fcR, fcG, fcB) {
              picture this branch is about is a stair face in the room's own stone. */
           const rp = (side === 0 ? sdx - ddx : sdy - ddy), rh = BH / (rp > 1e-4 ? rp : 1e-4);
           const ry1 = fhi * ZQ, ry0 = flo * ZQ;
-          if (horizon + (eyeZ - ry1) * rh > BH - 1) continue;
+          /* #421 THE GUARD IS DERIVED FROM THE STORED KIND, NOT FROM A HEIGHT TEST. `EK_RAIL` says the
+             level put a guard at this edge and `canEnter` refuses the crossing, so the DRAWN top of the
+             face is the deck line plus `GUARD_Z` - the barrier the player is stopped by is on screen.
+             The kind is read in BOTH directions of the crossing, because a guard belongs to the boundary
+             and not to which way the ray is travelling: `linkBoundaries` stores it on the deck cell's
+             own directed boundary (js/20_level.js:887), so the near-side read is `ek[pi][d]` and the
+             far-side read is `ek[far][d^2]`. Reading one direction only would make the guard vanish the
+             moment the eye stands on the low side of it, which is the frame #421 is filed from.
+             It is CAPPED by the ceiling over the deck it stands on: a guard cannot poke through a roof,
+             and where the deck has less headroom than the guard the face keeps its old top. The cap is
+             read through `MAP.ceilPlane`, the same derived array the wall span uses, so a relinked grid
+             cannot leave the guard out of date, and it is clamped to `ry1` so a deck with no headroom at
+             all draws the face it drew before. Nothing else about the face moves: `rz1` stays the deck
+             line, so the seam crease, the #466 lip band and the nosing all stay anchored where they are
+             today and only the face's own SPAN grows. */
+          let ryG = ry1;
+          if (eka && (eka[(pi << 2) + d] === EK_RAIL || eka[((my * N + mx) << 2) + (d ^ 2)] === EK_RAIL)) {
+            /* BOTH axes before the index, as everywhere else here: `gy * MW + gx` with one axis at -1 is
+               a valid index into the row above, and the deck of a guard at the level's edge would read
+               some other cell's ceiling and be capped by it. Out of the map there is no roof to cap by. */
+            ryG = ry1 + GUARD_Z;
+            const gx = dq > 0 ? mx : qx, gy = dq > 0 ? my : qy;
+            if (gx >= 0 && gy >= 0 && gx < N && gy < N) {
+              const cdeck = cp[gy * N + gx];                  // the roof over the deck the guard stands on
+              if (cdeck < ryG) ryG = cdeck < ry1 ? ry1 : cdeck;
+            }
+          }
+          if (horizon + (eyeZ - ryG) * rh > BH - 1) continue;
           /* #829 DECISION: A FACE A NEARER RECORDED FACE OWNS EVERY ROW OF IS NOT A STOP EITHER. The
              clause above is #515's rule at the FRAME's bottom edge. Its second half is the column's own
              edges: on a step-dense column the 2nd, 3rd and later lips project into rows the FIRST lip
@@ -4751,7 +4808,7 @@ function castWalls(flash, fcR, fcG, fcB) {
              is not free to drop - measured: leaving the clip out of this test moved 60 px at `scene 0 0`
              and 188 at `scene 0 1`, ARCHIVE's dealt cameras, where nothing else in this change does. With
              the clip applied an emptied span fails `cS <= cE` below and the face is recorded as before. */
-          const yT = horizon + (eyeZ - ry1) * rh;
+          const yT = horizon + (eyeZ - ryG) * rh;
           let cS = 0, cE = -1;
           if (nSt) {
             const yB = horizon + (eyeZ - ry0) * rh, rznear = fzs[pi] * ZQ;
@@ -4788,7 +4845,7 @@ function castWalls(flash, fcR, fcG, fcB) {
              and its texture do not care which side the eye is on. */
           rze = (dq > 0 ? flo : fhi) * ZQ; rzf = (dq > 0 ? fhi : flo) * ZQ;
           WSP[nSt] = rp; WTV[nSt] = riserTex; WSD[nSt * 3] = side; WSD[nSt * 3 + 1] = stepX; WSD[nSt * 3 + 2] = stepY;
-          WMX[nSt] = mx; WMY[nSt] = my; WZ0[nSt] = rz0; WZ1[nSt] = rz1; WZE[nSt] = rze; WZF[nSt] = rzf; WZN[nSt] = rzn;
+          WMX[nSt] = mx; WMY[nSt] = my; WZ0[nSt] = rz0; WZ1[nSt] = rz1; WZT[nSt] = ryG; WZE[nSt] = rze; WZF[nSt] = rzf; WZN[nSt] = rzn;
           /* The rows this face owns. For a column's FIRST face no test ran above, so the span is solved
              here; the yield clip is not applied, because a first face has no nearer face to yield to. */
           WDS[nSt] = nSt ? cS : (yT > 0 ? Math.ceil(yT) : 0);
@@ -4823,7 +4880,7 @@ function castWalls(flash, fcR, fcG, fcB) {
       riser = WSF[si] & 1; stepFace = WSF[si] >> 1;
       tv = WTV[si]; side = WSD[si * 3]; stepX = WSD[si * 3 + 1]; stepY = WSD[si * 3 + 2];
       mx = WMX[si]; my = WMY[si];
-      rz0 = WZ0[si]; rz1 = WZ1[si]; rze = WZE[si]; rzf = WZF[si]; rzn = WZN[si];
+      rz0 = WZ0[si]; rz1 = WZ1[si]; rzt = WZT[si]; rze = WZE[si]; rzf = WZF[si]; rzn = WZN[si];
       accY = -1; accInv = 0; kerbY = 1e9; kerbInv = 0; kerbOn = 0;
       /* #829: A FACE THAT IS NOT THE NEAREST ONE NEVER OVERPAINTS A NEARER SURFACE. The loop paints far
          to near so the nearest face wins each row outright, but a far face's span can also reach rows
@@ -4905,7 +4962,10 @@ function castWalls(flash, fcR, fcG, fcB) {
       /* z1 is the ground pass's plane, read from the same derived array: two sources of truth made a
          forgotten linkBoundaries() a seam between the passes instead of a failure. Both axes tested
          before the index, and out of map keeps ceilAt's own answer for the void, which is 1. */
-      const z0 = riser ? rz0 : faceZ0(ox, oy, fd), z1 = riser ? rz1 : (ox >= 0 && oy >= 0 && ox < N && oy < N ? cp[oy * N + ox] : 1), dz = z1 - z0;
+      /* #421: a guarded edge's span top is `rzt`, the deck line plus its guard; every other face keeps
+         the top it had. `rz1` below and beside this line still means the higher FLOOR, which is what the
+         crease, the lip band and the nosing are anchored on. */
+      const z0 = riser ? rz0 : faceZ0(ox, oy, fd), z1 = riser ? rzt : (ox >= 0 && oy >= 0 && ox < N && oy < N ? cp[oy * N + ox] : 1), dz = z1 - z0;
       let y0 = horizon + (eyeZ - z1) * hpx, y1 = horizon + (eyeZ - z0) * hpx;
       let ds = Math.max(0, Math.ceil(y0));
       /* #517: A SLAB SIDE YIELDS TO THE TOP SURFACE OF ITS OWN SLAB. A wall face is always nearer than
