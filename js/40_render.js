@@ -1774,8 +1774,23 @@ let floorWalkEnabled = true;
    plane's solve, painted as far as the eye can see); ON answers the floor the ray arrives at. Same idiom
    as `floorWalkEnabled` and `marchSkipEnabled` so a probe A/Bs both arms in one process. */
 let floorFarWalk = true;
+/* #960 THE CEILING HALF OF THE SAME DECISION, and the mirror image of #518's complaint. The floor half
+   got the far arm and the ceiling half was withheld from it on purpose: there, a ray that leaves its cell
+   ABOVE the neighbour's ceiling has reached a slab edge the wall pass owns (the CZBAND control). But the
+   other shape is not a slab edge at all: the ray leaves a LOW ceiling — the underside of a slab it has
+   walked out from under — into a cell whose own ceiling is HIGHER, so the surface it arrives at lies
+   FURTHER out than the solve of the plane it was handed, and the march's own reach limit refuses to look
+   for it. The slab's underside is then painted stretched past its own edge, and which cell supplies the
+   answer is re-decided as the eye moves: walk half a metre and the roof overhead changes surface in the
+   same part of the frame (issue #960, seats 18.50,8.50 and 18.94,8.68 of the ABATOIR deal).
+   ON runs that mirror: at the cap break, standing in an AIR cell whose own ceiling is more than half a
+   quantum ABOVE the handed plane, extend the reach once to that ceiling's own solve and let the loop's
+   existing arrival test answer it — the same per-cell test, the same riser test, no new answer type.
+   OFF is the shipped behaviour. The FLOOR half's expression is untouched, so the floor half cannot move. */
+let ceilFarWalk = true;
 let gndFloorWalk = 0;      // deferred floor pixels whose PLANE the walk answered (census: view.js cull)
 let gndFloorFar = 0;       // deferred floor pixels whose PLANE the FAR arm answered (census: view.js cull)
+let gndCeilFar = 0;        // #960 ceiling pixels whose PLANE the mirrored far arm answered (census: view.js cull)
 /* #518 THE DISTANCE A MARCH'S RISER ANSWER MEANS. `planeAlong` returns a PLANE and every caller turns it
    into a distance by SOLVING it - d = (plane - eyeZ) * BH / |p| - which is right for the per-cell case
    (the ray reaches that plane while it is still inside the cell that owns it) and wrong for the riser
@@ -1814,14 +1829,16 @@ let gWalkHit = 0;
 const PV_W = 128;                                    // plane/ZQ indices [-64 .. 63] = altitudes -16 .. 15.75 m
 const PV_FLAG = new Uint8Array(PV_W), PV_VAL = new Float64Array(PV_W);
 let PV_N = 0, gPVSer = -1, gPVFz = null, gPVCp = null, gPVWide = 0;
-let gPVEye = NaN, gPVAbove = Infinity, gPVCbelow = -Infinity, gPVFmin = -Infinity;
+let gPVEye = NaN, gPVAbove = Infinity, gPVCbelow = -Infinity, gPVFmin = -Infinity, gPVCmax = Infinity;
 function buildPlaneInv() {
   const fzs = MAP.fz, cp = MAP.ceilPlane, n = fzs && cp ? fzs.length : 0;
   PV_FLAG.fill(0); gPVWide = cp && fzs ? 0 : 1;
-  let fmin = Infinity;
+  let fmin = Infinity, cmax = -Infinity;
   for (let i = 0; i < n; i++) {
     let v = fzs[i] * 4;                              // floors: fz * ZQ, and 4*ZQ is exactly 1
     if (v < fmin) fmin = v;                          // #518: also the LOWEST floor, see the far-aware skip
+    v = cp[i] * 4;                                   // #960: and the HIGHEST ceiling, see the same skip
+    if (v > cmax) cmax = v;
     if (v >= -64 && v <= 63 && v === (v | 0)) PV_FLAG[v + 64] = 1; else gPVWide = 1;
     v = cp[i] * 4;                                   // ceilAt; a solid column's floor counts too
     if (v >= -64 && v <= 63 && v === (v | 0)) PV_FLAG[v + 64] = 1; else gPVWide = 1;
@@ -1832,6 +1849,7 @@ function buildPlaneInv() {
      grid, or no grid at all), which is the value that makes the far test always say "something may be
      down there" - the safe direction, since gPVWide already turns the skip off in that case. */
   gPVFmin = fmin === Infinity ? -Infinity : fmin * ZQ;
+  gPVCmax = cmax === -Infinity ? Infinity : cmax * ZQ;   // #960, same safe direction: Infinity = may walk
   gPVSer = gSer; gPVFz = fzs; gPVCp = cp; gPVEye = NaN;      // the split is rebuilt on the first march
 }
 /* The two altitudes the test needs, as of this eye altitude: ascending values, so two short scans, and
@@ -1893,7 +1911,8 @@ function planeAlong(rx, ry, pl, isF, absP, farOK) {
          onto anything lower, the far arm has nothing to answer, and the shipped arithmetic stands bit
          for bit (a flat level: `gPVFmin === pl`, so this is exactly one compare and no march). On the
          CEILING half the far arm never runs (`isF`), so the test is the shipped one unchanged. */
-      const farMay = isF && farOK && floorFarWalk && gPVFmin < pl - ZQ * 0.5;
+      const farMay = farOK && (isF ? (floorFarWalk && gPVFmin < pl - ZQ * 0.5)
+                                   : (ceilFarWalk && gPVCmax > pl + ZQ * 0.5));
       if (!(dpQ > 1e-9 && dpQ * invAbsP < cap) && !farMay) { gWalkHit = 1; return pl; }
     }
   }
@@ -1967,7 +1986,9 @@ function planeAlong(rx, ry, pl, isF, absP, farOK) {
              type. The ceiling half is excluded by `isF` (a slab edge, stated above); a floor whose cell
              carries the plane the march was handed fails the half-quantum test and never gets here, so
              a flat level, and every column that crossed no height boundary, costs one compare. */
-          if (isF && farOK && floorFarWalk && !farGo && (pe - pl) < -ZQ * 0.5) {
+          const farShape = farOK && (isF ? (floorFarWalk && (pe - pl) < -ZQ * 0.5)
+                               : (ceilFarWalk && (pe - pl) > ZQ * 0.5));   // #960: the mirror, a HIGHER ceiling
+          if (!farGo && farShape) {
             farGo = 1;
             const tPe = (pe - eyeZ) * sgn * invAbsP;
             if (tPe > cap) {
@@ -2449,7 +2470,7 @@ function castGround(flash, fcR, fcG, fcB) {
         const GOCCS = 8;
         for (let x = 0; x < BW; x += GOCCS) {
           const cam0 = (x + (GOCCS >> 1)) * stepBase - 1;
-          const plS = planeAlong(dirX + planeX * cam0, dirY + planeY * cam0, planeA, isF, absP);
+          const plS = planeAlong(dirX + planeX * cam0, dirY + planeY * cam0, planeA, isF, absP, 1);
           const dzS = plS - eyeZ;
           if (plS === planeA || dzS <= 1e-9) continue;
           const dS = dzS * BH / absP;
@@ -2533,7 +2554,7 @@ function castGround(flash, fcR, fcG, fcB) {
       const pl0 = isF ? fzs[cIdx] * ZQ : cp[cIdx];
       planeC = (isF ? pl0 < eyeZ : pl0 > eyeZ) ? pl0 : planeA;
       // the first column's ray is the row's left edge, dir - plane. Ceiling rows only, see below.
-      if (!isF && planeC !== planeA) planeC = planeAlong(dirX - planeX, dirY - planeY, planeC, isF, absP);
+      if (!isF && planeC !== planeA) planeC = planeAlong(dirX - planeX, dirY - planeY, planeC, isF, absP, 1);
       /* #170, the row path's own occluder. The march above answers the pixel the row will PAINT
          DIFFERENTLY; it never runs when the walk's cell carries the row's own plane, and that is exactly
          where the leak lives: on a multi-quantum stack the row's ceiling plane can be 10-28 m out while
@@ -2548,7 +2569,7 @@ function castGround(flash, fcR, fcG, fcB) {
          the wrong census, because that flag now answers "is there a FACE to draw", which one-quantum
          treads answer yes to). */
       if (!isF && gndSteps && planeC === planeA) {
-        const plO = planeAlong(dirX - planeX, dirY - planeY, planeA, isF, absP);
+        const plO = planeAlong(dirX - planeX, dirY - planeY, planeA, isF, absP, 1);
         const dzO = plO - eyeZ;
         if (plO !== planeA && dzO > 1e-9) { const dO = dzO * BH / absP; if (dO < dRaw) occD = dO; }
       }
@@ -2852,7 +2873,7 @@ function castGround(flash, fcR, fcG, fcB) {
            repainted by the wall pass, so the composited frame is identical in all 48 configs. */
         if (!isF && (planeC !== planeA)) {
           const cam0 = x * stepBase - 1;
-          planeC = planeAlong(dirX + planeX * cam0, dirY + planeY * cam0, planeC, isF, absP);
+          planeC = planeAlong(dirX + planeX * cam0, dirY + planeY * cam0, planeC, isF, absP, 1);
         }
         /* The run that just ENDED carried the occluder decided at its own crossing: give its columns the
            nearer depth, then decide the new run's on this column's ray (one march per (row, cell), the
@@ -2864,7 +2885,7 @@ function castGround(flash, fcR, fcG, fcB) {
           occD = -1; occX0 = x;
           if (planeC === planeA) {
             const cam0 = x * stepBase - 1;
-            const plO = planeAlong(dirX + planeX * cam0, dirY + planeY * cam0, planeA, isF, absP);
+            const plO = planeAlong(dirX + planeX * cam0, dirY + planeY * cam0, planeA, isF, absP, 1);
             const dzO = plO - eyeZ;
             if (plO !== planeA && dzO > 1e-9) { const dO = dzO * BH / absP; if (dO < dRaw) occD = dO; }
           }
@@ -3567,7 +3588,7 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
        every re-solvable column through here, is what makes the agreement between the two copies of this
        body a row rather than a claim. A future split that queues what the row used to paint therefore
        still hides the prop, because the rule lives in both copies and not in which path ran. */
-    const plO = planeAlong(rx, ry, plA, false, absP);
+    const plO = planeAlong(rx, ry, plA, false, absP, 1);
     const dzO = plO - eyeZ;
     if (plO !== plA && dzO > 1e-9) {
       const dO = dzO * BH / absP;
