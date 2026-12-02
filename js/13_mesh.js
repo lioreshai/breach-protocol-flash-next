@@ -530,10 +530,6 @@ const MESH = (function () {
      means 48 rather than 100; the LAW - amplitude from the pixel's own projected period - is the
      body's and is not re-derived here. */
   let TAMP = 0, TK = 0, ST = null, TQ0 = 0, TQ1 = 0, TQ2 = 0, TCYC = 10, TF = TS_BMIN;
-  /* #983 the projected period that ARMED the current triangle's amplitude, in screen px per seam
-     cycle. `TPR` is a local of `draw`, and the amplitude's own gradient test belongs in `tri`, where
-     the face's screen coordinates exist; this register is how the two talk, exactly like CR and TK. */
-  let TKPR = 0, HPRV = 0;
   /* #562: HD is the rig's per-vertex HAND marker (wBuild) - the second structure law inside one view-model
      draw. It defaults to an EMPTY array rather than null because the triangle loop reads it on every mesh
      in the game: an empty read is `undefined`, which is falsy, so a body or a prop takes its own constants
@@ -2186,33 +2182,43 @@ const MESH = (function () {
     const det = e0x * e1y - e1x * e0y;
     if (det > -1e-9 && det < 1e-9) return;                      // degenerate in screen space
     const idet = 1 / det;
-    /* #983 THE SEAM'S PERIOD IS THE FACE'S, NOT THE DRAW'S. Everything that sets a body's seam
-       amplitude - `TAMP`, its floor `TF`, the `TS_MINP` gate and the coarsening above it - is read
-       off `TPR`, the period the seam projects AT THE BODY'S CENTRE ALONG-DISTANCE. That is the right
-       number for a face square to the view and the wrong one for every other face: a face turned off
-       the view axis is foreshortened, so the same seam coordinate lands on fewer pixels and its
-       screen-space period shrinks while `TAMP` stays where the centre put it. Past about 40 degrees
-       that pair is a near-field amplitude carried by a wave whose period is at or under one pixel,
-       which is one sample per cycle: the zero-mean triangle wave stops being surface detail and
-       aliases into torn, alternating stripes across the whole foreshortened body - the crumpled
-       sheet a hostile beside you shows at the side of the frame, on geometry that is the correct
-       size and in the correct place. Nothing about the body's faces or their ordering is wrong (this
-       cycle culled every back-facing body face at that seat and the frame came back byte-identical),
-       so the fix is in the one term that was already measured owning the crumple, and it is the law
-       #416 already states - "the period in pixels is what sets the amplitude" - read off the face
-       instead of the centre. `TQ0..TQ2` are the SAME coordinate the pixel loop integrates below, so
-       its screen gradient is exact and `per` is this triangle's own period in px/cycle.
-         ATTENUATE ONLY DOWNWARD. `per >= TKPR` leaves the byte exactly as the shipped line wrote it,
-       so every face on the face-on side of a body - the whole of a centred body - is untouched by
-       construction, not by a threshold, and no slope, ceiling, gate, coarsening level or constant
-       moves. Props and the view model are excluded by `BODY` and keep their bytes; the amplitude
-       still answers one period, it just answers the right one. Cost is two subtracts, four multiplies
-       and one sqrt per arm-able TRIANGLE, none per pixel. */
-    if (tkc && BODY && TKPR > 0) {
+    /* #983 A SEAM THAT DOES NOT RESOLVE ON ITS OWN FACE MAY NOT BE PAINTED AT FULL DEPTH.
+       Everything that sets a body's seam amplitude - `TAMP`, its floor `TF`, the `TS_MINP` gate and the
+       coarsening above it - is read off `TPR`, the period the seam projects AT THE BODY'S CENTRE
+       ALONG-DISTANCE. That is the right number for a face square to the view and the wrong one for a
+       foreshortened face: turned off the view axis the same seam coordinate lands on fewer pixels, so
+       the drawn wave's screen period shrinks while `TAMP` stays where the centre put it. Carried far
+       enough that the period reaches one pixel per cycle - one sample per cycle - the zero-mean
+       triangle stops being surface detail and aliases into torn, alternating stripes across the whole
+       foreshortened body: the crumpled sheet a hostile beside you shows at the side of the frame, on
+       geometry that is the correct size and in the correct place. Nothing about the faces or their
+       ordering is wrong (every back-facing body face was culled at that seat and the frame came back
+       byte-identical), so the defect is the one term already measured owning it, and the fix is the law
+       #416 states - a seam's detail is worth what its projected period resolves to - read off the FACE.
+         THE KEY IS ABSOLUTE, NOT A SHORTFALL AGAINST THE DRAW. `per` is compared with `TS_MINP`, the
+       constant this file ALREADY uses to say "under this many px per cycle the wave has stopped being
+       resolvable at this level" (the one-step coarsening and the `TAMP` gate both sit on it). `per >=
+       TS_MINP` leaves the byte exactly as the shipped line wrote it, so every face whose own seam still
+       resolves - every face of a centred body at combat range, at any distance, and a torso face turned
+       thirty degrees on a brute three metres out - is untouched by construction, not by a tuned
+       fraction. An earlier pass on this issue attenuated by `per / TPR`, which is near one only for a
+       face square to the view and so took thirteen percent of the detail off a resolvable face turned
+       thirty degrees; `contrast`'s TORSO-DL row caught that as a torso gradient 1.64 -> 1.28 dL/px on a
+       CENTRED body, and it is why the key is the period itself. The ramp is linear to zero at zero
+       period because that is the box-filter limit of a zero-mean wave: as the cycle the pixel straddles
+       grows past what it samples, the excursion that survives averages out, which is the same direction
+       #416 takes when it steps the PATTERN coarser instead of losing the term.
+         Downward only, so nothing can be added, and `BODY` excludes props and the view model, which keep
+       their bytes. No slope, ceiling, gate, coarsening level or constant moves. Cost is two subtracts,
+       four multiplies and one sqrt per arm-able TRIANGLE, none per pixel. */
+    if (tkc && BODY) {
       const gx = ((TQ1 - TQ0) * e1y - (TQ2 - TQ0) * e0y) * idet;
       const gy = ((TQ2 - TQ0) * e0x - (TQ1 - TQ0) * e1x) * idet;
       const gp = Math.sqrt(gx * gx + gy * gy);
-      if (gp > 1e-6) { const per = 1 / gp; if (per < TKPR) tkc *= per / TKPR; }
+      if (gp > 1e-6) {
+        const per = 1 / gp;
+        if (per < TS_MINP) { const f = per / TS_MINP; tkc *= f * f; }
+      }
     }
     const i0x = SX[0], i0y = SY[0], iz0 = IZ[0], iz1 = IZ[1], iz2 = IZ[2];
     for (let y = y0; y <= y1; y++) {
@@ -2525,7 +2531,6 @@ const MESH = (function () {
       let HPR = BH * sc / (Math.max(NEAR, Math.abs(tYc)) * VS_CYC);
       if (HPR < TS_MINP) { HPR *= 2; TCYH = VS_CYC / TS_LMAX; } else TCYH = VS_CYC;
       TAMPH = HPR <= TS_MINP ? 0 : Math.min(VS_MAX, VS_SLOPE * HPR * 0.25);
-      HPRV = HPR;
     } else TAMPH = 0;
     if (ROT) {
       // yaw+pitch+roll as one matrix, so a rig can point its bore along the firing ray.
@@ -2841,7 +2846,6 @@ const MESH = (function () {
         if (amp && (sa !== 0 || sb !== 0 || sz !== 0)) {
           const q = 1 - Math.min(1, vd / Math.max(1e-6, Math.hypot(evx, evy, evz)));
           TK = amp * (TF + (1 - TF) * q);
-          TKPR = hh ? HPRV : TPR;
           const tcy = hh ? TCYH : TCYC;
           TQ0 = sa * tcy; TQ1 = sb * tcy; TQ2 = sz * tcy;
         } else TK = 0;
