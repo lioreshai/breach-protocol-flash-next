@@ -4589,8 +4589,17 @@ function seamCrease(x, t, zA, zB, amp, dir, deckLit, yCap, zg) {
    dealt column reaches within noise, and still a cap, not a claim about the level. Eight was measured
    too - it costs the same and changes 3840 further L2 pixels on 6 remaining capped columns, which no
    dealt seat is asking for yet. */
+/* #421 THE GUARD STANDS THIS TALL. An open deck edge the level guarded (`EK_RAIL`, js/20_level.js)
+   has stopped the feet since #971 and drew NOTHING above its deck line, so the seat gave no sign the
+   deck ended - an invisible wall over a fall. The guard is now drawn: the face at that boundary is
+   recorded with its TOP lifted by this height, which is 60 % of the standing eye (`cfg.eye`, 0.5),
+   high enough to read as a barrier and low enough that its top stays under the eye at the deck it
+   stands on. That last clause is not cosmetic: the ceiling-corner band is gated on `z1 > eyeZ`, so a
+   guard that reached the eye would arm a ceiling crease in mid-air. The height is the one number this
+   issue owns - #953 deliberately invented none, and the feet answer in `canEnter` reads no height. */
+const GUARD_Z = 0.3;
 const WST = 8;
-const WSP = new Float64Array(WST), WZ0 = new Float64Array(WST), WZ1 = new Float64Array(WST),
+const WSP = new Float64Array(WST), WZ0 = new Float64Array(WST), WZ1 = new Float64Array(WST), WZT = new Float64Array(WST),
   WZE = new Float64Array(WST), WZF = new Float64Array(WST), WZN = new Float64Array(WST),
   WMX = new Int32Array(WST), WMY = new Int32Array(WST), WTV = new Int32Array(WST),
   WSD = new Int8Array(WST * 3), WSF = new Uint8Array(WST),
@@ -4637,7 +4646,7 @@ function castWalls(flash, fcR, fcG, fcB) {
     let stepX, stepY, sdx, sdy, side = 0;
     if (rdx < 0) { stepX = -1; sdx = (camX - mx) * ddx; } else { stepX = 1; sdx = (mx + 1 - camX) * ddx; }
     if (rdy < 0) { stepY = -1; sdy = (camY - my) * ddy; } else { stepY = 1; sdy = (my + 1 - camY) * ddy; }
-    let tv = 0, guard = 0, riser = 0, rz0 = 0, rz1 = 1, rze = 0, rzf = 1, rzn = -1, stepFace = 0;
+    let tv = 0, guard = 0, riser = 0, rz0 = 0, rz1 = 1, rzt = 1, rze = 0, rzf = 1, rzn = -1, stepFace = 0;
     let nSt = 0;                                  // #829: how many faces this column stopped at
     /* #466: the accent band for THIS column, as a screen row and its reciprocal. Both stay at the
        "no band" values on every wall face of a level that authors no accent, so such a pixel pays one
@@ -4732,7 +4741,34 @@ function castWalls(flash, fcR, fcG, fcB) {
              picture this branch is about is a stair face in the room's own stone. */
           const rp = (side === 0 ? sdx - ddx : sdy - ddy), rh = BH / (rp > 1e-4 ? rp : 1e-4);
           const ry1 = fhi * ZQ, ry0 = flo * ZQ;
-          if (horizon + (eyeZ - ry1) * rh > BH - 1) continue;
+          /* #421 THE GUARD IS DERIVED FROM THE STORED KIND, NOT FROM A HEIGHT TEST. `EK_RAIL` says the
+             level put a guard at this edge and `canEnter` refuses the crossing, so the DRAWN top of the
+             face is the deck line plus `GUARD_Z` - the barrier the player is stopped by is on screen.
+             The kind is read in BOTH directions of the crossing, because a guard belongs to the boundary
+             and not to which way the ray is travelling: `linkBoundaries` stores it on the deck cell's
+             own directed boundary (js/20_level.js:887), so the near-side read is `ek[pi][d]` and the
+             far-side read is `ek[far][d^2]`. Reading one direction only would make the guard vanish the
+             moment the eye stands on the low side of it, which is the frame #421 is filed from.
+             It is CAPPED by the ceiling over the deck it stands on: a guard cannot poke through a roof,
+             and where the deck has less headroom than the guard the face keeps its old top. The cap is
+             read through `MAP.ceilPlane`, the same derived array the wall span uses, so a relinked grid
+             cannot leave the guard out of date, and it is clamped to `ry1` so a deck with no headroom at
+             all draws the face it drew before. Nothing else about the face moves: `rz1` stays the deck
+             line, so the seam crease, the #466 lip band and the nosing all stay anchored where they are
+             today and only the face's own SPAN grows. */
+          let ryG = ry1;
+          if (eka && (eka[(pi << 2) + d] === EK_RAIL || eka[((my * N + mx) << 2) + (d ^ 2)] === EK_RAIL)) {
+            /* BOTH axes before the index, as everywhere else here: `gy * MW + gx` with one axis at -1 is
+               a valid index into the row above, and the deck of a guard at the level's edge would read
+               some other cell's ceiling and be capped by it. Out of the map there is no roof to cap by. */
+            ryG = ry1 + GUARD_Z;
+            const gx = dq > 0 ? mx : qx, gy = dq > 0 ? my : qy;
+            if (gx >= 0 && gy >= 0 && gx < N && gy < N) {
+              const cdeck = cp[gy * N + gx];                  // the roof over the deck the guard stands on
+              if (cdeck < ryG) ryG = cdeck < ry1 ? ry1 : cdeck;
+            }
+          }
+          if (horizon + (eyeZ - ryG) * rh > BH - 1) continue;
           /* #829 DECISION: A FACE A NEARER RECORDED FACE OWNS EVERY ROW OF IS NOT A STOP EITHER. The
              clause above is #515's rule at the FRAME's bottom edge. Its second half is the column's own
              edges: on a step-dense column the 2nd, 3rd and later lips project into rows the FIRST lip
@@ -4750,7 +4786,7 @@ function castWalls(flash, fcR, fcG, fcB) {
              is not free to drop - measured: leaving the clip out of this test moved 60 px at `scene 0 0`
              and 188 at `scene 0 1`, ARCHIVE's dealt cameras, where nothing else in this change does. With
              the clip applied an emptied span fails `cS <= cE` below and the face is recorded as before. */
-          const yT = horizon + (eyeZ - ry1) * rh;
+          const yT = horizon + (eyeZ - ryG) * rh;
           let cS = 0, cE = -1;
           if (nSt) {
             const yB = horizon + (eyeZ - ry0) * rh, rznear = fzs[pi] * ZQ;
@@ -4787,7 +4823,7 @@ function castWalls(flash, fcR, fcG, fcB) {
              and its texture do not care which side the eye is on. */
           rze = (dq > 0 ? flo : fhi) * ZQ; rzf = (dq > 0 ? fhi : flo) * ZQ;
           WSP[nSt] = rp; WTV[nSt] = riserTex; WSD[nSt * 3] = side; WSD[nSt * 3 + 1] = stepX; WSD[nSt * 3 + 2] = stepY;
-          WMX[nSt] = mx; WMY[nSt] = my; WZ0[nSt] = rz0; WZ1[nSt] = rz1; WZE[nSt] = rze; WZF[nSt] = rzf; WZN[nSt] = rzn;
+          WMX[nSt] = mx; WMY[nSt] = my; WZ0[nSt] = rz0; WZ1[nSt] = rz1; WZT[nSt] = ryG; WZE[nSt] = rze; WZF[nSt] = rzf; WZN[nSt] = rzn;
           /* The rows this face owns. For a column's FIRST face no test ran above, so the span is solved
              here; the yield clip is not applied, because a first face has no nearer face to yield to. */
           WDS[nSt] = nSt ? cS : (yT > 0 ? Math.ceil(yT) : 0);
@@ -4822,7 +4858,7 @@ function castWalls(flash, fcR, fcG, fcB) {
       riser = WSF[si] & 1; stepFace = WSF[si] >> 1;
       tv = WTV[si]; side = WSD[si * 3]; stepX = WSD[si * 3 + 1]; stepY = WSD[si * 3 + 2];
       mx = WMX[si]; my = WMY[si];
-      rz0 = WZ0[si]; rz1 = WZ1[si]; rze = WZE[si]; rzf = WZF[si]; rzn = WZN[si];
+      rz0 = WZ0[si]; rz1 = WZ1[si]; rzt = WZT[si]; rze = WZE[si]; rzf = WZF[si]; rzn = WZN[si];
       accY = -1; accInv = 0; kerbY = 1e9; kerbInv = 0; kerbOn = 0;
       /* #829: A FACE THAT IS NOT THE NEAREST ONE NEVER OVERPAINTS A NEARER SURFACE. The loop paints far
          to near so the nearest face wins each row outright, but a far face's span can also reach rows
@@ -4904,7 +4940,10 @@ function castWalls(flash, fcR, fcG, fcB) {
       /* z1 is the ground pass's plane, read from the same derived array: two sources of truth made a
          forgotten linkBoundaries() a seam between the passes instead of a failure. Both axes tested
          before the index, and out of map keeps ceilAt's own answer for the void, which is 1. */
-      const z0 = riser ? rz0 : faceZ0(ox, oy, fd), z1 = riser ? rz1 : (ox >= 0 && oy >= 0 && ox < N && oy < N ? cp[oy * N + ox] : 1), dz = z1 - z0;
+      /* #421: a guarded edge's span top is `rzt`, the deck line plus its guard; every other face keeps
+         the top it had. `rz1` below and beside this line still means the higher FLOOR, which is what the
+         crease, the lip band and the nosing are anchored on. */
+      const z0 = riser ? rz0 : faceZ0(ox, oy, fd), z1 = riser ? rzt : (ox >= 0 && oy >= 0 && ox < N && oy < N ? cp[oy * N + ox] : 1), dz = z1 - z0;
       let y0 = horizon + (eyeZ - z1) * hpx, y1 = horizon + (eyeZ - z0) * hpx;
       let ds = Math.max(0, Math.ceil(y0));
       /* #517: A SLAB SIDE YIELDS TO THE TOP SURFACE OF ITS OWN SLAB. A wall face is always nearer than
