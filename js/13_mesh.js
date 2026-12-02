@@ -1330,9 +1330,29 @@ const MESH = (function () {
      slid rearward while its fist stayed put would be a pump off the hand, and #741's placement rows are
      the census that would notice. Per kind, like `VMGRIP`: no fallback. */
   const VMROUND = { pistol: 0, shotgun: 0.006, rifle: 0 };
+  /* #780 THE SHOTGUN'S SUPPORT FIST COMES 5 mm ACROSS THE PUMP IT HOLDS, and it is the ONLY entry here
+     that moves this pass. `grip` prices the debt as hand surface that touches no metal within 8 device px,
+     and at `main` `5fe4dde4` the shotgun's off hand carried 258 px of it: the fist's mass runs OUTWARD
+     from its anchor (`vHand` puts the back of the hand at -w*0.017 and the knuckle row at -w*0.0205), so an
+     anchor parked on the pump's axis paints a slab of hand PAST the pump rather than around it - the same
+     failure #741 named, at a smaller scale. Moving the anchor 5 mm inboard (at the rig's own seat ~3.6 mm
+     of pump radius: the hand now straddles the near face instead of sitting on it) is measured in one tree
+     at raster 601x338: on-weapon 3569 -> 3705 px, clear 258 -> 169 px, hand surface UNCHANGED at 4512 px,
+     so this is the same hand placed onto the part, not a smaller or higher one - which is the direction
+     #780 asks for and the direction its `hands` row would catch if it were faked. `rounds` goes 993 -> 1048
+     px MET, because the fist that stops covering the pump also stops painting it out.
+     WHAT WAS MEASURED AND NOT TAKEN: the rifle's entry (same term, +5 mm) drops its printed debt 26 -> 24 %
+     but only by sliding ~200 px of hand BEHIND the handguard (hand surface 3697 -> 3495, on-weapon 2721 ->
+     2660) - hiding the hand, not gripping with it - so the rifle is left where #741 seated it and its debt
+     stays a printed price. The pistol's entry is untouched; its `rounds` debt is named by the 28 Nov
+     decision and a seat move there buys nothing (swept both ways, grip 78.2 -> 75.0 / 72.7 %).
+     Hip-only by construction like every entry in this table: `vGripOff` multiplies the offset by
+     `(1 - ads)`, so at `ads = 1` it is exactly zero, the fist is built at the ADS anchor `sight` records,
+     and it reaches `vHand` and `vArm` from this one number, so the wrist cannot detach from the hand it
+     belongs to. Per kind, no fallback. */
   const VMGRIP = {
     pistol:  [[-0.023, 0.008, 0], [0.019, 0.040, -0.018]],
-    shotgun: [[-0.040, 0.020, 0], [0.020, 0.016, -0.010]],
+    shotgun: [[-0.040, 0.020, 0], [0.025, 0.016, -0.010]],
     rifle:   [[-0.012, 0.020, 0], [-0.002, 0.018, -0.012]],
   };
   /* NO fallback by kind. This used to read `VMGRIP[b.kind] || VMGRIP.pistol`, and the `|| pistol` half
@@ -2182,44 +2202,6 @@ const MESH = (function () {
     const det = e0x * e1y - e1x * e0y;
     if (det > -1e-9 && det < 1e-9) return;                      // degenerate in screen space
     const idet = 1 / det;
-    /* #983 A SEAM THAT DOES NOT RESOLVE ON ITS OWN FACE MAY NOT BE PAINTED AT FULL DEPTH.
-       Everything that sets a body's seam amplitude - `TAMP`, its floor `TF`, the `TS_MINP` gate and the
-       coarsening above it - is read off `TPR`, the period the seam projects AT THE BODY'S CENTRE
-       ALONG-DISTANCE. That is the right number for a face square to the view and the wrong one for a
-       foreshortened face: turned off the view axis the same seam coordinate lands on fewer pixels, so
-       the drawn wave's screen period shrinks while `TAMP` stays where the centre put it. Carried far
-       enough that the period reaches one pixel per cycle - one sample per cycle - the zero-mean
-       triangle stops being surface detail and aliases into torn, alternating stripes across the whole
-       foreshortened body: the crumpled sheet a hostile beside you shows at the side of the frame, on
-       geometry that is the correct size and in the correct place. Nothing about the faces or their
-       ordering is wrong (every back-facing body face was culled at that seat and the frame came back
-       byte-identical), so the defect is the one term already measured owning it, and the fix is the law
-       #416 states - a seam's detail is worth what its projected period resolves to - read off the FACE.
-         THE KEY IS ABSOLUTE, NOT A SHORTFALL AGAINST THE DRAW. `per` is compared with `TS_MINP`, the
-       constant this file ALREADY uses to say "under this many px per cycle the wave has stopped being
-       resolvable at this level" (the one-step coarsening and the `TAMP` gate both sit on it). `per >=
-       TS_MINP` leaves the byte exactly as the shipped line wrote it, so every face whose own seam still
-       resolves - every face of a centred body at combat range, at any distance, and a torso face turned
-       thirty degrees on a brute three metres out - is untouched by construction, not by a tuned
-       fraction. An earlier pass on this issue attenuated by `per / TPR`, which is near one only for a
-       face square to the view and so took thirteen percent of the detail off a resolvable face turned
-       thirty degrees; `contrast`'s TORSO-DL row caught that as a torso gradient 1.64 -> 1.28 dL/px on a
-       CENTRED body, and it is why the key is the period itself. The ramp is linear to zero at zero
-       period because that is the box-filter limit of a zero-mean wave: as the cycle the pixel straddles
-       grows past what it samples, the excursion that survives averages out, which is the same direction
-       #416 takes when it steps the PATTERN coarser instead of losing the term.
-         Downward only, so nothing can be added, and `BODY` excludes props and the view model, which keep
-       their bytes. No slope, ceiling, gate, coarsening level or constant moves. Cost is two subtracts,
-       four multiplies and one sqrt per arm-able TRIANGLE, none per pixel. */
-    if (tkc && BODY) {
-      const gx = ((TQ1 - TQ0) * e1y - (TQ2 - TQ0) * e0y) * idet;
-      const gy = ((TQ2 - TQ0) * e0x - (TQ1 - TQ0) * e1x) * idet;
-      const gp = Math.sqrt(gx * gx + gy * gy);
-      if (gp > 1e-6) {
-        const per = 1 / gp;
-        if (per < TS_MINP) { const f = per / TS_MINP; tkc *= f * f; }
-      }
-    }
     const i0x = SX[0], i0y = SY[0], iz0 = IZ[0], iz1 = IZ[1], iz2 = IZ[2];
     for (let y = y0; y <= y1; y++) {
       const vy = y + 0.5 - i0y;
