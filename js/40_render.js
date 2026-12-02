@@ -1276,6 +1276,7 @@ let FARVOID = 1;
    brightness stays the haze's and #199's census of off-map light stays zero. `FARCROSS 0` is the A/B -
    `DEV.set('farcross', 0)` puts the flat slab back in the running page. */
 let FARCROSS = 1;
+let PARKED_FARROW = 1;   // #941 attribution arm: row-constant crossing weight, both copies
 /* #616 - THE DISTANCE THE RAY FLEW. `FARCROSS` hands a void ray the MATERIAL of the point its ray left
    the grid, and it mixes that material into the air by `1 - fogAt(crossing distance)`. Fog cannot carry
    this band: `fogAt` has SATURATED out here (visAt at 88 m is 0.0125, at 25 m 0.15), so past about 60 m
@@ -2434,7 +2435,16 @@ function castGround(flash, fcR, fcG, fcB) {
           const sx = fwx | 0, sy = fwy | 0;
           if (sx < 0 || sy < 0 || sx >= N || sy >= N) {   // no level here: the void answer, now a surface
             if (xpx) {
-              const fg = xCFog[x], iv = 1 - fg;
+              /* #941 ATTRIBUTION ARM (not shipped): PARKED-FARROW. The crossing fetch's material share
+                 rides `1 - fogAt(column crossing)`, a PER-COLUMN number, and the census prices the row
+                 where that answer crosses luma 25 - so a per-column brightness offset reads as one step
+                 per column. This arm puts the SAME share on the row's own fog, so each row keeps its
+                 light and only its per-column weight moves. Measured (both copies, this arm): THE STACK
+                 34 -> 25 stepped of 601, the headline seat unmoved at 9 / 15 px and its zero dark area
+                 turns to 0.1 % black, and a seat with NO steps at all falls 86.9 -> 84.1 lumas. The
+                 per-column fog is therefore not only the staircase - it is also DELIVERING light, which
+                 is why a row-constant weight pays for steps it did not make. `FARROW=0` = shipped. */
+              const fg = PARKED_FARROW ? fogRow : xCFog[x], iv = 1 - fg;
               const ux = xCX[x] * xxs, uy = xCY[x] * xxs;
               let tx = ux | 0, ty = uy | 0;
               if (ux < 0) tx--;                            // floor, not truncate - the guard both copies use
@@ -3835,7 +3845,7 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
       let vG = (gMWnG * lg + gMWEg) * iv + gMFG + vV * (fcG + gMWnG * hv);
       let vB = (gMWnB * lb + gMWEm) * iv + gMFB + vV * (fcB + gMWnB * hv);
       if (gMXx) {
-        const fg = xCFog[x], ivf = 1 - fg;
+        const fg = PARKED_FARROW ? gMFog : xCFog[x], ivf = 1 - fg;   // #941 attribution arm, second copy
         const ux = xCX[x] * gMXS, uy = xCY[x] * gMXS;
         let tx = ux | 0, ty = uy | 0;
         if (ux < 0) tx--;                              // floor, not truncate - the guard both copies use
