@@ -1,6 +1,6 @@
 # Changelog
 
-## [v1.4.38] - 2026-11-28
+## [v1.4.38] - 2026-12-02
 
 ### Changed
 
@@ -27,12 +27,49 @@
   wedge narrowing at the vanishing point, so the underside now takes the same pair of taps (or the same
   quartet where a pixel covers less than a texel) the ceiling body just worked out, at the same offsets, in
   both copies of the ground pixel body. It is a mean-preserving average, so nothing is brightened and a
-  pixel covering a texel or less keeps the byte it had. Measured on this build the ceiling fan holds at
-  35 / 64 / 32 / 23 per sector — every one still at the accepted look against its own bar — with along-row
-  detail 20 / 28 / 33 / 22 where a textureless roof gives 11 / 14 / 13 / 12: quieter, and not softer.
+  pixel covering a texel or less keeps the byte it had. It landed reading 35 / 64 / 32 / 23 per sector, and
+  on this release's head it holds at 32 / 62 / 29 / 23 — every one at the accepted look against its own bar
+  of 49 / 78 / 29 / 25 + 4 — once #966's bake prefilter below is in the tree, with along-row detail
+  18 / 26 / 31 / 22 where a textureless roof gives 11 / 14 / 13 / 12: quieter, and not softer.
+- **A roof stops fanning its own relief into spokes** (#19, PR #966). The texture bake derived each texel's
+  x-tilt from a raw one-texel difference of the height field while its y-tilt already read a blurred one, so
+  anything finer than a texel entered the sheet as a per-texel normal flip. No mip level can carry that, and
+  a ground pixel whose footprint is a long thin strip down the column swept it into the spokes that meet at
+  the vanishing point: the alias was written into the bake and the fetch only read it. Both relief gradients
+  now come off one band-limited field, on the six ceiling sheets, with the ceiling family's speckle taken
+  from 5 down to 2; walls, decks and props keep their shipped taps byte for byte as the control, and cavity
+  occlusion stays on the raw field because an average carries no direction to alias along. Per-sector
+  ceiling streak goes 35 / 64 / 32 / 23 -> 32 / 62 / 29 / 23, the near band 69 / 117 / 53 -> 58 / 110 / 42
+  and ABATOIR's 4-12 m band 152 -> 74, while structure holds at 18 / 26 / 31 / 22 against a textureless
+  roof's 11 / 14 / 13 / 12. Frame means move by at most three tenths.
+- **The edge you can fall off is now an edge that stops your feet** (#421, PR #971). An edge your feet cross
+  into a fall of more than one quantum was authored as an open drop on every shipped layout, so the open side
+  of every raised band was a walk-off and the second storey had nothing at its lip. The guard is authored
+  there now, derived after the grid is the grid from the two tests that already decide what a fall *is*: a
+  descent the level authored, a pit rim, and a landing with no route back stay drops; everything else is a
+  deck edge and takes the guard. `node tools/view.js vert` on this head counts 56 / 60 / 78 / 25 tall drop
+  edges across the four sectors, of which 41 / 45 / 63 / 16 now carry the guard and 15 / 15 / 15 / 9 stay
+  walk-offs, every one of those an authored descent rather than an omission. The guard answers feet and not
+  a calling convention, so walking to the lip stops you spelled either way, a body the arc has lifted off its
+  deck still gets down, and a grown probe is not refused by a boundary standing past it. The picture is
+  untouched: only the derived stop on the high side of a guarded edge changes.
+- **The hand on the rifle reads as a hand** (#780, PRs #963, #967). Two hip-pose numbers in the view-model
+  mesh. The off hand's knuckle heads are now set by the lens on both fists instead of being the strong
+  hand's row reflected, so the support hand arrives as four masses rather than the flat plate of its own
+  back; and the rifle's fist gives up less of its radius at the hip, 0.40 -> 0.35, so the wrapped hand shows
+  more hand and more contact. Rifle hip fist paint 963 -> 976 px and on-weapon contact 2708 -> 2721 px, the
+  magazine count unchanged at 1172 px against its own 8 % bar, and the aimed-down-sights fist is unchanged
+  to the pixel.
 
 ### Fixed
 
+- **THE STACK's flights are walkable again** (#951, PR #968). One authored plan mark put a fixture's body and
+  its light in the same cell, and a flight in THE STACK is one cell wide: a 0.80 m post with a 0.442 m grown
+  footprint in a 0.44 m corridor left the disc nowhere to stand, the post was too tall to mantle, and the
+  stairwell read as a wall with the deck above it unreachable by that route — at every seed, in all four of
+  the level's lamps. The light stays exactly where the plan put it, because a lightmap value blocks nothing
+  and a lit flight of treads is the picture the lighting passes were written to deliver; the post steps onto
+  the nearest deck that is not part of the route. Nothing is re-dealt and no dice are drawn.
 - **A storey's far edge stops arriving as a hole** (#941, PR #955). Past the far radius a ray that left the
   level answered with almost nothing — red 3, green 0, blue 0 — in one of the two copies of the ground pixel
   body, while the other copy answered the same ray near 21 lumas. The missing term was the fog-weighted air
@@ -45,22 +82,33 @@
 
 ### What else is in this release
 
-No other merged work moved a shipped pixel. The census that kept the open deck-edge defect invisible counted
-*bands*, and a band can have four open sides a player strolls off: `node tools/view.js vert` now answers,
-per sector, what stops you when you walk into each tall drop edge. Measured on this build, 56 / 60 / 78 / 25
-tall drop edges on the four sectors, every one of them a walk-off and **zero** carrying a rail — the
-population the rail increment on #421 has to cover, which until now could not be stated (#961). The
-front page's eight frames are re-taken off the build that ships, with their captions re-measured (#958), and
-the ABATOIR 5 m seat and the edge-of-vision turn pair are attached to #922 as before/after frames taken off
-a running page (#956, #957). Both smoke lanes print `SMOKE PASSED` at the prepared head.
+Eight PRs merged after the base this release was prepared from and are therefore in this build too. Five of
+them moved a shipped pixel and are noted above: #966, #963, #967, #968 and #971. Three did not — #969, #970
+and #972 land their arms behind switches that ship off, so main's picture is their picture pixel for pixel —
+and two of those three are worth naming anyway, because they are the reason the last two rounds of #952 were
+aimed at the wrong term: reading the walk-depth knob with no argument used to *set* it to a value the
+renderer never ships while reporting it as shipped, and that is how a dark deck's grazing strings came to be
+charged to a fetch path that does not run (#969). The row that prices those strings now sits in
+`node tools/view.js mip` at four grazing seats, reported and not gated, with the coarse share named as the
+term that owns them (#970, #972).
+
+The census that kept the open deck-edge defect invisible counted *bands*, and a band can have four open sides
+a player strolls off: `node tools/view.js vert` now answers, per sector, what stops you when you walk into
+each tall drop edge — the population the guard above was written against, which until #961 could not be
+stated at all. `node tools/recap.js check` on this head reports that no front-page capture is bound to this
+tree's shipped blobs and that one bound build paints differently, so the README's eight frames owe a re-take
+off a build carrying this release; that debt is printed on every run and gated under `STRICT=1`, and it is
+not claimed closed here. Both smoke lanes print `SMOKE PASSED` at this head, as do `vert`, `mip` and `alt`.
 
 ### Still open
 
-Rails at deck edges are authored nowhere, so every raised deck edge is a walk-off; #941's far boundary still
-resolves one cell at a time where the march stops, which is now a resolution limit rather than a hole; the
-residual ceiling fan on #19 is charged to the near-field ceiling material and not to the deck's look; and
-THE STACK's authored arrival deal still fails its own placement row, a vacuity row that no height change can
-satisfy.
+What the new guard does not do is show you anything: it stops your feet and keeps the deck's nosing, and the
+post or rail that stands above the deck line is still open on #421, alongside the 15 / 15 / 15 /9 walk-off
+edges that are the level's own authored descents. #941's far boundary still resolves one cell at a time where
+the march stops, which is now a resolution limit rather than a hole; the residual ceiling fan on #19 is
+charged to the near-field ceiling material and not to the deck's look; the dark deck's strings on #952 belong
+to the coarse share of the graded blend, and the one shape tried against that share so far came back a blur;
+and the front page's frames still owe the re-take named above.
 
 ## [v1.4.37] - 2026-11-27
 
