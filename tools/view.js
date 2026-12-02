@@ -23505,6 +23505,88 @@ if (MODE === 'stats') {
       G.lo.grunt + ' -> ' + G.hi.grunt + ' tris; a tier switch that rebuilt nothing would print equal counts');
     if (!okHeld || !okTier) { console.log('STATS FAILED #78: the mesh detail pass or its budget hook is not there'); bad++; }
   }
+  /* #985 THE FACING CENSUS, checked in, CENSUS=1 - and its first row is the clause that makes the
+     instrument prove it is alive before anything it says is believed.
+       WHY IT IS HERE: `stats` is the block that answers "what does a body cost" and ci.yml's reporting
+       loop lists it, so the census is landed where a body-draw regression can reach it rather than in
+       a scratch tree. Three cycles of #983 have argued from counters that were never shown firing -
+       two of them published an attribution off a run that read all zeros - so this row's FIRST clause
+       is non-vacuity, not the seat: one grunt, asleep, centred 2 m along the view axis, must deliver
+       pixels. A centred body that delivers nothing means the census is dead, and dead is printed as a
+       FAILURE (AGENTS.md: vacuity is never a debt).
+       WHAT THE SEAT ARM MEASURES: the filing seat of the same level, every body asleep where the game
+       put it, once with the shipped draw and once with `MESH.setCullBack(true)`. The claim that row
+       tests is "the torn sheet is a body's far side painting through its own near side". Read it off
+       the two arms: if culling the back-facing arm takes the back-arm delivered count to 0 and the
+       frame mean moves by a hair, that lead is measured out at the defect - the masses are still in
+       the frame, and `scene 2 0` shows them. Nothing in the shipped build reads either register. */
+  /* #985 THE FACING CENSUS, checked in, CENSUS=1 - and the row a run always prints FIRST is the
+     clause that makes the instrument prove it is alive before anything it says is believed.
+       WHY HERE: `stats` is the block that answers "what does a body cost" and ci.yml's reporting loop
+       lists it, so the census lands where a body-draw regression can reach it instead of in a scratch
+       tree. Three cycles of #983 have published attributions off counters nobody showed firing - two
+       of them argued from a run that read all zeros - so the FIRST clause is non-vacuity, not the
+       seat: one grunt, asleep, centred 2 m along the view axis, must deliver pixels. A centred body
+       that delivers nothing means the census is dead, and dead is a FAILURE (AGENTS.md: vacuity is
+       never a debt).
+       WHAT THE SEAT ARM MEASURES: the filing seat of the same level, every body asleep where the game
+       put it, once with the shipped draw and once with `MESH.setCullBack(true)` - the A/B that asks
+       "is the torn sheet a body's own far side painting through its near side?". Neither register is
+       read by the shipped build (CEN is null, BFC is false), so this row cannot move a pixel. */
+  if (process.env.CENSUS) {
+    const C = run(`(function(){
+      if (!COV || COV.length !== BW * BH) COV = new Uint8Array(BW * BH);
+      const mean = () => { let s = 0; for (let i = 0; i < px.length; i++)
+        s += 0.2126 * (px[i] & 255) + 0.7152 * (px[i] >> 8 & 255) + 0.0722 * (px[i] >> 16 & 255);
+        return s / px.length; };
+      const out = {};
+      startLevel(2, true);
+      for (const e of ENEMIES) { e.state = 'sleep'; e.alert = false; e.movingAmt = 0; e.anim = 0; }
+      const e0 = ENEMIES[0];
+      if (!e0) return {none: 'no enemy on this level'};
+      const keep = ENEMIES.slice(), o = {x: e0.x, y: e0.y, z: e0.z, ang: e0.ang};
+      MESH.setCullBack(false);
+      ENEMIES.length = 0; ENEMIES.push(e0);
+      const cx = P.x + Math.cos(P.ang) * 2.0, cy = P.y + Math.sin(P.ang) * 2.0;
+      e0.x = cx; e0.y = cy; e0.z = floorAt(cx, cy); e0.ang = P.ang + Math.PI; e0.die = 0;
+      MESH.setCensus(true); S.t = 3.5; renderWorld();
+      out.ctl = MESH.census();
+      e0.x = o.x; e0.y = o.y; e0.z = o.z; e0.ang = o.ang;
+      ENEMIES.length = 0; for (const q of keep) ENEMIES.push(q);
+      MESH.setCensus(true); S.t = 3.5; renderWorld();
+      out.ship = MESH.census(); out.shipMean = mean();
+      MESH.setCullBack(true);
+      MESH.setCensus(true); S.t = 3.5; renderWorld();
+      out.cull = MESH.census(); out.cullMean = mean();
+      MESH.setCullBack(false); MESH.setCensus(false); COV = null;
+      return out;
+    })()`);
+    const s2 = (a, k) => a[k][0] + a[k][1];
+    const noBody = !C || !!C.none;
+    const ctlDead = noBody || !C.ctl || s2(C.ctl, 'del') === 0;
+    const cullDead = noBody || !C.ship || !C.cull || s2(C.cull, 'del') >= s2(C.ship, 'del');
+    const ok = !ctlDead && !cullDead;
+    const px = (a, k) => a.del[k] + '/' + a.proj[k];
+    console.log((ok ? '  ok   ' : '  FAIL ') + 'the facing census is alive and the cull arm runs (#985)'
+      + (noBody ? ': ' + C.none : ': centred body delivered/projected ' + px(C.ctl, 0) + ' front, '
+        + px(C.ctl, 1) + ' back   seat ' + px(C.ship, 0) + ' front, ' + px(C.ship, 1) + ' back'
+        + ', lost to nearer body ' + C.ship.lostBody[0] + '/' + C.ship.lostBody[1]
+        + ', to world ' + C.ship.lostWorld[0] + '/' + C.ship.lostWorld[1]
+        + '; setCullBack(true) delivers ' + px(C.cull, 0) + ' front, ' + px(C.cull, 1) + ' back and culls '
+        + C.cull.culled[1] + ' triangles, frame mean ' + C.shipMean.toFixed(2) + ' shipped against '
+        + C.cullMean.toFixed(2)));
+    console.log('       ' + (ctlDead
+      ? 'VACUOUS - the centred body delivered no pixel, so nothing this row says about the seat means anything'
+      : (cullDead
+        ? 'VACUOUS - setCullBack(true) removed no delivered pixel, so the cull arm is not in the build being measured'
+        : 'the back-facing arm DELIVERS at the seat (' + C.ship.del[1] + ' px): this mesh has no backface cull, so a body paints '
+          + 'his own far side wherever his near side did not claim the pixel. Culling it takes that arm to ' + C.cull.del[1]
+          + ' px and moves the frame mean by ' + Math.abs(C.cullMean - C.shipMean).toFixed(2) + '. Both masses still render at that '
+          + 'seat in `node tools/view.js scene 2 0`, so the far side is NOT the sheet: the lead left is the NEAR arm, '
+          + C.ship.del[0] + ' px, at grazing incidence.')));
+    if (!ok) { console.log('STATS FAILED #985: the facing census cannot demonstrate that it measures anything'); process.exit(1); }
+  }
+
   console.log('--- materials ---');
   run('');
   const mats = run('WALLS.map((t,i)=>["W"+(i+1),t]).concat(Object.entries(FLOORS).map(([k,t])=>["F"+k,t]),Object.entries(CEILS).map(([k,t])=>["C"+k,t]));');
