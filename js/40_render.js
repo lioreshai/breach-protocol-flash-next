@@ -1398,9 +1398,51 @@ const GJITPX = 48;      // GJIT 1 keeps the mirror only where a cell is this man
    The two terms are therefore in disjoint bands, which is the whole reason this knob stays at 1 as a
    one-constant A/B rather than becoming a seventeenth filter. The figures are printed, not transcribed:
    `node tools/view.js mip` (its band row and its magnified-share row), and `DEV.set('gndwalk', 3)` is the
-   A/B in the running page. */
+   A/B in the running page.
+
+   #952 READ THIS BEFORE RUNNING THAT A/B. Issue #952 attributes a dark deck's comb of 1-2 px strings, at a
+   grazing angle, to "the walk shipped at 3 with GWN = 4 levels walked". The shipped constant is 1 (above),
+   so the shipped fetch reads the un-carried share from ONE level coarser and never walks the chain; the
+   issue's reading came from `DEV.set('gndwalk')` with NO argument, which defaulted to 3 and moved the
+   picture while pretending to report it (fixed in js/90_dev.js by this change). Measured on this tree with
+   the depth swept through JSDIR variant trees (`node tools/view.js mip`, SEED 12345, floor-side streak per
+   sector): depth 1 (ships) 30/33/55/38, depth 2 and 3 both 29/33/53/37, depth 0 35/39/67/45, against a
+   1-D-control of 34/40/67/42 and a textureless deck of 17/16/16/18. Two things that row says. The depth is
+   NOT the lever - 1 to 3 is one point of streak, inside the +-3 this metric carries, the same null take
+   fifteen measured on the ceiling. And 0 is not depth zero: at 0 the loop never runs and `gW0` stays 1, so
+   the whole coarse share is gone, which is `GNDFA = 0`'s frame - its four digits are identical to the
+   `GNDFA = 0` tree's. So the A/B that issue ran (0 against 3) was the graded blend OFF against the DEEP
+   WALK, and the strings it saw belong to the blend's coarse SHARE (take six / take eight), not to walk
+   depth; the arm that removes them at that seat is `DEV.set('gndfade', 0)`, and it takes the blend's
+   anti-aliasing with it. What remains open on #952 is exactly that trade - the share is doing real work at
+   the four seats above (it moves the floor streak 5-12 points DOWN, away from the mush floor) and is still
+   named as combing at one dark-deck seat - and it is unfixed here: nothing in the fetch changed. */
 let GWALK = 1;
 const GWN = 4;                                   // hard cap on levels walked (mips are 5 deep)
+
+/* #952, TAKE TWENTY-ONE - THE COARSE BOX INTERPOLATED, and the falsification it carries. Issue #952
+   reports a dark deck seen edge-on combing into 1-2 px dark strings, and PR #969 established that the term
+   which owns them is the graded blend's coarse SHARE (take six / take eight), not the walk's depth. The
+   shape hypothesis that follows from that is this file's own oldest one: the coarse pair loads TWO WHOLE
+   TEXELS at offsets rounded to whole texels of that level, so the pixel's own phase INSIDE the coarse
+   texel is thrown away - a nearest-neighbour sample, the same hard edge take three and take nine removed
+   from the fine fetch. So the arm is: read each end of the pair as a bilinear quartet in its own level,
+   keeping the pair's span, so the box the taps stand for is the same but is no longer snapped to a texel
+   boundary. Four loads per end instead of one, and only on a pixel whose footprint is already minified.
+   MEASURED, AND IT IS NOT THE LEVER EITHER - by the same instrument that priced take fifteen's walk. The
+   grazing seat issue #952 names, rendered once per arm through variant trees (`JSDIR=`, one process per
+   arm, SEED 12345, the probe's longest sight line pitched to 0, floor-side streak per sector):
+     GCBX 0 (ships)   30 / 37 / 49 / 39
+     GCBX 1           29 / 36 / 47 / 37
+   One point on all four sectors, the same one point take fifteen's depth produced, inside the +-3 this
+   metric carries across processes and in the SAME direction as a small blur - and the mush control under
+   it moves too (16 / 17 / 18 / 17 -> 15 / 17 / 18 / 17), which is take eighteen's signature for a filter
+   that is quietly averaging rather than a fetch that stopped aliasing. Interpolating the box therefore
+   prices the STRIP'S LENGTH as the thing the taps do not cover - which is take twenty's `rep`, already
+   falsified as a share of the mean - and not the texel phase. The strings stay.
+   GCBX ships at 0: main's picture, pixel for pixel, nothing re-keyed. It stays in the tree as the
+   one-constant A/B of that claim, beside `gndwalk` and `gndmean`: `DEV.set('gndbox', 1)` is the arm. */
+let GCBX = 0;
 
 /* #19, TAKE TWENTY - THE TAPS' OWN SPAN, and the falsification it carries.
    Take fifteen handed the strip a selected texel cannot carry UP the chain, to a pair one level coarser,
@@ -2920,6 +2962,26 @@ function castGround(flash, fcR, fcG, fcB) {
              offset is a MAGNITUDE on purpose: the shipped rounding of ox is round-half-UP, and halving the
              rounded value directly would make the filter depend on which way the ray points. */
           const sh = gwox[q], fox = (oxi < 0 ? 1 - oxi : oxi + 1) >> (sh + 1), foy = (oyi < 0 ? 1 - oyi : oyi + 1) >> (sh + 1);
+          if (GCBX) {
+            /* #952 take twenty-one, ROW copy: the same two ends of the same box, each read as a bilinear
+               quartet in the level it belongs to. The fraction is the pixel's OWN phase inside a coarse
+               texel, flipped when the cell is mirrored exactly as the fine fetch flips ufx/ufy. */
+            let qfx = vx - Math.floor(vx), qfy = vy - Math.floor(vy);
+            if (mir & 1) qfx = 1 - qfx;
+            if (mir & 2) qfy = 1 - qfy;
+            const qwx = 1 - qfx, qwy = 1 - qfy;
+            let bxr = 0, bxg = 0, bxb = 0;
+            for (let qs = -1; qs <= 1; qs += 2) {
+              const ix = (t2 + qs * fox) & fmx, iy = (t3 + qs * foy) & fmy;
+              const p0 = fd[iy * fmw + ix], p1 = fd[iy * fmw + ((ix + 1) & fmx)],
+                    p2 = fd[((iy + 1) & fmy) * fmw + ix], p3 = fd[((iy + 1) & fmy) * fmw + ((ix + 1) & fmx)];
+              bxr += (((p0 & 255) * qwx + (p1 & 255) * qfx) * qwy + ((p2 & 255) * qwx + (p3 & 255) * qfx) * qfy) * 0.5;
+              bxg += ((((p0 >> 8 & 255) * qwx + (p1 >> 8 & 255) * qfx) * qwy + ((p2 >> 8 & 255) * qwx + (p3 >> 8 & 255) * qfx) * qfy)) * 0.5;
+              bxb += ((((p0 >> 16 & 255) * qwx + (p1 >> 16 & 255) * qfx) * qwy + ((p2 >> 16 & 255) * qwx + (p3 >> 16 & 255) * qfx) * qfy)) * 0.5;
+            }
+            ar += bxr * sq; ag += bxg * sq; ab += bxb * sq;
+            continue;                       // colour only, exactly as the pair it replaces
+          }
           const cA = fd[((t3 - foy) & fmy) * fmw + ((t2 - fox) & fmx)];
           const cB = fd[((t3 + foy) & fmy) * fmw + ((t2 + fox) & fmx)];
           ar += ((cA & 255) + (cB & 255)) * 0.5 * sq;
@@ -3371,7 +3433,13 @@ function stepEdgeDownLum(gx, gy, dRow, absP) {
   const j = ny * N + nx;
   if (cell[j] || fzs[j] >= fzs[i]) return 0;               // not a step DOWN
   const kind = ek[(i << 2) + (axX ? (s > 0 ? 0 : 2) : (s > 0 ? 1 : 3))];
-  if (kind !== EK_STEP && kind !== EK_DROP) return 0;      // a wall, a cliff, a ramp, a ladder: no edge here
+  /* #421: EK_RAIL belongs in this list with EK_STEP and EK_DROP, and it is a MEMBERSHIP test, not a
+     height test - so leaving a guard kind out would silently switch off the deck's own nosing on every
+     edge that just became a guard (41 / 45 / 63 / 16 edges on the four dealt sectors at this head). The
+     lip the player stands at is the same lip whether or not something stops them crossing it; what the
+     guard changes is the feet, and the feet answer lives in canEnter, not in this mark. A wall, a cliff,
+     a ramp and a ladder still have no EK_STEP/EK_DROP/EK_RAIL down-crossing to key to. */
+  if (kind !== EK_STEP && kind !== EK_DROP && kind !== EK_RAIL) return 0;   // wall, cliff, ramp, ladder: no edge here
   const kx = axX ? (s > 0 ? gx + 1 : gx) : gx, ky = axX ? gy : (s > 0 ? gy + 1 : gy);
   const dp = ((kx - camX) * dirX + (ky - camY) * dirY) - dRow;
   if (dp < 0 || dp > STEPROW * dRow / absP) return 0;
@@ -3903,6 +3971,23 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
        offset is 0 and this degrades to the single coarse fetch it was, which is what `DEV.set('gndax',0)`
        still A/Bs. Colour only: a coarse texel's alpha describes an AREA, not this pixel's footprint. */
     const sh = gwox[q], fox = (ox < 0 ? 1 - ox : ox + 1) >> (sh + 1), foy = (oy < 0 ? 1 - oy : oy + 1) >> (sh + 1);
+    if (GCBX) {                               // the arm, DEFERRED copy - second copy (AGENTS.md)
+      let qfx = vx - Math.floor(vx), qfy = vy - Math.floor(vy);
+      if (mir & 1) qfx = 1 - qfx;
+      if (mir & 2) qfy = 1 - qfy;
+      const qwx = 1 - qfx, qwy = 1 - qfy;
+      let bxr = 0, bxg = 0, bxb = 0;
+      for (let qs = -1; qs <= 1; qs += 2) {
+        const ix = (t2 + qs * fox) & fmx, iy = (t3 + qs * foy) & fmy;
+        const p0 = fd[iy * fmw + ix], p1 = fd[iy * fmw + ((ix + 1) & fmx)],
+              p2 = fd[((iy + 1) & fmy) * fmw + ix], p3 = fd[((iy + 1) & fmy) * fmw + ((ix + 1) & fmx)];
+        bxr += (((p0 & 255) * qwx + (p1 & 255) * qfx) * qwy + ((p2 & 255) * qwx + (p3 & 255) * qfx) * qfy) * 0.5;
+        bxg += ((((p0 >> 8 & 255) * qwx + (p1 >> 8 & 255) * qfx) * qwy + ((p2 >> 8 & 255) * qwx + (p3 >> 8 & 255) * qfx) * qfy)) * 0.5;
+        bxb += ((((p0 >> 16 & 255) * qwx + (p1 >> 16 & 255) * qfx) * qwy + ((p2 >> 16 & 255) * qwx + (p3 >> 16 & 255) * qfx) * qfy)) * 0.5;
+      }
+      gar += bxr * sq; gag += bxg * sq; gab += bxb * sq;
+      continue;                               // colour only, second copy
+    }
     const cA = fd[((t3 - foy) & fmy) * fmw + ((t2 - fox) & fmx)];
     const cB = fd[((t3 + foy) & fmy) * fmw + ((t2 + fox) & fmx)];
     const wq = sq;

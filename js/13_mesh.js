@@ -1299,7 +1299,24 @@ const MESH = (function () {
      revealing anything; the bar on that weapon is a placement problem (#780's other lever, a round part
      nearer the eye than the box carrying it), not a thinner slab. The shotgun has 40 mm of pump behind
      the row, which is why the same 0.40 there is what makes the gaps read. */
-  const VMFIST = { pistol: 0.14, shotgun: 0.40, rifle: 0.40 };
+  /* #780 THE RIFLE'S FIST GIVES UP LESS OF ITS OWN RADIUS, 0.40 -> 0.35. This is the FATTENING direction and
+     it is the one the two earlier passes never ran: every arm swept against this constant went THINNER
+     (0.60 / 0.75), which shrinks the tube and therefore shrinks the hand - hip fist paint fell 963 -> 899 /
+     847 px and the `grip` share rose only because there was less hand to place. At 0.35 the hip fist shows
+     MORE hand AND MORE contact: the `hands` row's hip fist paint goes 963 -> 976 px and `grip`'s on-weapon
+     mass 2708 -> 2721 px of 3671 -> 3697, i.e. the 73.8 % the round handguard (#901) cost this weapon is
+     given back by 0.2 pp without taking a pixel of fist away. `rounds` is unmoved at 1172 px MET against its
+     own 8 % bar - a fatter tube covers nothing new because the row's ceiling on this gun is the gun's own
+     housing, not the hand (delete every hand prism at the setter and it still reads 1171 px).
+     WHY NOT 0.30, which measures better on both counts (995 px fist, 2738 on-metal): the knuckle heads sit at
+     a fixed 13.5 mm off the hand's axis while the tube's own radius is 18.5 * (1 - VMFIST) mm, so below about
+     0.27 the fattened tube swallows the row that is this issue's criterion 2 - at 0.30 the heads stand only
+     0.55 mm proud of it, against 1.5 mm here. The fist is the mass the knuckles must come out OF.
+     HIP-ONLY by construction, like every other term in `vHand`: `fth` is `1 - VMFIST * fing` and `fing`
+     carries `(1 - ads)`, so at `ads = 1` this is exactly 1.0 and the sight picture builds the bytes `sight`
+     and `flatparity` record - the ADS fist / gun-only counts come back main's to the pixel. Per kind, no
+     fallback, like `VMGRIP` and `VMHSIZE`. */
+  const VMFIST = { pistol: 0.14, shotgun: 0.40, rifle: 0.35 };
   /* #780 THE CARRIED ROUND PART COMES Nearer THE EYE AT HIP, and this is the OTHER lever the row names.
      `rounds` prices how many of a gun's own tube pixels reach the screen, and with every hand prism deleted
      at the setter it reads 185 / 1171 / 188 px - so on two of the three weapons the hand is NOT what hides
@@ -1433,14 +1450,30 @@ const MESH = (function () {
        with the ADS ramp cannot be served to the wrong pose by the geometry cache (#186's rule). */
     if (fing > 0) {
       const fs = fing * s;
+      /* #780 THE KNUCKLE ROW IS SET BY THE LENS, NOT MIRRORED BY THE HAND.
+         Both terms above carry `const w = back ? -1 : 1`, so the support hand's row was the STRONG hand's
+         row reflected: the strong hand sits outboard (x + 0.016 on the pistol) and its mirrored head at
+         -0.0245 lands on the lens side of its own fist tube, where it is the widest thing about it; the
+         support hand sits inboard (x - 0.026) and the same mirror puts its head +0.0245 INTO the gun's own
+         axis - behind the grip it wraps and behind the strong hand. What the lens got from the support hand
+         was therefore its back-of-hand barrel, one tube at one depth: the "flat plate pressed against the
+         pump" of the issue's title, and the reason #897's knuckles showed on one fist and not the other.
+         The strong-hand term is unchanged and the new one is written so it reduces to that same number for
+         back = false (`0.0245 = 0.0015 + 0.023` of fist axis to head, the tube's own radius 0.0125 + 10.5 mm
+         of proud), i.e. the two fists now put their widest line on the lens side by construction. It is a
+         `back`-gated offset, NOT a per-kind one, and every term still carries `fs = fing * s`, so at
+         `ads = 1` the row is not emitted at all and the sight picture builds the bytes `sight` and
+         `flatparity` record. */
+      const kx = x - (back ? 0.0135 : 0.0245) * fs;    // the head's near face, 10.5 mm proud of the fist tube
+      const kx2 = x - (back ? 0.0115 : 0.0225) * fs;   // and its far end, 2 mm back toward the hand's axis
       for (let k = 0; k < 4; k++) {
         const fy = (k - 1.5) * 0.0128 * fs;             // the pitch: 12.8 mm, wider than a finger
         /* The knuckle head, on the eye side of the back-of-hand barrel and 4.6 mm proud of its old surface.
            Same pitch as the finger it belongs to, so the four heads and the four fingers are one row of
            masses and not two; 9.2 mm of head against a 12.8 mm pitch leaves a 3.6 mm gap between knuckles,
            which at the hip's own ~5.7 mm / 8 px is about 5 device px of the part showing between them. */
-        b.tube(x - w * 0.0245 * fs, y + fy + 0.0035 * fs, z - 0.0225 * fs,
-          x - w * 0.0225 * fs, y + fy + 0.0030 * fs, z - 0.0155 * fs, 0.0048 * fs, 0.0042 * fs, VW.skin);
+        b.tube(kx, y + fy + 0.0035 * fs, z - 0.0225 * fs,
+          kx2, y + fy + 0.0030 * fs, z - 0.0155 * fs, 0.0048 * fs, 0.0042 * fs, VW.skin);
         b.tube(x - w * 0.0205 * fs, y + fy + 0.0035 * fs, z - 0.0205 * fs,
           x + w * 0.0060 * fs, y + fy - 0.0025 * fs, z - 0.0155 * fs, 0.0038 * fs, 0.0030 * fs, VW.skin);
       }

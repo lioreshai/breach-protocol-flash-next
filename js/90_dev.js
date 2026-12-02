@@ -280,8 +280,29 @@
     }
     /* #19 take fifteen's A/B. 1 = the shipped single coarse level (#498); 3 = the walk, which reads the
        un-carried share from the whole chain instead of parking it one level up. Restored with 1, and the
-       whole coarse share is still `DEV.set('gndfade', 0)`. */
-    if (name === 'gndwalk') { GWALK = value === undefined ? 3 : value | 0; return { gndwalk: GWALK }; }
+       whole coarse share is still `DEV.set('gndfade', 0)`.
+       #952: NO-ARGUMENT IS THE SHIPPED VALUE, NOT THE ARM. This used to default to 3, so `DEV.set('gndwalk')`
+       - the call a reader makes to ask "what is it set to" - SILENTLY MOVED the picture to the deep-walk arm,
+       which is how issue #952 came to report the shipped build as running the walk and to attribute a deck
+       artifact to a term the shipped fetch does not run. Read it with no argument, switch it with one: the
+       3 is still the arm, `DEV.set('gndwalk', 3)`. Note also that 0 is not a shallower walk: the loop below
+       starts at j = 1, so at 0 it never runs, `gW0` stays 1 and the WHOLE coarse share goes away - measured,
+       the same frame as `DEV.set('gndfade', 0)` (identical floor-streak digits on all four sectors, #952).
+       To restore the shipped fetch exactly, set 1. */
+    if (name === 'gndwalk') { GWALK = value === undefined ? 1 : value | 0; return { gndwalk: GWALK }; }
+    /* #952 take twenty-one's A/B. 0 (shipped) = the coarse share's two ends are read as WHOLE texels of
+       their level, which is what the shipped deck is. 1 = the same two ends, each read as a bilinear
+       quartet in its own level, so the box no longer snaps to a coarse texel boundary. Measured: one point
+       of floor streak on all four grazing sectors (30/37/49/39 -> 29/36/48/37), the same null take fifteen's
+       depth produced - so the texel phase is not what combs the deck, and this stays an arm, not a fix
+       (js/40_render.js, take twenty-one). */
+    if (name === 'gndbox') {
+      /* No-argument READS, it does not switch - the rule #969 set for `gndwalk`, so asking the page what
+         the fetch runs cannot silently move the picture to the arm. */
+      if (value === undefined) return { gndbox: GCBX };
+      GCBX = value ? 1 : 0;
+      return { gndbox: GCBX };
+    }
     /* #19 take sixteen's A/B. 1 (shipped) = a CEILING pixel's un-carried footprint share goes to its own
        chain's mean instead of to one coarser texel: w = 1 - min(1, 1/F) on the pixel's own F, so a pixel
        whose footprint is one texel or less keeps main's fetch exactly. 0 = main's ceiling, walk included. */

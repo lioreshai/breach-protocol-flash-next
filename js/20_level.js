@@ -369,6 +369,9 @@ let PROPSOFF = { cand: 0, moved: 0, stuck: 0, at: [] };
 /* #834: the counters for the clause that asks the climb question LAST, once the grid is final. See the
    block at the end of genLevel's attempt. `view.js vert` reads these; nothing renders them. */
 let PROPSCLIMB = { cand: 0, moved: 0, stuck: 0, at: [] };
+/* #951: the same counters for the AUTHORED plan's marks, which the generated path's `PROPSCLIMB` clause
+   never sees because `buildAuthored` returns before it. `view.js vert` reads these; nothing renders them. */
+let AUTHCLIMB = { cand: 0, moved: 0, stuck: 0, at: [] };
 
 const cellIdx = (x, y) => (y | 0) * MW + (x | 0);
 
@@ -452,7 +455,15 @@ const EK_ROOM = 1, EK_STEP = 2, EK_DROP = 4, EK_RAIL = 8, EK_CLIFF = 16, EK_COVE
    only way to be invisible-and-solid, and VB_FACE/VB_BLOCK together already say it - so the SEE column
    lives in the DRAWN column's rule ("if you can walk it, something draws that you can"). */
 const EK_WALK = EK_ROOM | EK_STEP | EK_DROP;              // WALK: your feet go this way
-const EK_FACEQ = EK_STEP | EK_DROP | EK_CLIFF;            // DRAWN: a riser face exists at this crossing
+/* #421: RAIl is in the DRAWN column and NOT in the WALK column. It is in DRAWN because that column is a
+   MEMBERSHIP TEST - `bits |= VB_FACE` reads `k & EK_FACEQ` - so a guard kind left out of it silently
+   un-draws the slab side under the rail: the riser face, the deck's down-edge mark and every decal that
+   clamps into that span would disappear the moment an edge was authored as a guard instead of a drop.
+   `CLIFF` is already in it for the same reason (#518): a tall crossing whose face is a floor slab's side,
+   which is exactly what a guarded deck edge is. It is not in WALK because the guard IS the stop: an edge
+   the feet cross into a fall of more than one quantum is a walk-off, and #421's ruling is that such an
+   edge is either guarded or a deliberate drop. */
+const EK_FACEQ = EK_STEP | EK_DROP | EK_CLIFF | EK_RAIL;  // DRAWN: a riser face exists at this crossing
 const EK_NAMES = { 1: 'ROOM', 2: 'STEP', 4: 'DROP', 8: 'RAIL', 16: 'CLIFF', 32: 'COVERED', 64: 'WALL' };
 const ekName = k => EK_NAMES[k] || (k ? 'AMBIGUOUS' : 'NONE');   // the census prints the word, never a bit
 /* The legal MIRROR PAIRS. A crossing is ONE edge with two directed answers, so the pair of kinds has
@@ -464,8 +475,13 @@ const ekName = k => EK_NAMES[k] || (k ? 'AMBIGUOUS' : 'NONE');   // the census p
    symmetric sense would have to call a pit kerb either walkable both ways (you would climb a two-metre
    wall) or blocked both ways (falling would stop being a mechanic). What is symmetric, and what the
    census asserts, is that the pair is legal: an answer invented for one side only shows up here. */
+/* #421: CLIFF/RAIL is the guarded deck edge - the high side carries the guard, the low side sees a rise
+   it cannot climb - and it is the mirror a authored RAIL actually produces, because the low half of that
+   crossing is written by the rise clause above as a CLIFF and never as a RAIL. `RAIL/RAIL` alone says
+   "no author yet"; with an author in place the first rail printed `illegal pair(s) FAIL` before anything
+   about the guard itself could be judged. */
 const EK_PAIRS = { 'ROOM/ROOM': 1, 'STEP/STEP': 1, 'CLIFF/DROP': 1, 'CLIFF/CLIFF': 1,
-  'RAIL/RAIL': 1, 'COVERED/COVERED': 1, 'WALL/WALL': 1 };
+  'RAIL/RAIL': 1, 'CLIFF/RAIL': 1, 'COVERED/COVERED': 1, 'WALL/WALL': 1 };
 function ekPairOk(a, b) {
   const x = ekName(a), y = ekName(b);
   return !!EK_PAIRS[x < y ? x + '/' + y : y + '/' + x];
@@ -827,6 +843,52 @@ function linkBoundaries() {                               // read before one can
     // wall behind when a boundary is lowered or flattened. The authored bits survive via VB_KEEP.
     MAP.vb[i] = (MAP.vb[i] & VB_KEEP) | bits;
   }
+  /* #421 THE GUARD AT AN OPEN DECK EDGE, DERIVED AFTER THE GRID IS THE GRID.
+     An edge your FEET cross into a fall of more than one quantum is a walk-off, and on every shipped
+     layout every one of them was: `view.js vert`'s guard row counted 56 / 60 / 78 / 25 tall drop edges
+     and printed `0 rail`, because nothing authored the kind that stops them. This is that author, and it
+     is a DERIVATION, not a height edit: the two tests it applies are the two that already decide what a
+     fall IS, read off the byte and the basin rather than off a new constant.
+       (1) NOT THE AUTHORED ROUTE DOWN. A pit cell is authored as a descent on purpose (this file's pit
+           rule: "dropping into a pit is free, so the only way out is the climb"), so the rim that drops
+           INTO a FEAT_PIT column stays a DROP. Guarding it would delete the mechanic.
+       (2) THE WAY BACK EXISTS. `edgeBasins` is bfsReach's own crossing rule read as components, and it
+           is the same predicate `vert`'s LAW row already asserts ("a crossing you can walk that falls
+           more than one quantum must land in the SAME step-or-climb basin it left"). Where the landing
+           shares the basin, the level offers a climb, so the drop is a convenience and the edge is an
+           open deck - guard it. Where it does not, falling IS the descent the level authored, and a
+           guard would strand the player on the deck: that is a DROP. It is also the case the probes
+           author on purpose - `vert`'s ledge poke and `drop`'s pit poke both RAISE a cell and then walk
+           the player off it into the pocket they made, and that pocket has no route back, so those rows
+           keep the fall they are measuring.
+     It runs AFTER the loop because the basin test reads `MAP.vb`'s authored RAMP/LADDER nibbles, and
+     inside the loop the array is half-written: a climb authored on this pass would be invisible to the
+     kind authored on the same pass. `tallStep` gates it for cost - a flat or one-quantum grid has no
+     tall edge to re-decide and pays one branch.
+     Only `MAP.ek` and the derived VB_BLOCK change here. The face still draws (RAIL is in EK_FACEQ), the
+     riser's span is still [min floor, max floor], the nosing still fires (`stepEdgeDownLum` accepts the
+     kind), no light, no height and no authored bit moves, and a WALL / RAMP / LADDER / one-quantum
+     tread crossing is never reached by the filter - so the frame is the frame and the feet get a stop.
+     What the player feels at a deck edge from here is the stop; what they SEE standing there is the
+     drawn post, which is this increment's second commit on the same branch. */
+  if (tallStep) {
+    const par = edgeBasins(cell);
+    for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+      const i = y * MW + x;
+      if (cell[i]) continue;
+      for (let d = 0; d < 4; d++) {
+        const ei = (i << 2) + d;
+        if (ek[ei] !== EK_DROP) continue;               // only a tall, unclimbed, non-pit descent
+        const nx = x + DIRX[d], ny = y + DIRY[d];
+        if (nx < 0 || ny < 0 || nx >= MW || ny >= MH) continue;
+        const j = ny * MW + nx;
+        if (MAP.feat[j] === FEAT_PIT) continue;         // the descent the level authored
+        if (par[i] !== par[j]) continue;                // no way back: falling IS the descent
+        ek[ei] = EK_RAIL;
+        MAP.vb[i] |= VB_BLOCK << (d << 2);              // VB_FACE is already set by the DRAWN column
+      }
+    }
+  }
   // The wall pass asks this once per frame instead of testing every ray against the height grid:
   // every level the generator makes is flat, so the riser branch is never even reached there, which
   // is what keeps a flat frame bit-identical (#100). A grid with a step in it must come through this
@@ -890,7 +952,25 @@ function canEnter(fx, fy, tx, ty, fz) {
      reads FEET (what the mover is doing, which no byte in MAP.vb can carry). */
   if (d < 0) return true;
   const b = vbAt(fx, fy, d);
+  /* A RAIL is answered by this clause and by no other: it is not in EK_WALK, so VB_BLOCK is its stop, and
+     the altitude term below is exactly the answer #421 asks for - a pair of feet standing on the deck has
+     no `fz` and is refused, a body the game's own gravity has lifted above the far deck crosses, so a jump
+     still gets you down and a walk does not get you off. No new number and no second predicate: the guard
+     reads STEP_Z and standability, the same two a CLIFF already reads (#893). */
   if (!(b & VB_BLOCK)) return true;
+  /* #421 A GUARDED EDGE ANSWERS FEET, NOT CALLING CONVENTION. EK_RAIL is outside EK_WALK, so the stop is
+     VB_BLOCK - and that is where this head went wrong: the stop then differed between the two readings of
+     the optional fifth argument. A walker handing no `z` was refused by VB_BLOCK; the SAME walker handed
+     its own column's floor was ALLOWED, because on a tall DROP the far deck is below and the rise clause
+     below is never reached, leaving only standability. `view.js drop`'s #893.4 row is the law that those
+     two calls are one fact - it is the only gate keeping the generator's `nearestOpen` / `bfsReach`
+     census from moving - and it counted 4 directed boundaries of a dealt level disagreeing. So the guard
+     yields to a body the game's own gravity has taken OFF THE DECK IT STANDS ON (`fz > floorAt(fx,fy)`),
+     which is the same sentence #421 publishes - a jump gets you down, a walk does not get you off - and
+     refuses a grounded pair of feet spelled either way. No new number: the guard reads the stored kind,
+     the deck and the arc, the three a CLIFF already reads (#633, #893). */
+  if (ekAt(fx, fy, d) === EK_RAIL &&
+      (!feetZEnabled || fz === undefined || fz <= floorAt(fx, fy))) return false;
   if (!feetZEnabled || fz === undefined || (b & (VB_RAMP | VB_LADDER))) return false;
   const df = floorAt(tx, ty);
   if (fz + STEP_Z < df) return false;              // still more than a step BELOW the far deck: the grounded answer
@@ -3949,6 +4029,55 @@ function buildAuthored(li) {
   const sang = seatFacing(sp[0], sp[1], cfgL.seatAng);   // #421: derived UNLESS the level declares seatAng
   placeWallFixtures(cfgL, sp, sang);              // #400: the authored finale gets walls too
   rankLoudProps(sp[0], sp[1], sang);              // #695 take two: no occluding crate on the finale's centre line
+  /* #951: AN AUTHORED MARK MAY NOT SEAL A ROUTE, AND THE LIGHT MAY STAY WHERE THE PLAN PUT IT.
+     A flight in this level is ONE cell wide and a lamp post is `FOOT.lamp * 0.95 + the player's 0.28`
+     = 0.442 m across, wider than the 0.22 m the two walls leave for a mover centre, so a post standing
+     inside a stairwell does not decorate the climb, it ENDS it: `tryMove` stops at the cell boundary and
+     the deck above is unreachable, and `propTopZ` 0.80 against PROP_STEP_UP 0.75 makes the post too tall
+     to mantle, so it is a wall and not a handhold. Measured on the released bytes at the four `L` marks
+     (4,5) (13,9) (2,12) (2,16) at every seed, because a plan's marks are plan marks (#834's table).
+     The fix is the dealt path's own `bodySpot` walk (#834) applied to `p.plan` props: a CHEBYSHEV RING
+     WALK OUTWARD FROM THE MARK'S OWN CELL that draws nothing and rolls no dice, so the level downstream
+     of a moved post is the level the plan describes and the level is not re-dealt. It runs HERE, after
+     every pass that can move a body and after the grid is final, for the same reason `PROPSCLIMB` runs
+     last in the generated path: a walk that runs earlier can be undone by a later write or a later
+     relocation, and a climb question asked in the middle of the build answers the middle, not the game.
+     WHAT MOVES IS THE FOOTPRINT, NOT THE SOURCE. `LIGHTS` blocks nothing - it is a value in a lightmap -
+     and a stairwell whose treads are lit is the picture the lighting passes were written to deliver, so
+     the pool keeps standing in the stairwell the plan lit while the post steps onto the nearest deck
+     that is not part of the route. That is the split #834 already ships for dealt lamps (`clearSpot`
+     for the source, `bodySpot` for the body), and it is why `alt`, `exposure` and `contrast` cannot see
+     this change: no source, strength, radius or band rule is touched.
+     The destination refuses a wall, a cell another fixture / pickup / body already owns, the spawn
+     square and the exit pad, so a walk buys a route without plugging another one. */
+  {
+    AUTHCLIMB = { cand: 0, moved: 0, stuck: 0, at: [], log: [] };
+    const claimed = new Set([sy * N + sx, ey * N + ex]);
+    for (const q of PROPS) claimed.add((q.y | 0) * N + (q.x | 0));
+    for (const q of PICKUPS) claimed.add((q.y | 0) * N + (q.x | 0));
+    for (const q of ENEMIES) if (!q.dead) claimed.add((q.y | 0) * N + (q.x | 0));
+    for (const p of PROPS) {
+      if (!p.plan || !climbCellAt(p.x, p.y)) continue;
+      AUTHCLIMB.cand++;
+      const cx = p.x | 0, cy = p.y | 0;
+      let dest = null;
+      for (let r = 1; r <= 6 && !dest; r++)
+        for (let dy = -r; dy <= r && !dest; dy++) for (let dx = -r; dx <= r && !dest; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const nx = cx + dx, ny = cy + dy;
+          if (nx < 1 || ny < 1 || nx >= N - 1 || ny >= N - 1) continue;
+          const i = ny * N + nx;
+          if (cell[i] || claimed.has(i) || climbCellAt(nx, ny)) continue;
+          dest = [nx, ny];
+        }
+      if (!dest) { AUTHCLIMB.stuck++; AUTHCLIMB.at.push([cx, cy, p.kind]); continue; }
+      claimed.add(dest[0] * N + dest[1]);
+      p.x = dest[0] + 0.5; p.y = dest[1] + 0.5; p.z = floorAt(p.x, p.y);
+      p.yaw = propYaw(p.x, p.y); p.climbFixed = 1;
+      AUTHCLIMB.log.push([cx, cy, dest[0], dest[1], p.kind]);
+      AUTHCLIMB.moved++;
+    }
+  }
   exitX = ex + 0.5; exitY = ey + 0.5;
   P.x = sp[0]; P.y = sp[1]; P.ang = sang; P.vx = P.vy = 0; P.z = floorAt(sp[0], sp[1]);  // probes read P
   buildTint();
@@ -6153,6 +6282,7 @@ function genLevel(li) {
        barrel dealt by a distance rule - is what this clause removes. */
     {
       PROPSCLIMB = { cand: 0, moved: 0, stuck: 0, at: [] };
+      AUTHCLIMB = { cand: 0, moved: 0, stuck: 0, at: [] };   // #951: this deal has no plan marks; do not report the last authored sector's
       const fzSeat = MAP.fz[((seat[1] | 0) * N) + (seat[0] | 0)];
       const eyeZ = floorAt(seat[0], seat[1]) + cfg.eye;
       const onSightLine = (x, y) => {
