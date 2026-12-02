@@ -1291,6 +1291,21 @@ let FARCROSS = 1;
    and #19's spokes stay impossible. `DEV.set('fardist', 0)` is the A/B: it leaves the fetch and its fog
    exactly as they shipped. */
 let FARDST = 1;
+/* #941 - THE FAR FETCH ADDS STRUCTURE, NEVER THE ANSWER. `FARDST` keeps the fetched crossing's AVERAGE on
+   the fog of its own distance (`1 - fogAt(d)`) and takes the row's solved answer away on the VOIDK share.
+   Out where the void share saturates that fog has SATURATED the other way (visAt is 0.15 at 25 m and 0.0125
+   at 88 m), so the share of a column's pixel that is material at all is decided by the distance at which
+   that column's ray left the authored square - and THAT distance changes by a whole cell from one column to
+   the next. Delivered light therefore steps once per cell along the boundary between an underside band and
+   the surface beyond it: the torn black staircase #941 reports at its three seats. `FARKEEP` stops the fetch
+   from paying for the pixel at all: the row's own solved answer stays exactly where it was, and the crossing
+   contributes only its DEVIATION from the mean of the texels a leaving ray can actually cross (see
+   `crossRing`), on the same distance share `dk`. Deviation-only is zero-mean OVER THE SET IT SAMPLES, which
+   is the clause the mip's whole-mean reference failed: a level's boundary band is one texel row and one
+   texel column of the mip, and if that band is darker than the mip, a fix that subtracts `meanALL` darkens
+   every far pixel of a frame that had no defect at all. `DEV.set('farkeep', 0)` / `SET='FARKEEP=0'` is the
+   A/B and reproduces the shipped byte for byte in both copies of this body. */
+let FARKEEP = 1;
 /* Where each screen column's ray leaves the authored [0,N) square: distance, the point just inside it,
    and the fog of that distance. A ray's DIRECTION depends only on its column (dir + plane*(x*2/BW-1)),
    so this is a FRAME constant - two divides, one min and one fog per column, rebuilt when gSer moves and
@@ -1311,6 +1326,45 @@ function crossCache(N) {
     const s = d > 0.5 ? d - 0.5 : 0;                       // a point the ray DID cross, never past the grid
     xCDst[x] = d; xCX[x] = camX + rx * s; xCY[x] = camY + ry * s; xCFog[x] = fogAt(d);
   }
+}
+/* #941 - THE MEAN OF THE SET THE CROSSING FETCH SAMPLES. A ray that leaves the authored [0,N) square does
+   not sample the mip: it samples the BAND its crossing point can reach, which is the strip of the level
+   between the boundary and 0.5 m inside it (`crossCache` steps the sample point back half a metre along the
+   ray, so the perpendicular reach is 0.5*|cos| <= 0.5 m). In texels of the mip that level is `nb` rows and
+   `nb` columns of the wrap - one texel row and one texel column when the band is thinner than a texel - so
+   the average of what the fetch reads is NOT `mF.meanALL` unless the band covers the whole mip. `crossRing`
+   is the exact mean of that band: nb mip rows, nb mip columns, minus the nb*nb corner counted twice, read
+   once per (mip, texel scale, N) and never again while a frame is using it. This is the reference `FARKEEP`
+   subtracts, and it is the reason the deviation is zero-mean over the pixels the fetch delivers instead of
+   over a set the fetch cannot reach: measured at ABATOIR CORE `seed 60` seat 26.50,16.50 - a seat the
+   far-edge census finds NO staircase at, 0 stepped columns - subtracting `meanALL` instead put 10,416 px of
+   the top 45 % under luma 25 and the frame 2.6 lumas darker, i.e. it was a darkening, not a fix. */
+let xRM = null, xRSx = 0, xRN = -1, xR0 = 1, xR8 = 1, xR16 = 1;
+function crossRing(mm, sX, N) {
+  if (xRM === mm && xRSx === sX && xRN === N) return;
+  xRM = mm; xRSx = sX; xRN = N;
+  const w = mm.w, h = mm.h, d = mm.data;
+  const lo = Math.floor((N - 0.5) * sX), nb = Math.floor(N * sX) - lo;
+  if (!(nb >= 1) || nb >= w || nb >= h) {                 // the band is the whole mip: its mean IS the mean
+    xR0 = mm.meanALL[0]; xR8 = mm.meanALL[1]; xR16 = mm.meanALL[2];
+    return;
+  }
+  let s0 = 0, s1 = 0, s2 = 0, n = 0;
+  for (let t = 0; t < nb; t++) {                          // the rows the boundary crosses
+    const row = ((lo + t) & (h - 1)) * w;
+    for (let u = 0; u < w; u++) { const c = d[row + u]; s0 += c & 255; s1 += c >> 8 & 255; s2 += c >> 16 & 255; n++; }
+  }
+  for (let t = 0; t < nb; t++) {                          // and its columns
+    const col = (lo + t) & (w - 1);
+    for (let v = 0; v < h; v++) { const c = d[v * w + col]; s0 += c & 255; s1 += c >> 8 & 255; s2 += c >> 16 & 255; n++; }
+  }
+  for (let a = 0; a < nb; a++)                            // the corner was counted twice
+    for (let b = 0; b < nb; b++) {
+      const c = d[((lo + a) & (h - 1)) * w + ((lo + b) & (w - 1))];
+      s0 -= c & 255; s1 -= c >> 8 & 255; s2 -= c >> 16 & 255; n--;
+    }
+  if (!(n > 0)) { xR0 = mm.meanALL[0]; xR8 = mm.meanALL[1]; xR16 = mm.meanALL[2]; return; }
+  xR0 = s0 / n; xR8 = s1 / n; xR16 = s2 / n;
 }
 /* #199 - AIR THAT IS NOT A HOLE. `FARVOID`'s answer is the air colour AT FULL FOG, and this level's air is
    `FOGC = [9,12,20]` (js/00_core.js:182), a luminance of 11. Where a fan's rays leave the level, the frame
@@ -2383,7 +2437,7 @@ function castGround(flash, fcR, fcG, fcB) {
       let fpx = 0, fams = 0, famw = 1, mFh = 1, famd = null, fwx = 0, fwy = 0, fdx = 0, fdy = 0,
         fBr = 0, fBg = 0, fBb = 0, fQr = 0, fQg = 0, fQb = 0, xpx = 0, xxs = 0, xxw = 1, xxh = 1, xxd = null,
         xAr = 0, xAg = 0, xAb = 0, xPr = 0, xPg = 0, xPb = 0, xQr = 0, xQg = 0, xQb = 0, xSr = 0, xSg = 0, xSb = 0,
-        xMr = 0, xMg = 0, xMb = 0, xAr0 = 1, xAg0 = 1, xAb0 = 1;
+        xMr = 0, xMg = 0, xMb = 0, xAr0 = 1, xAg0 = 1, xAb0 = 1, xMnR = 0, xMnG = 0, xMnB = 0;
       if (tex && tex.mips && ((GNDTX && (surR | surG | surB) !== 0) || (FARCROSS && FARVOID && offN && vr > 0))) {
         const cfF = dRow / absP, wxr = planeX * stepBase * dRow, wyr = planeY * stepBase * dRow;
         const mF = tex.mips[Math.min(mipSel(wxr, wyr, dirX * cfF, dirY * cfF, sc, tex), tex.mips.length - 1)];
@@ -2425,6 +2479,15 @@ function castGround(flash, fcR, fcG, fcB) {
                the distance share instead. xPr * alF cancels to vr*xb*(1-wEm)*dcN - a row constant. */
             xMr = vr * xb * (1 - wEm) * dcN[0]; xMg = vr * xb * (1 - wEm) * dcN[1]; xMb = vr * xb * (1 - wEm) * dcN[2];
             xAr0 = alF[0]; xAg0 = alF[1]; xAb0 = alF[2];
+            xMnR = xPr; xMnG = xPg; xMnB = xPb;           // #941: the shipped mean share, unless FARKEEP keeps it
+            /* #941, ROW COPY (AGENTS.md: the ground pixel body exists twice; the other copy is
+               gndBuild/groundPixel). Keep the row's answer and let the crossing add its deviation only. */
+            if (FARKEEP && FARDST) {
+              crossRing(mF, sc * mF.w, N);
+              xAr = ar + fRRow; xAg = ag + fGRow; xAb = ab + fBRow;
+              xMnR = 0; xMnG = 0; xMnB = 0; xQr = 0; xQg = 0; xQb = 0; xSr = 0; xSg = 0; xSb = 0;
+              xAr0 = xR16; xAg0 = xR8; xAb0 = xR0;        // paired with the bytes this write actually reads
+            }
           }
         }
       }
@@ -2451,9 +2514,9 @@ function castGround(flash, fcR, fcG, fcB) {
                  construction, so no room is relit and no crossing boundary moves: `dk` rides `vr`. */
               if (FARDST) {
                 const dk = FARB / (FARB + xCDst[x]);
-                px[rowF + x] = 0xFF000000 | clampi(xAr + iv * (xPr * (cF >> 16 & 255) + xQr) + fg * xSr + dk * xPr * ((cF >> 16 & 255) - xAr0)) << 16 |
-                  clampi(xAg + iv * (xPg * (cF >> 8 & 255) + xQg) + fg * xSg + dk * xPg * ((cF >> 8 & 255) - xAg0)) << 8 |
-                  clampi(xAb + iv * (xPb * (cF & 255) + xQb) + fg * xSb + dk * xPb * ((cF & 255) - xAb0));
+                px[rowF + x] = 0xFF000000 | clampi(xAr + iv * (xMnR * (cF >> 16 & 255) + xQr) + fg * xSr + dk * xPr * ((cF >> 16 & 255) - xAr0)) << 16 |
+                  clampi(xAg + iv * (xMnG * (cF >> 8 & 255) + xQg) + fg * xSg + dk * xPg * ((cF >> 8 & 255) - xAg0)) << 8 |
+                  clampi(xAb + iv * (xMnB * (cF & 255) + xQb) + fg * xSb + dk * xPb * ((cF & 255) - xAb0));
                 continue;
               }
               px[rowF + x] = 0xFF000000 | clampi(xAr + iv * (xPr * (cF >> 16 & 255) + xQr) + fg * xSr) << 16 |
@@ -3226,6 +3289,7 @@ let gSer = 0, gMSer = -1, gMRow = -1, gMPl = 0, gMDS = 0, gMDfa = 0, gMFog = 0, 
   gMTxA = 0, gMTxB = 0, gMTxC = 0, gMTxD0 = 0, gMTxD1 = 0, gMTxD2 = 0,
   gMXx = 0, gMXS = 0, gMXW = 1, gMXH = 1, gMXD = null, gMXA = 0, gMXB = 0, gMXC = 0, gMXE0 = 0, gMXE1 = 0, gMXE2 = 0, gMXF0 = 0, gMXF1 = 0, gMXF2 = 0,
   gMXM0 = 0, gMXM1 = 0, gMXM2 = 0, gMXL0 = 1, gMXL1 = 1, gMXL2 = 1,
+  gMXI = 1, gMXA0 = 0, gMXB0 = 0, gMXC0 = 0,
   gLSer = -1, gLSX = 0, gLSY = 0, gML0 = 0, gML1 = 0, gML2 = 0, gMMir = 0,
   gMA0 = 0, gMA1 = 0, gMA2 = 0, gMB0 = 0, gMB1 = 0, gMB2 = 0, gMD0 = 0, gMD1 = 0, gMD2 = 0;
 
@@ -3349,6 +3413,19 @@ function gndBuild(row, isF, absP, pl, tex, sc, fcR, fcG, fcB, fl, amb, dOv) {
            a run constant. */
         gMXM0 = gMVoid * xb * (1 - ve) * mm.meanNE[0]; gMXM1 = gMVoid * xb * (1 - ve) * mm.meanNE[1]; gMXM2 = gMVoid * xb * (1 - ve) * mm.meanNE[2];
         gMXL0 = alF[0]; gMXL1 = alF[1]; gMXL2 = alF[2];
+        gMXI = 1 - gMVoid; gMXA0 = gMXA; gMXB0 = gMXB; gMXC0 = gMXC;   // #941: the shipped shares (= `iv` in the
+        //   write below, hoisted to the arm so FARKEEP can keep the answer whole), unless FARKEEP keeps them
+        /* #941, SECOND COPY (AGENTS.md: the ground pixel body exists twice; the other is castGround's far
+           branch). The fetch stops paying for the pixel - this run's own far answer above stays exactly as
+           the VOIDK and fog shares built it, air colour included - and the crossing adds only its deviation
+           from `crossRing`, the mean of the texel band a leaving ray can reach, on the distance share `dk`.
+           Zero-mean over the set this write samples, so no room is relit and no column's share of the frame
+           depends on the distance at which its ray happened to leave the grid. */
+        if (FARKEEP && FARDST) {
+          crossRing(mF, sc * mF.w, MAP.w);
+          gMXI = 1; gMXA0 = 0; gMXB0 = 0; gMXC0 = 0; gMXE0 = 0; gMXE1 = 0; gMXE2 = 0; gMXF0 = 0; gMXF1 = 0; gMXF2 = 0;
+          gMXL0 = xR0; gMXL1 = xR8; gMXL2 = xR16;          // paired with the bytes this write actually reads
+        }
       }
     }
   } else { gMFar = 0; gMVoid = 0; gMTx = 0; gMXx = 0; }
@@ -3847,16 +3924,19 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
              rides `dk`, the share of a surface a ray that flew xCDst[x] metres still shows. Fog has
              saturated out here, so `ivf` alone answers a 25 m crossing and a 90 m crossing the same pixel;
              `dk` = FARB/(FARB+d) has not, so the band stops being one value and says how far it looked.
-             Zero-mean, same mip, same one texel, no lightmap read, `FARB`/`FARLIT`/`HAZE_L`/`VOIDK` and
-             the shipped share all untouched. `DEV.set('fardist', 0)` is the A/B in both copies. */
+             Same mip, same one texel, no lightmap read, `FARB`/`FARLIT`/`HAZE_L`/`VOIDK` untouched. Where
+             #941 changed it: `gMXI`/`gMXA0..C0` and the three `gMXL` are armed above - with FARKEEP the
+             shipped answer is kept whole and the reference is the crossing band's mean, so the deviation is
+             zero-mean over the pixels it is delivered to instead of over a set the fetch cannot reach.
+             `DEV.set('fardist', 0)` is the A/B in both copies; `DEV.set('farkeep', 0)` is #941's. */
           const dk = FARB / (FARB + xCDst[x]);
-          vR = vR * iv + ivf * (gMXA * (cX & 255) + gMXE0) + fg * gMXF0 + dk * gMXA * ((cX & 255) - gMXL0);
-          vG = vG * iv + ivf * (gMXB * (cX >> 8 & 255) + gMXE1) + fg * gMXF1 + dk * gMXB * ((cX >> 8 & 255) - gMXL1);
-          vB = vB * iv + ivf * (gMXC * (cX >> 16 & 255) + gMXE2) + fg * gMXF2 + dk * gMXC * ((cX >> 16 & 255) - gMXL2);
+          vR = vR * gMXI + ivf * (gMXA0 * (cX & 255) + gMXE0) + fg * gMXF0 + dk * gMXA * ((cX & 255) - gMXL0);
+          vG = vG * gMXI + ivf * (gMXB0 * (cX >> 8 & 255) + gMXE1) + fg * gMXF1 + dk * gMXB * ((cX >> 8 & 255) - gMXL1);
+          vB = vB * gMXI + ivf * (gMXC0 * (cX >> 16 & 255) + gMXE2) + fg * gMXF2 + dk * gMXC * ((cX >> 16 & 255) - gMXL2);
         } else {
-          vR = vR * iv + ivf * (gMXA * (cX & 255) + gMXE0) + fg * gMXF0;
-          vG = vG * iv + ivf * (gMXB * (cX >> 8 & 255) + gMXE1) + fg * gMXF1;
-          vB = vB * iv + ivf * (gMXC * (cX >> 16 & 255) + gMXE2) + fg * gMXF2;
+          vR = vR * gMXI + ivf * (gMXA0 * (cX & 255) + gMXE0) + fg * gMXF0;
+          vG = vG * gMXI + ivf * (gMXB0 * (cX >> 8 & 255) + gMXE1) + fg * gMXF1;
+          vB = vB * gMXI + ivf * (gMXC0 * (cX >> 16 & 255) + gMXE2) + fg * gMXF2;
         }
       }
       px[row + x] = 0xFF000000 | clampi(vB) << 16 | clampi(vG) << 8 | clampi(vR);
