@@ -2414,16 +2414,35 @@ function castGround(flash, fcR, fcG, fcB) {
              same rule for the deferred columns (AGENTS.md: change one copy, change the other). */
           if (FARCROSS && offN && vr > 0) {
             crossCache(N);
+            /* #941 - THE LIGHT THE CROSSING IS ALLOWED TO WEAR, ROW COPY. This arm used to light the fetched
+               surface with `baseRow` plus #199's air light and NOTHING ELSE - deliberately, so the off-map
+               light census stayed at zero - while the fill it takes the share away from is built from
+               `baseRow + light * tint` summed over the row's own fan. Wherever that fan lands in lit cells
+               the fetch therefore delivers LESS than the answer it replaces, by the row's own lightmap
+               share, and it does so once per cell of the crossing: the torn black staircase the issue
+               reports. The repair is not a new light. `surR/G/B` is that sum already computed one loop
+               above (the #616 in-map share, `wLit` per sample over the in-map samples only), so dividing it
+               back out to one sample's light costs one divide per ROW and reads no field: the census this
+               arm's comment protects stays at zero because no lightmap lookup happens here. The arm then
+               wears the GREATER of the two lights - never less than the fill it replaces, never more - so
+               the fix is neutral where the level's far field was dark and only closes a deficit where it
+               was lit. The deferred copy takes the same rule from its own run constant, `gMLitR/G/B`.
+               `DEV.set('farcross', 0)` is still the A/B and puts the flat slab back. */
             const xb = baseRow + (FARLIT && HAZE_L > 0 ? FARLIT * HAZE_L : 0), ivr = 1 - vr;
+            const xInv = offN < FARFAN && wEm < 1 ? FARFAN / ((1 - wEm) * (FARFAN - offN)) : 0;
+            const xh0 = FARLIT && HAZE_L > 0 ? FARLIT * HAZE_L : 0;
+            const xbr = xb > surR * xInv + xh0 ? xb : surR * xInv + xh0;
+            const xbg = xb > surG * xInv + xh0 ? xb : surG * xInv + xh0;
+            const xbb = xb > surB * xInv + xh0 ? xb : surB * xInv + xh0;
             xpx = 1; xxs = sc * mF.w; xxw = mF.w; xxh = mF.h; xxd = mF.data;
             xAr = (ar + fRRow) * ivr; xAg = (ag + fGRow) * ivr; xAb = (ab + fBRow) * ivr;
-            xPr = vr * xb * (1 - wEm) * dcN[0] / alF[0]; xPg = vr * xb * (1 - wEm) * dcN[1] / alF[1];
-            xPb = vr * xb * (1 - wEm) * dcN[2] / alF[2];
+            xPr = vr * xbr * (1 - wEm) * dcN[0] / alF[0]; xPg = vr * xbg * (1 - wEm) * dcN[1] / alF[1];
+            xPb = vr * xbb * (1 - wEm) * dcN[2] / alF[2];
             xQr = vr * wEm * dcE[0]; xQg = vr * wEm * dcE[1]; xQb = vr * wEm * dcE[2];
             xSr = vr * fcR; xSg = vr * fcG; xSb = vr * fcB;
             /* #616: the mean part, which KEEPS the fog weight, and the deviation coefficient, which takes
                the distance share instead. xPr * alF cancels to vr*xb*(1-wEm)*dcN - a row constant. */
-            xMr = vr * xb * (1 - wEm) * dcN[0]; xMg = vr * xb * (1 - wEm) * dcN[1]; xMb = vr * xb * (1 - wEm) * dcN[2];
+            xMr = vr * xbr * (1 - wEm) * dcN[0]; xMg = vr * xbg * (1 - wEm) * dcN[1]; xMb = vr * xbb * (1 - wEm) * dcN[2];
             xAr0 = alF[0]; xAg0 = alF[1]; xAb0 = alF[2];
           }
         }
@@ -3225,7 +3244,7 @@ let gSer = 0, gMSer = -1, gMRow = -1, gMPl = 0, gMDS = 0, gMDfa = 0, gMFog = 0, 
   gMTx = 0, gMTxS = 0, gMTxW = 1, gMTxH = 1, gMTxD = null,
   gMTxA = 0, gMTxB = 0, gMTxC = 0, gMTxD0 = 0, gMTxD1 = 0, gMTxD2 = 0,
   gMXx = 0, gMXS = 0, gMXW = 1, gMXH = 1, gMXD = null, gMXA = 0, gMXB = 0, gMXC = 0, gMXE0 = 0, gMXE1 = 0, gMXE2 = 0, gMXF0 = 0, gMXF1 = 0, gMXF2 = 0,
-  gMXM0 = 0, gMXM1 = 0, gMXM2 = 0, gMXL0 = 1, gMXL1 = 1, gMXL2 = 1,
+  gMXM0 = 0, gMXM1 = 0, gMXM2 = 0, gMXL0 = 1, gMXL1 = 1, gMXL2 = 1, gMXK0 = 0, gMXK1 = 0, gMXK2 = 0,
   gLSer = -1, gLSX = 0, gLSY = 0, gML0 = 0, gML1 = 0, gML2 = 0, gMMir = 0,
   gMA0 = 0, gMA1 = 0, gMA2 = 0, gMB0 = 0, gMB1 = 0, gMB2 = 0, gMD0 = 0, gMD1 = 0, gMD2 = 0;
 
@@ -3319,9 +3338,19 @@ function gndBuild(row, isF, absP, pl, tex, sc, fcR, fcG, fcB, fl, amb, dOv) {
         crossCache(MAP.w);
         const xb = gMBase + (FARLIT && HAZE_L > 0 ? FARLIT * HAZE_L : 0), ve = mm.emFrac;
         gMXx = 1; gMXS = sc * mF.w; gMXW = mF.w; gMXH = mF.h; gMXD = mF.data;
-        gMXA = gMVoid * xb * (1 - ve) * mm.meanNE[0] / alF[0];
-        gMXB = gMVoid * xb * (1 - ve) * mm.meanNE[1] / alF[1];
-        gMXC = gMVoid * xb * (1 - ve) * mm.meanNE[2] / alF[2];
+        /* #941, SECOND COPY (AGENTS.md: change one copy and you have changed the other). The fetched
+           surface now wears the GREATER of this run's base light and THIS PIXEL's own light `lr/lg/lb` -
+           the light of the answer the fetch displaces - instead of `gMBase` alone, exactly the rule the row
+           copy applies to its fan sum above. Whether it binds is a measurement, not an assumption: an
+           off-map pixel's own light is base by construction (`GNDOF` zeroes the lamp taps past the
+           level's footprint, js/40_render.js:3700-3760), so on a FLOOR void column the max is the shipped
+           value and no pixel moves; it can bind on a ceiling column, which pays `liftRow`, and on a column
+           whose ray left the grid through a lit room the row copy is already reaching. The light is
+           carried into the two writes rather than folded in here, because it is a per-pixel quantity. */
+        gMXK0 = xb; gMXK1 = xb; gMXK2 = xb;
+        gMXA = gMVoid * (1 - ve) * mm.meanNE[0] / alF[0];
+        gMXB = gMVoid * (1 - ve) * mm.meanNE[1] / alF[1];
+        gMXC = gMVoid * (1 - ve) * mm.meanNE[2] / alF[2];
         gMXE0 = gMVoid * ve * mm.meanEM[0]; gMXE1 = gMVoid * ve * mm.meanEM[1]; gMXE2 = gMVoid * ve * mm.meanEM[2];
         /* #941 - THE AIR COLOUR THIS COPY NEVER PAID. The three `gMXF` scalars are declared with the rest of
            the arm (js/40_render.js:3079) and READ by both writes of this arm (`+ fg * gMXF0`, below), and they
@@ -3841,6 +3870,8 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
         if (ux < 0) tx--;                              // floor, not truncate - the guard both copies use
         if (uy < 0) ty--;
         const cX = gMXD[(ty & (gMXH - 1)) * gMXW + (tx & (gMXW - 1))];
+        /* #941: the light this crossing may wear - never less than the answer it displaces, never more. */
+        const xlr = lr > gMXK0 ? lr : gMXK0, xlg = lg > gMXK1 ? lg : gMXK1, xlb = lb > gMXK2 ? lb : gMXK2;
         if (FARDST) {
           /* #616, SECOND COPY: the fetched crossing keeps its shipped AVERAGE - the mean rides `ivf`, the
              fog of the crossing distance, exactly as it did - and its DEVIATION from the mip's own mean
@@ -3850,13 +3881,13 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
              Zero-mean, same mip, same one texel, no lightmap read, `FARB`/`FARLIT`/`HAZE_L`/`VOIDK` and
              the shipped share all untouched. `DEV.set('fardist', 0)` is the A/B in both copies. */
           const dk = FARB / (FARB + xCDst[x]);
-          vR = vR * iv + ivf * (gMXA * (cX & 255) + gMXE0) + fg * gMXF0 + dk * gMXA * ((cX & 255) - gMXL0);
-          vG = vG * iv + ivf * (gMXB * (cX >> 8 & 255) + gMXE1) + fg * gMXF1 + dk * gMXB * ((cX >> 8 & 255) - gMXL1);
-          vB = vB * iv + ivf * (gMXC * (cX >> 16 & 255) + gMXE2) + fg * gMXF2 + dk * gMXC * ((cX >> 16 & 255) - gMXL2);
+          vR = vR * iv + ivf * (gMXA * xlr * (cX & 255) + gMXE0) + fg * gMXF0 + dk * gMXA * xlr * ((cX & 255) - gMXL0);
+          vG = vG * iv + ivf * (gMXB * xlg * (cX >> 8 & 255) + gMXE1) + fg * gMXF1 + dk * gMXB * xlg * ((cX >> 8 & 255) - gMXL1);
+          vB = vB * iv + ivf * (gMXC * xlb * (cX >> 16 & 255) + gMXE2) + fg * gMXF2 + dk * gMXC * xlb * ((cX >> 16 & 255) - gMXL2);
         } else {
-          vR = vR * iv + ivf * (gMXA * (cX & 255) + gMXE0) + fg * gMXF0;
-          vG = vG * iv + ivf * (gMXB * (cX >> 8 & 255) + gMXE1) + fg * gMXF1;
-          vB = vB * iv + ivf * (gMXC * (cX >> 16 & 255) + gMXE2) + fg * gMXF2;
+          vR = vR * iv + ivf * (gMXA * xlr * (cX & 255) + gMXE0) + fg * gMXF0;
+          vG = vG * iv + ivf * (gMXB * xlg * (cX >> 8 & 255) + gMXE1) + fg * gMXF1;
+          vB = vB * iv + ivf * (gMXC * xlb * (cX >> 16 & 255) + gMXE2) + fg * gMXF2;
         }
       }
       px[row + x] = 0xFF000000 | clampi(vB) << 16 | clampi(vG) << 8 | clampi(vR);
