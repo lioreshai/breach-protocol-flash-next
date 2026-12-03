@@ -20,7 +20,7 @@ ref	contrast	TORSO-DL	num	1.40 1.64 1.61
 ref	cull	CZBAND	crc32	0xa9c8c538 0x03da552c 0x5b31cba6 0xdc8576cc
 ref	cull	CZBAND-LIGHT	crc32	0x81b1a1a0 0xea072c48 0xdef07ed8 0x584b34cc
 ref	exposure	MEDIAN	num	76 84 69 93
-ref	exposure	SPAWN	num	74 64 75 58 73 67 79 92
+ref	exposure	SPAWN	num	74 64 76 58 73 67 79 93
 ref	flatparity	DEALT	md5	a51f8982af7582c35cf8322c57e865bd c5bc7eb20c9d5920598a98a7733015bc bce2be0b6bb1af68717beaae80090cee 46802235dc1ee24c260b05df4fa1b58d
 ref	flatparity	LOCK	md5	fea8869987b013a39a73bb59d3b53a0c 9627996638b02f8ccac4a5527a043234 9afa23e1eb315bde4eec19d974aa6199 d1fb270c974a8a4ac155e667bdbf4abc
 ref	flatparity	PARITY	md5	093e19e43185bfc94c9f8d929373bad2 0674ae2ca4e14335d8794b5702faa90f c5b3a94c70149ba6042db3a48777236e 8c01b3e1fd5fdd529c1fb79199cb926f
