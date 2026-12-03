@@ -696,6 +696,16 @@ const MESH = (function () {
        even number of periods on every axis and the part's mean cannot move. Bodies and props leave it 0
        and their vertex streams are byte-identical. */
     this.wg = 0;
+    /* #954 THE RING'S OWN STAVE COUNT, decoupled from the tube's face count. On a prop tube the ring's
+       seam period used to be derived FROM the face count (`RING = max(nr, round(ra*PI*PS_CYC/nr)*nr)/PS_CYC`
+       in `tube`), so raising a drum's silhouette sides also re-printed its surface: at the barrel's radius
+       the snap always lands on `nr`, which makes stave count == face count, and 12 faces came wrapped in 12
+       staves (stave arc 0.257 -> 0.128, face grain 2.48x the deck - the zebra #533 refuses). This register
+       says how many staves the seam carries AROUND the ring regardless of how many flat faces the prism is
+       built with, so a drum can round its outline without touching its surface. It defaults to 0, meaning
+       "as today: follow the face count", which leaves every other tube in the game byte-identical; the only
+       part that authors it is the barrel's stave band. */
+    this.rn = 0;
     /* #562 the VERTEX SPANS that the HAND region covers, as [start, end) pairs, and it is a list of ranges
        rather than another per-vertex register so that nothing a body or a prop builds changes: `vHand`
        brackets each region it emits and `wBuild` is the only reader, which turns it into one byte per vertex
@@ -865,7 +875,11 @@ const MESH = (function () {
       RING = kp * half / WS_CYC;                                          // coord ramp over the half ring, metres
     } else if (this.rg) {
       const nr = this.ns || NS; half = nr / 2;
-      RING = Math.max(nr, Math.round(ra * Math.PI * PS_CYC / nr) * nr) / PS_CYC;    // periods round the ring, in authored units
+      /* #954 the stave count is the part's OWN authored number (`rn`), not a consequence of how many faces
+         the prism has. `sn` defaults to `nr`, so a part that authors no `rn` - every body, every other
+         prop, the whole rig - gets the shipped snap and a byte-identical vertex stream. */
+      const sn = this.rn || nr;
+      RING = Math.max(sn, Math.round(ra * Math.PI * PS_CYC / sn) * sn) / PS_CYC;    // periods round the ring, in authored units
       const per = Math.abs(bx - ax + (by - ay) * this.rgY + bz - az) * PS_CYC;      // periods the axis term spans
       const af = per < 1.5 ? 0 : Math.max(2, 2 * Math.round(per / 2)) / per;
       sva = ax + az + ay * this.rgY * af; svb = bx + bz + by * this.rgY * af;
@@ -974,15 +988,27 @@ const MESH = (function () {
        tell "in front of the prop" from "inside the prop" (#212). */
     barrel(b) {
       const RED = [120, 46, 30], RIM = [74, 30, 22], YEL = [160, 128, 24], MET = [150, 156, 164];
-      b.rg = 1; b.rgY = PS_HCYC;                      // #533: the staves are the surface; the hoops stay flat
+      /* #954 THE DRUM IS A CYLINDER, NOT A HEXAGON. The whole barrel moves from six faces to twelve, which
+         is the outline the issue names - at play ranges a six-sided drum presents a flat card, and no amount
+         of shading rounds a silhouette made of six. What does NOT move is the surface: the stave band keeps
+         its authored six staves through `rn`, because on this drum the seam period and the face count used
+         to be the same number. Priced by editing the two counts and running the real props probe against
+         each tree (see the table on #954): 12 faces + 6 authored staves holds the face grain at the shipped
+         1.45x the deck and the lit-flank census at the shipped count, where 12 faces with the staves left
+         following the faces halves the stave arc and takes the grain to 2.48x. Eight sides is refused: at 8
+         the faces land on the very 45-degree bearings the probe's turn census walks, and the drum stops
+         moving its lit flank at all - the flat card, back again. */
+      b.ns = 12;
+      b.rg = 1; b.rgY = PS_HCYC; b.rn = NS;           // #533: the staves are the surface; the hoops stay flat
       b.tube(0, 0.03, 0, 0, 0.50, 0, 0.225, 0.245, RED);       // the staves, bulging at the bilge
       b.tube(0, 0.50, 0, 0, 0.93, 0, 0.245, 0.215, RED);
-      b.rg = 0; b.rgY = 0;
+      b.rg = 0; b.rgY = 0; b.rn = 0;
       b.tube(0, 0.27, 0, 0, 0.33, 0, 0.255, 0.255, RIM);       // the two hoops
       b.tube(0, 0.66, 0, 0, 0.72, 0, 0.25, 0.25, RIM);
       b.tube(0, 0.42, 0, 0, 0.55, 0, 0.25, 0.25, YEL);         // the hazard band
       b.tube(0, 0.90, 0, 0, 0.97, 0, 0.225, 0.20, RIM);        // the lid
       b.box(0, 0.95, 0.11, 0.045, 0.02, 0.045, MET);           // the bung on it
+      b.ns = 0;                                              // the register is per-BUILDER: hand it back
       return b;
     },
     crate(b) {
