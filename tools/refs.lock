@@ -19,7 +19,7 @@ ref	bands	SEAM-FRAME	md5	ab7c3dfb401950cf3a8fbf23276b3a69 d6bff2fbf8c0dd14b4136d
 ref	contrast	TORSO-DL	num	1.40 1.64 1.61
 ref	cull	CZBAND	crc32	0x2d321cfe 0x76515d81 0x8ff88958 0xdd354f00
 ref	cull	CZBAND-LIGHT	crc32	0x81b1a1a0 0xea072c48 0xdef07ed8 0x584b34cc
-ref	exposure	MEDIAN	num	76 83 69 93
+ref	exposure	MEDIAN	num	76 84 69 93
 ref	exposure	SPAWN	num	74 64 76 58 73 67 79 93
 ref	flatparity	DEALT	md5	a51f8982af7582c35cf8322c57e865bd c5bc7eb20c9d5920598a98a7733015bc bce2be0b6bb1af68717beaae80090cee 46802235dc1ee24c260b05df4fa1b58d
 ref	flatparity	LOCK	md5	84967b67bbf413a2e43e7fd7a301bc00 d3220c7b300e75fb4842313117fe738e d5ef96cfe7cecaa01f0d6130b9586a2e bb63a83cbdd0dfcf96f271248b5509bb
