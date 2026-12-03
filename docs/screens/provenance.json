@@ -370,12 +370,30 @@
         "js/90_dev.js": "34b05d0b20ec0a45406ae860ecfec1070deb98f46fd6762e64742361285aa79a"
       },
       "note": "sha256 of the blobs that draw a frame, read from the checkout that ran --record; the session that captured must prove that tree and the deploy are the same bytes (blob by blob) or name the build it actually proved (#536)"
+    },
+    "234893e": {
+      "at": "2026-12-03",
+      "files": {
+        "index.html": "c886aca0138047584edd4ee7023c504da19d3d559a6e6bb33833a9290169d557",
+        "js/00_core.js": "c8efed5e574006b174e2893a519050b6ba6a31448a854743c806837363302dd6",
+        "js/05_paint.js": "a5ec9c69ad6aebd6ca18ad1f0d8256418e88e6b019d70bcfeab5e5e88d65f5ae",
+        "js/10_assets.js": "35099a904a486244136c2fbc303e10b302aac44e0abd15ce9e489599a6de3ccb",
+        "js/11_rig.js": "e4a6ef3f1c939e4a5e8a7e13a82d8319210253eac7562c9348bfc86d12ed042a",
+        "js/12_sprites.js": "b3088cda462e24cda63f00902f9aed279310279d0c582d255c6c9d4bb90fcaba",
+        "js/13_mesh.js": "5fc1d5b84d2f4ca2b4ada4f22f2c99900cdef0a90086d5e6747ef2501b2a5560",
+        "js/20_level.js": "d582cc5ddcff291046244b1d45010e70f8ba9349639ac8bd16c805bb244d2cb7",
+        "js/30_entities.js": "6cb1c5124ad60a380cb75a034582bdf72a8d5a0ceaf0dbe8aa6ef897e9c8c9f5",
+        "js/40_render.js": "c7b558af3e0691e12f797f162c8bcb8ed5df2d60ccf26290651f0bcfb7ed9052",
+        "js/50_ui_input.js": "b8c096cda417bf85819d7415f3d02a04d07de390a0a1668c23ed102c218404d2",
+        "js/90_dev.js": "34b05d0b20ec0a45406ae860ecfec1070deb98f46fd6762e64742361285aa79a"
+      },
+      "note": "sha256 of every blob this build's index.html loads, read from the checkout that ran the capture AND proved off the wire: index.html plus the eleven scripts the deployed page serves each sha256-match git show 234893e:<file>, twelve for twelve, before the shutter (#536). The same twelve blobs are byte-identical in this tree, so recap reads SHIP-BIND here and these eight are this checkout's own picture."
     }
   },
   "shots": [
     {
       "file": "level0-enemies",
-      "sha256": "0be38a10e9130bca7f762897a0b9ad393da01dde0f460fa8aa138d6c253f3644",
+      "sha256": "2108a6710f1d073d24189292c5bd9a9cd1d415beca4b7f71d4febf9c84aac836",
       "replaces": {
         "rev": "69ccf48",
         "sha256": "f7b6416afe68186ff8c6e42a448fa3a10613e7a64b61b06ded73c7498f6fa886",
@@ -388,17 +406,17 @@
       "seed": "60",
       "level": 0,
       "layout": 4083630493,
-      "build": "e4c07a9",
+      "build": "234893e",
       "at": "2026-12-03",
       "sampleRate": 44100,
-      "note": "Re-taken off the deployed page for #986, one page load and one boot per pose, DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and the frame re-encoded to colour type 2 through tools/png_rgb.js. The page this camera looked at was proved blob by blob first: index.html and the eleven scripts it loads - twelve blobs - sha256-match git show e4c07a9:<file> twelve for twelve, and this tree ships those same bytes, so the build word below is the build that drew these pixels and recap reads SHIP-BIND for it. Against the frame this row replaces: 176,548 px / 16.07% clear the kept-pixel rule sum|dRGB| > 18, 86003 / 86729 / 3816 top/middle/bottom, rows 0 to 762 rows and columns 200 to 1439 columns, +17.65 lumas each, 60.51 mean against 60.60. Deal control: the page read back layout {layout}, the same signature the replaced row names, so this is one deal drawn by newer bytes and every figure above is about paint rather than the dice. The audio term is carried rather than read: a headless load exposes no output device, so SND.init never sets SND.ac (#404); that term sets how many draws precede generation, so had it moved the signature would have moved with it, and it did not.",
+      "note": "Re-taken off the deployed page for #986, one page load and one boot per pose, DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and the frame re-encoded to colour type 2 through tools/png_rgb.js. The page this camera looked at was proved blob by blob first: index.html and the eleven scripts it loads - twelve blobs - sha256-match git show 234893e:<file> twelve for twelve, and this tree ships those same bytes, so the build word below is the build that drew these pixels and recap reads SHIP-BIND for it. Against the frame this row replaces: 176,766 px / 16.09% clear the kept-pixel rule sum|dRGB| > 18, 86255 / 86533 / 3978 top/middle/bottom, rows 0 to 762 and columns 134 to 1439, −0.32 lumas each, 60.51 mean against 60.60. Deal control: the page read back layout 4083630493, the same signature the replaced row names, so this is one deal drawn by newer bytes and every figure above is about paint rather than the dice. The audio term is carried rather than read: a headless load exposes no output device, so SND.init never sets SND.ac (#404); that term sets how many draws precede generation, so had it moved the signature would have moved with it, and it did not.",
       "staleByBuild": null,
-      "_keptPx": 176548,
-      "_keptPct": 16.07
+      "_keptPx": 176766,
+      "_keptPct": 16.09
     },
     {
       "file": "level0-facing-wall",
-      "sha256": "03f7d9b6ac6df6b06b1fd79d45c52628bac4f3520fed43de4bc54e943510db13",
+      "sha256": "85d34c7f046ba00c9a67aa0a9afdf4171466a55ca114ea02c9d25635b77e6e2c",
       "replaces": {
         "rev": "69ccf48",
         "sha256": "d3b0046fbd61a379c562f8ab7d427a7403910a8b6220ff8ebddaeb2e70409802",
@@ -411,17 +429,17 @@
       "seed": "60",
       "level": 0,
       "layout": 4083630493,
-      "build": "e4c07a9",
+      "build": "234893e",
       "at": "2026-12-03",
       "sampleRate": 44100,
-      "note": "Re-taken off the deployed page for #986, one page load and one boot per pose, DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and the frame re-encoded to colour type 2 through tools/png_rgb.js. The page this camera looked at was proved blob by blob first: index.html and the eleven scripts it loads - twelve blobs - sha256-match git show e4c07a9:<file> twelve for twelve, and this tree ships those same bytes, so the build word below is the build that drew these pixels and recap reads SHIP-BIND for it. Against the frame this row replaces: 3,327 px / 0.30% clear the kept-pixel rule sum|dRGB| > 18, 642 / 40 / 2645 top/middle/bottom, rows 0 to 762 rows and columns 250 to 1186 columns, +20.80 lumas each, 81.43 mean against 81.41. Deal control: the page read back layout {layout}, the same signature the replaced row names, so this is one deal drawn by newer bytes and every figure above is about paint rather than the dice. The audio term is carried rather than read: a headless load exposes no output device, so SND.init never sets SND.ac (#404); that term sets how many draws precede generation, so had it moved the signature would have moved with it, and it did not.",
+      "note": "Re-taken off the deployed page for #986, one page load and one boot per pose, DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and the frame re-encoded to colour type 2 through tools/png_rgb.js. The page this camera looked at was proved blob by blob first: index.html and the eleven scripts it loads - twelve blobs - sha256-match git show 234893e:<file> twelve for twelve, and this tree ships those same bytes, so the build word below is the build that drew these pixels and recap reads SHIP-BIND for it. Against the frame this row replaces: 4,947 px / 0.45% clear the kept-pixel rule sum|dRGB| > 18, 642 / 2030 / 2275 top/middle/bottom, rows 0 to 762 and columns 250 to 1186, +6.91 lumas each, 81.44 mean against 81.41. Deal control: the page read back layout 4083630493, the same signature the replaced row names, so this is one deal drawn by newer bytes and every figure above is about paint rather than the dice. The audio term is carried rather than read: a headless load exposes no output device, so SND.init never sets SND.ac (#404); that term sets how many draws precede generation, so had it moved the signature would have moved with it, and it did not.",
       "staleByBuild": null,
-      "_keptPx": 3327,
-      "_keptPct": 0.3
+      "_keptPx": 4947,
+      "_keptPct": 0.45
     },
     {
       "file": "level0-pitfloor",
-      "sha256": "1150f7b8e89e4eaf620d3ab33d3578afbe35aca1a3b264ce191f2f791291b00a",
+      "sha256": "97fa9811036762649719b5afe5a9e8fcaacd424a2730fa2c343a7fb3c41a77ad",
       "replaces": {
         "rev": "69ccf48",
         "sha256": "722c710e35c726a8aac885fa5fec5439eedfa6338f27883d4a7904a6452a88c5",
@@ -434,17 +452,17 @@
       "seed": "60",
       "level": 0,
       "layout": 4083630493,
-      "build": "e4c07a9",
+      "build": "234893e",
       "at": "2026-12-03",
       "sampleRate": 44100,
-      "note": "Re-taken off the deployed page for #986, one page load and one boot per pose, DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and the frame re-encoded to colour type 2 through tools/png_rgb.js. The page this camera looked at was proved blob by blob first: index.html and the eleven scripts it loads - twelve blobs - sha256-match git show e4c07a9:<file> twelve for twelve, and this tree ships those same bytes, so the build word below is the build that drew these pixels and recap reads SHIP-BIND for it. Against the frame this row replaces: 8,917 px / 0.81% clear the kept-pixel rule sum|dRGB| > 18, 7544 / 345 / 1028 top/middle/bottom, rows 0 to 762 rows and columns 0 to 1320 columns, +9.19 lumas each, 65.01 mean against 65.01. Deal control: the page read back layout {layout}, the same signature the replaced row names, so this is one deal drawn by newer bytes and every figure above is about paint rather than the dice. The audio term is carried rather than read: a headless load exposes no output device, so SND.init never sets SND.ac (#404); that term sets how many draws precede generation, so had it moved the signature would have moved with it, and it did not.",
+      "note": "Re-taken off the deployed page for #986, one page load and one boot per pose, DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and the frame re-encoded to colour type 2 through tools/png_rgb.js. The page this camera looked at was proved blob by blob first: index.html and the eleven scripts it loads - twelve blobs - sha256-match git show 234893e:<file> twelve for twelve, and this tree ships those same bytes, so the build word below is the build that drew these pixels and recap reads SHIP-BIND for it. Against the frame this row replaces: 9,044 px / 0.82% clear the kept-pixel rule sum|dRGB| > 18, 7577 / 316 / 1151 top/middle/bottom, rows 0 to 762 and columns 0 to 1320, −0.10 lumas each, 65.01 mean against 65.01. Deal control: the page read back layout 4083630493, the same signature the replaced row names, so this is one deal drawn by newer bytes and every figure above is about paint rather than the dice. The audio term is carried rather than read: a headless load exposes no output device, so SND.init never sets SND.ac (#404); that term sets how many draws precede generation, so had it moved the signature would have moved with it, and it did not.",
       "staleByBuild": null,
-      "_keptPx": 8917,
-      "_keptPct": 0.81
+      "_keptPx": 9044,
+      "_keptPct": 0.82
     },
     {
       "file": "level0-props",
-      "sha256": "e53dc5c81afac71710e784cbb7bda8a2e65f5b4cb9b64435cba0cc943c444163",
+      "sha256": "2aa4b2e9b1f6b3bc4c5a2b4f9e3903b9995b59fc4cd8c3b420b848936f0ccffc",
       "replaces": {
         "rev": "69ccf48",
         "sha256": "b74f84b1459fd46d91ec303f73ae31f28eac46bb717391ba88a77caac61f1749",
@@ -457,17 +475,17 @@
       "seed": "60",
       "level": 0,
       "layout": 4083630493,
-      "build": "e4c07a9",
+      "build": "234893e",
       "at": "2026-12-03",
       "sampleRate": 44100,
-      "note": "Re-taken off the deployed page for #986, one page load and one boot per pose, DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and the frame re-encoded to colour type 2 through tools/png_rgb.js. The page this camera looked at was proved blob by blob first: index.html and the eleven scripts it loads - twelve blobs - sha256-match git show e4c07a9:<file> twelve for twelve, and this tree ships those same bytes, so the build word below is the build that drew these pixels and recap reads SHIP-BIND for it. Against the frame this row replaces: 210,538 px / 19.16% clear the kept-pixel rule sum|dRGB| > 18, 9221 / 42767 / 158550 top/middle/bottom, rows 0 to 762 rows and columns 0 to 1439 columns, +27.83 lumas each, 69.03 mean against 65.89. Deal control: the page read back layout {layout}, the same signature the replaced row names, so this is one deal drawn by newer bytes and every figure above is about paint rather than the dice. The audio term is carried rather than read: a headless load exposes no output device, so SND.init never sets SND.ac (#404); that term sets how many draws precede generation, so had it moved the signature would have moved with it, and it did not.",
+      "note": "Re-taken off the deployed page for #986, one page load and one boot per pose, DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and the frame re-encoded to colour type 2 through tools/png_rgb.js. The page this camera looked at was proved blob by blob first: index.html and the eleven scripts it loads - twelve blobs - sha256-match git show 234893e:<file> twelve for twelve, and this tree ships those same bytes, so the build word below is the build that drew these pixels and recap reads SHIP-BIND for it. Against the frame this row replaces: 210,525 px / 19.16% clear the kept-pixel rule sum|dRGB| > 18, 9265 / 44085 / 157175 top/middle/bottom, rows 0 to 751 and columns 0 to 1439, +16.55 lumas each, 69.03 mean against 65.89. Deal control: the page read back layout 4083630493, the same signature the replaced row names, so this is one deal drawn by newer bytes and every figure above is about paint rather than the dice. The audio term is carried rather than read: a headless load exposes no output device, so SND.init never sets SND.ac (#404); that term sets how many draws precede generation, so had it moved the signature would have moved with it, and it did not.",
       "staleByBuild": null,
-      "_keptPx": 210538,
+      "_keptPx": 210525,
       "_keptPct": 19.16
     },
     {
       "file": "level0-spawn",
-      "sha256": "3596dbb60604526536e58bf1fa5178c0fa7824982bfe6038de265c51d8494635",
+      "sha256": "2a32eed5ef65f54b5db8ccd668608009af0925bf2430bf9a945fd9447bb90481",
       "replaces": {
         "rev": "69ccf48",
         "sha256": "1111504f2d0e62d6b4389528562d1df8c3ff652db91958ec1c372c099559fa6a",
@@ -480,17 +498,17 @@
       "seed": "60",
       "level": 0,
       "layout": 4083630493,
-      "build": "e4c07a9",
+      "build": "234893e",
       "at": "2026-12-03",
       "sampleRate": 44100,
-      "note": "Re-taken off the deployed page for #986, one page load and one boot per pose, DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and the frame re-encoded to colour type 2 through tools/png_rgb.js. The page this camera looked at was proved blob by blob first: index.html and the eleven scripts it loads - twelve blobs - sha256-match git show e4c07a9:<file> twelve for twelve, and this tree ships those same bytes, so the build word below is the build that drew these pixels and recap reads SHIP-BIND for it. Against the frame this row replaces: 177,779 px / 16.18% clear the kept-pixel rule sum|dRGB| > 18, 85770 / 86772 / 5237 top/middle/bottom, rows 0 to 762 rows and columns 200 to 1439 columns, +17.71 lumas each, 60.53 mean against 60.60. Deal control: the page read back layout {layout}, the same signature the replaced row names, so this is one deal drawn by newer bytes and every figure above is about paint rather than the dice. The audio term is carried rather than read: a headless load exposes no output device, so SND.init never sets SND.ac (#404); that term sets how many draws precede generation, so had it moved the signature would have moved with it, and it did not.",
+      "note": "Re-taken off the deployed page for #986, one page load and one boot per pose, DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and the frame re-encoded to colour type 2 through tools/png_rgb.js. The page this camera looked at was proved blob by blob first: index.html and the eleven scripts it loads - twelve blobs - sha256-match git show 234893e:<file> twelve for twelve, and this tree ships those same bytes, so the build word below is the build that drew these pixels and recap reads SHIP-BIND for it. Against the frame this row replaces: 177,827 px / 16.18% clear the kept-pixel rule sum|dRGB| > 18, 86022 / 86576 / 5229 top/middle/bottom, rows 0 to 762 and columns 134 to 1439, −0.23 lumas each, 60.53 mean against 60.60. Deal control: the page read back layout 4083630493, the same signature the replaced row names, so this is one deal drawn by newer bytes and every figure above is about paint rather than the dice. The audio term is carried rather than read: a headless load exposes no output device, so SND.init never sets SND.ac (#404); that term sets how many draws precede generation, so had it moved the signature would have moved with it, and it did not.",
       "staleByBuild": null,
-      "_keptPx": 177779,
+      "_keptPx": 177827,
       "_keptPct": 16.18
     },
     {
       "file": "level2-abatoir",
-      "sha256": "c542c55527f83e07d6150070f5746a4782cf47887f21663595c624f2360df53a",
+      "sha256": "654e91ed24d221cd1c544d932a275697028f1e13bd3af94e7816339c3759bba8",
       "replaces": {
         "rev": "69ccf48",
         "sha256": "bfef59ca0a33e26f22d9a25257dd5708fe26660f1c9eda0b1c117316ee034f20",
@@ -503,17 +521,17 @@
       "seed": "60",
       "level": 2,
       "layout": 2343219222,
-      "build": "e4c07a9",
+      "build": "234893e",
       "at": "2026-12-03",
       "sampleRate": 44100,
-      "note": "Re-taken off the deployed page for #986, one page load and one boot per pose, DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and the frame re-encoded to colour type 2 through tools/png_rgb.js. The page this camera looked at was proved blob by blob first: index.html and the eleven scripts it loads - twelve blobs - sha256-match git show e4c07a9:<file> twelve for twelve, and this tree ships those same bytes, so the build word below is the build that drew these pixels and recap reads SHIP-BIND for it. Against the frame this row replaces: 105,256 px / 9.58% clear the kept-pixel rule sum|dRGB| > 18, 64402 / 39945 / 909 top/middle/bottom, rows 0 to 734 rows and columns 0 to 1439 columns, +17.87 lumas each, 67.27 mean against 66.92. Deal control: the page read back layout {layout}, the same signature the replaced row names, so this is one deal drawn by newer bytes and every figure above is about paint rather than the dice. The audio term is carried rather than read: a headless load exposes no output device, so SND.init never sets SND.ac (#404); that term sets how many draws precede generation, so had it moved the signature would have moved with it, and it did not.",
+      "note": "Re-taken off the deployed page for #986, one page load and one boot per pose, DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and the frame re-encoded to colour type 2 through tools/png_rgb.js. The page this camera looked at was proved blob by blob first: index.html and the eleven scripts it loads - twelve blobs - sha256-match git show 234893e:<file> twelve for twelve, and this tree ships those same bytes, so the build word below is the build that drew these pixels and recap reads SHIP-BIND for it. Against the frame this row replaces: 107,157 px / 9.75% clear the kept-pixel rule sum|dRGB| > 18, 65363 / 40885 / 909 top/middle/bottom, rows 0 to 734 and columns 0 to 1439, +4.13 lumas each, 67.27 mean against 66.92. Deal control: the page read back layout 2343219222, the same signature the replaced row names, so this is one deal drawn by newer bytes and every figure above is about paint rather than the dice. The audio term is carried rather than read: a headless load exposes no output device, so SND.init never sets SND.ac (#404); that term sets how many draws precede generation, so had it moved the signature would have moved with it, and it did not.",
       "staleByBuild": null,
-      "_keptPx": 105256,
-      "_keptPct": 9.58
+      "_keptPx": 107157,
+      "_keptPct": 9.75
     },
     {
       "file": "level2-abatoir-ceiling",
-      "sha256": "7a967dfb2d239b457f17e137ee75f05277a03f43d3148e778c9e033fbbe55734",
+      "sha256": "6b570288d4fe8d353de38dd46555f4857ed216811472506a05a8677140a60c3d",
       "replaces": {
         "rev": "69ccf48",
         "sha256": "9b276b5608ba3805ec4a46223c91f833cf2f604e1b012e9b8101dd4903aa4196",
@@ -526,17 +544,17 @@
       "seed": "60",
       "level": 2,
       "layout": 2343219222,
-      "build": "e4c07a9",
+      "build": "234893e",
       "at": "2026-12-03",
       "sampleRate": 44100,
-      "note": "Re-taken off the deployed page for #986, one page load and one boot per pose, DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and the frame re-encoded to colour type 2 through tools/png_rgb.js. The page this camera looked at was proved blob by blob first: index.html and the eleven scripts it loads - twelve blobs - sha256-match git show e4c07a9:<file> twelve for twelve, and this tree ships those same bytes, so the build word below is the build that drew these pixels and recap reads SHIP-BIND for it. Against the frame this row replaces: 118,838 px / 10.82% clear the kept-pixel rule sum|dRGB| > 18, 10197 / 90252 / 18389 top/middle/bottom, rows 0 to 717 rows and columns 0 to 1439 columns, +17.97 lumas each, 64.03 mean against 63.60. Deal control: the page read back layout {layout}, the same signature the replaced row names, so this is one deal drawn by newer bytes and every figure above is about paint rather than the dice. The audio term is carried rather than read: a headless load exposes no output device, so SND.init never sets SND.ac (#404); that term sets how many draws precede generation, so had it moved the signature would have moved with it, and it did not.",
+      "note": "Re-taken off the deployed page for #986, one page load and one boot per pose, DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and the frame re-encoded to colour type 2 through tools/png_rgb.js. The page this camera looked at was proved blob by blob first: index.html and the eleven scripts it loads - twelve blobs - sha256-match git show 234893e:<file> twelve for twelve, and this tree ships those same bytes, so the build word below is the build that drew these pixels and recap reads SHIP-BIND for it. Against the frame this row replaces: 120,626 px / 10.98% clear the kept-pixel rule sum|dRGB| > 18, 10205 / 91396 / 19025 top/middle/bottom, rows 0 to 717 and columns 0 to 1439, +3.51 lumas each, 64.03 mean against 63.60. Deal control: the page read back layout 2343219222, the same signature the replaced row names, so this is one deal drawn by newer bytes and every figure above is about paint rather than the dice. The audio term is carried rather than read: a headless load exposes no output device, so SND.init never sets SND.ac (#404); that term sets how many draws precede generation, so had it moved the signature would have moved with it, and it did not.",
       "staleByBuild": null,
-      "_keptPx": 118838,
-      "_keptPct": 10.82
+      "_keptPx": 120626,
+      "_keptPct": 10.98
     },
     {
       "file": "level3-stack",
-      "sha256": "5c77dab22de45c73b8f538dd7b36c611d3cd389841e532fe7e9a72575161eab6",
+      "sha256": "fac69e9290d70e05633e5e2e66eed191955e41befa8b212d91612bd791e9aad7",
       "replaces": {
         "rev": "cd0f128",
         "sha256": "72977d00c049ea3e110c8c5e3a74f99fcd85321d555a17fa54782f90d366440f",
@@ -549,13 +567,13 @@
       "seed": "60",
       "level": 3,
       "layout": 3132488476,
-      "build": "e4c07a9",
+      "build": "234893e",
       "at": "2026-12-03",
       "sampleRate": 44100,
-      "note": "Re-taken off the deployed page for #986, one page load and one boot per pose, DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and the frame re-encoded to colour type 2 through tools/png_rgb.js. The page this camera looked at was proved blob by blob first: index.html and the eleven scripts it loads - twelve blobs - sha256-match git show e4c07a9:<file> twelve for twelve, and this tree ships those same bytes, so the build word below is the build that drew these pixels and recap reads SHIP-BIND for it. Against the frame this row replaces: 169,875 px / 15.46% clear the kept-pixel rule sum|dRGB| > 18, 34183 / 131668 / 4024 top/middle/bottom, rows 0 to 734 rows and columns 68 to 1435 columns, +29.59 lumas each, 72.58 mean against 71.55. Deal control: the page read back layout {layout}, the same signature the replaced row names, so this is one deal drawn by newer bytes and every figure above is about paint rather than the dice. The audio term is carried rather than read: a headless load exposes no output device, so SND.init never sets SND.ac (#404); that term sets how many draws precede generation, so had it moved the signature would have moved with it, and it did not.",
+      "note": "Re-taken off the deployed page for #986, one page load and one boot per pose, DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and the frame re-encoded to colour type 2 through tools/png_rgb.js. The page this camera looked at was proved blob by blob first: index.html and the eleven scripts it loads - twelve blobs - sha256-match git show 234893e:<file> twelve for twelve, and this tree ships those same bytes, so the build word below is the build that drew these pixels and recap reads SHIP-BIND for it. Against the frame this row replaces: 170,839 px / 15.55% clear the kept-pixel rule sum|dRGB| > 18, 34891 / 132039 / 3909 top/middle/bottom, rows 0 to 760 and columns 68 to 1435, +6.98 lumas each, 72.58 mean against 71.55. Deal control: the page read back layout 3132488476, the same signature the replaced row names, so this is one deal drawn by newer bytes and every figure above is about paint rather than the dice. The audio term is carried rather than read: a headless load exposes no output device, so SND.init never sets SND.ac (#404); that term sets how many draws precede generation, so had it moved the signature would have moved with it, and it did not.",
       "staleByBuild": null,
-      "_keptPx": 169875,
-      "_keptPct": 15.46
+      "_keptPx": 170839,
+      "_keptPct": 15.55
     }
   ]
 }
