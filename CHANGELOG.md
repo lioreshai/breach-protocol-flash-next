@@ -1,5 +1,70 @@
 # Changelog
 
+## [v1.4.39] - 2026-12-03
+
+### Changed
+
+- **An edge that stops you now stands up in the frame** (#421, PR #974). The level has guarded its open
+  deck edges for a release: walk into one and your feet are refused, no fall. It drew nothing. You met an
+  invisible wall over a drop, with a deck in the frame that looked continuous, and you could not tell
+  before you jumped — or threw — that the floor ended there. That boundary now carries a low barrier
+  standing 0.30 m above its deck, about 60 % of eye height, high enough to read as a rail and low enough to
+  see over into the room beyond. It is read from the byte the level already writes and in **both**
+  directions of the crossing, so the guard is there whether you stand on the deck or under it, and it is
+  capped by the roof over the deck, so it can never poke through a ceiling. Seen from underneath a
+  mezzanine, the slab reads thicker and its near edge is a line rather than a fade. Every other term of
+  that face — the seam crease, the deck-edge paint, the nosing — stays anchored where it was. Across the
+  four sectors the guard now stands at 41 / 45 / 63 / 16 tall edges; the 15 / 15 / 15 / 9 edges it does not
+  cover are the level's own authored descents, where a rail would be an obstacle the feet never had.
+- **A hostile's arms and legs stop being hexagonal prisms at the setting the game boots into** (#954,
+  PR #976). The tube side count was a constant, and the only rounder version of a limb sat behind
+  `S.gfx >= 2`, so the faceted silhouette was what almost everyone played with and the smooth one was a
+  secret in the menu. The count is now a term of the quality tier next to resolution and far distance:
+  PERFORMANCE 6, BALANCED **8**, ULTRA **10**, and the default tier ships the rounder limb. Priced by
+  editing the constant and running the real animation probe at twelve bodies, the rounder tier costs about
+  1.5 % of the frame and 10 sides 2.0 %, which is why ULTRA stops at 10. Props and the weapon in your hands
+  deliberately keep their authored six sides: on a prop the face count is also the ring's seam period, and
+  on the held rig it sets the machined-ring floor that four named parts sit just above — a silhouette
+  change there deletes parts, so the tier reaches silhouettes only.
+- **The ceiling stops changing its mind half a metre from where you stood** (#960, PR #978). A ceiling was
+  the one surface in the frame that did not stay put: walk half a metre and the roof overhead was a
+  different thing — the room's own vault in one position, a slab underside with hard stair-stepped edges in
+  the next, in the same part of the frame, with the seam at the far wall stepping like a staircase. A ray
+  leaving a low ceiling into a taller room arrives at a surface further out than the march is allowed to
+  travel, so the march gave up and handed back the plane it was given, which paints a slab's underside past
+  the slab's own edge and re-decides which cell supplies the answer as the camera moves. The walk now
+  extends once to that ceiling's own solve and the existing per-cell arrival test answers it — the same
+  test and the same riser test, no new answer type and no plane the grid does not carry. This is the mirror
+  of the floor fix (#518): where the level holds no ceiling above the plane a flat sector pays one compare
+  and no walk, and the floor half's arithmetic is untouched.
+
+### Fixed
+
+- **The shotgun's off hand comes onto the pump it holds** (#780, PR #979). At the hip — the pose
+  almost every frame is in — the support fist sat beside the pump with its mass painted outward, so the
+  hand read as a flat plate pressed against the fore-end and the part it grips was hidden behind it. The
+  fist's seat moves 5 mm inboard: same hand, same size, same fingers, same knuckle row. Contact with the
+  weapon goes from 3569 to 3705 of 4512 hand pixels and the surface touching no metal falls from 258 px to
+  169, at an unchanged hand area — the same hand placed onto the part, not a smaller or higher one — and
+  the shell count rises because the fist that stops covering the pump stops painting it out. Aimed down
+  sights is unchanged to the pixel.
+
+### What else is in this release
+
+Four PRs merged since v1.4.38 and all four moved a shipped pixel: #974, #976, #978 and #979. Both smoke
+lanes print `SMOKE PASSED` at this build, with the flat lane's raster median inside its own paired gate.
+
+### Still open
+
+The guard at a deck edge is a plain face, not a rail: nothing stands above the deck line as geometry, so
+from far off an edge reads as a step in the wall rather than a barrier, and the mezzanine underside's own
+look is still open on #421. The rounder limb is a silhouette change only — a six-sided prop and a
+six-sided weapon are still in frame beside an eight-sided enemy, by the ring-floor decision above. The
+rifle's support hand keeps its printed 26 % contact debt: the shotgun's 5 mm move drops it to 24 % only by
+sliding about 200 px of hand *behind* the handguard, which hides the hand instead of gripping with it, so
+the rifle stays where it was seated. And the roof's panel-to-panel mismatch is untouched here — #960 made
+the ceiling stay put, not one continuous surface.
+
 ## [v1.4.38] - 2026-12-02
 
 ### Changed
