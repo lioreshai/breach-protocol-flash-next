@@ -531,11 +531,33 @@ let SHOULDER = 1;
    screen pixel wide beside ones two wide, which crawls while you strafe, and a raised buffer with the
    filter kept is the other half of the same decision (#784's "either/or"). If ULTRA's buffer is ever
    snapped to an exact half of the window, its `crisp` becomes 1 with it. */
+/* `sides` (#954) is how many faces a LIMB tube is built with, and it is the silhouette term of this
+   table: it decides whether a hostile's thigh reads as one curved outline or as a set of flats. It sits
+   here rather than in js/13_mesh.js because the mesh had a constant (`NS = 6`) and one hidden upgrade
+   (`NS_HI = 8`, selected only at `S.gfx >= 2`), so the shipped tier drew faceted limbs and a player had
+   to hand-pick ULTRA to stop seeing facets. Priced on the shipped tier by editing the constant and
+   running the real probe at twelve bodies (`COST=1 ROUNDS=3 FRAMES=40 node tools/view.js anim`, six
+   rolls per arm, forward then reverse): whole frame +1.5 % at 8 sides, +2.0 % at 10, +4.4 % at 12 — the
+   6/8/10 arms overlap inside their own spread and 12 separates with no overlap. 10 is therefore the
+   highest count this engine holds, and ULTRA gets it. 12 is refused on a second, arithmetic ground: the
+   machined-ring floor of js/13_mesh.js is `1.5 · ns / (2π · WS_CYC)` in radius, 23.9 mm at 10 and 28.65
+   at 12, and at 12 the named rifle parts lose their rings — #780's lesson, that geometry landing on the
+   held rig is not a free silhouette change. Props and the view model still read the mesh's own `NS`: a
+   prop's face count is also its seam period, and the rig's parts are pinned for the ring floor above. */
 const QUAL = [
-  { name: 'PERFORMANCE', res: 0.34, crisp: 1, min: 170, max: 430, bloom: false, grade: false, grain: 0, far: 15, dmax: 8, glow: 0, scan: 0.5, vec: 0, rast: 0, rigH: 0, expose: EXPOSE_A },
-  { name: 'BALANCED', res: 0.47, crisp: 1, min: 220, max: 760, bloom: true, grade: true, grain: 0.05, far: 22, dmax: 13, glow: 6, scan: 0.18, vec: 1, rast: 2, rigH: 300, expose: EXPOSE_A },
-  { name: 'ULTRA', res: 0.62, crisp: 0, min: 260, max: 780, bloom: true, grade: true, grain: 0.04, far: 30, dmax: 19, glow: 9, scan: 0.1, vec: 1, rast: 4, rigH: 216, expose: EXPOSE_A }
+  { name: 'PERFORMANCE', res: 0.34, crisp: 1, min: 170, max: 430, bloom: false, grade: false, grain: 0, far: 15, dmax: 8, glow: 0, scan: 0.5, vec: 0, rast: 0, rigH: 0, sides: 6, expose: EXPOSE_A },
+  { name: 'BALANCED', res: 0.47, crisp: 1, min: 220, max: 760, bloom: true, grade: true, grain: 0.05, far: 22, dmax: 13, glow: 6, scan: 0.18, vec: 1, rast: 2, rigH: 300, sides: 8, expose: EXPOSE_A },
+  { name: 'ULTRA', res: 0.62, crisp: 0, min: 260, max: 780, bloom: true, grade: true, grain: 0.04, far: 30, dmax: 19, glow: 9, scan: 0.1, vec: 1, rast: 4, rigH: 216, sides: 10, expose: EXPOSE_A }
 ];
+
+/* The mesh reads the limb count through this one function instead of carrying its own tier clause, so
+   there is one place a side count can be kept honest (a `NS` edit that left `NS_HI` behind once made the
+   table print ULTRA drawing FEWER triangles than BALANCED). It is a function declaration in the renderer
+   on purpose: js/13_mesh.js loads first, so `typeof limbSides` is the load-order-safe read. */
+function limbSides() {
+  const q = QUAL[clamp(S.gfx | 0, 0, QUAL.length - 1)];
+  return q && q.sides ? q.sides | 0 : 6;
+}
 
 /* THE LAST MILE (#784). True = the raster is blitted onto the window with no filter. `q.crisp` is the
    tier's decision above; the factor test is the window's, and BOTH have to say hard pixels, because at
