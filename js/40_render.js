@@ -914,11 +914,15 @@ let SLABUND = 1;
    sample back. Both copies of the ground pixel body carry it, as AGENTS.md charges. */
 let SOFFAX = 1;
 /* #421 THE RIB'S AXIS AND PHASE, AND THE A/B THAT PROVES THEY ARE READ. `SOFFRIB_AXIS = 0` puts the
-   world-aligned sheet back on both copies of the ground pixel body; it is NOT the issue's falsifier -
-   `SLABUND = 0` is, because that is the build where the underside fetches the level's ceiling sheet and
-   a material clause must score zero there. This knob answers a narrower question: does the axis term
-   move any pixel at all on this deal (it cannot on a flat level, and it cannot where every deck in reach
-   lies on a y side). */
+   world-aligned sheet back on BOTH copies of the ground pixel body - both terms, the transpose AND the
+   half-period phase, so the knob-down build is main's byte-for-byte picture and not main's sheet shifted
+   half a joist. It is NOT the issue's falsifier - `SLABUND = 0` is, because that is the build where the
+   underside fetches the level's ceiling sheet and a material clause must score zero there. This knob
+   answers a narrower question: does the axis term move any pixel at all on this deal (it cannot on a flat
+   level, and it cannot where every deck in reach lies on a y side). Measured, because a claim about what a
+   knob reverts is a claim about bytes: with the knob down at this head `flatparity`, `bands` and
+   `exposure` reproduce the recorded values exactly, and with it up the moved rows are the underside
+   frames named in PR #988. */
 let SOFFRIB_AXIS = 1;
 const visAt = d => 1 / (1 + d * d * 0.010) + 0.06 * Math.exp(-d * 0.06);
 const fogAt = d => clamp(1 - visAt(d), 0, 1);
@@ -3076,7 +3080,9 @@ function castGround(flash, fcR, fcG, fcB) {
            picture, and the sheet itself stays `soffAt`'s grid-matched level so the fetch filters
            transfer unchanged. */
         const qS = SOFFRIB_AXIS && (und & 10) ? 1 : 0;        // 10 = bits 1|3: the deck lies on +-x
-        const qU = ((qS ? ty : tx) + ((und & (qS ? 8 : 16)) ? sPh : 0)) & sWm;  // -x when transposed, else -y
+        const qP = SOFFRIB_AXIS && (und & (qS ? 8 : 16)) ? sPh : 0;  // the half-period offset, on the SAME
+        //  knob: knob down must be main's address, not main's sheet shifted. -x when transposed, else -y
+        const qU = ((qS ? ty : tx) + qP) & sWm;
         const qV = qS ? tx : ty, qA = qS ? 1 - ftV : ftV;     // which texel axis the ROW walks
         const s0 = sTd[qV * sW + qU];
         const s1 = qA ? sTd[((qV + 1) & sMh) * sW + qU] : sTd[qV * sW + ((qU + 1) & sWm)];
@@ -4089,7 +4095,8 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
        moves. The lerp fractions stay with the world axis being stepped, so they do not move with qS. */
     const qu = csk[cIdx];
     const qS = SOFFRIB_AXIS && (qu & 10) ? 1 : 0;
-    const qU = ((qS ? ty : tx) + ((qu & (qS ? 8 : 16)) ? sPh : 0)) & sWm;
+    const qP = SOFFRIB_AXIS && (qu & (qS ? 8 : 16)) ? sPh : 0;   // second copy: same knob gates both terms
+    const qU = ((qS ? ty : tx) + qP) & sWm;
     const qV = qS ? tx : ty, qA = qS ? 1 - sV : sV;
     const s0 = sTd[qV * sW + qU];
     const s1 = qA ? sTd[((qV + 1) & sMh) * sW + qU] : sTd[qV * sW + ((qU + 1) & sWm)];
