@@ -71,7 +71,13 @@ const MESH = (function () {
   const DARK = { grunt: [35, 42, 53], hound: [35, 44, 26], brute: [36, 26, 44] };
   const CLOTH = { grunt: [74, 85, 104], hound: [92, 112, 64], brute: [90, 64, 104] };
 
-  const NS = 6;                                    // tube sides; 6 keeps <=260 tris/enemy
+  /* THE AUTHORED DEFAULT, not the shipped limb count. A part that sets no `ns` — every prop tube, the
+     whole held rig, the neck — is built with this many faces, and it is deliberately NOT the tier term:
+     on a PROP the face count is also the ring's seam period (`RING` below), and on the VIEW MODEL it is
+     the machined-ring floor (`1.5 · ns / (2π · WS_CYC)` = 14.3 mm here, the number recorded below at
+     :839). Limbs take their count from the renderer's tier table through `limbSides()` (#954), because a
+     limb's face count is ONLY a silhouette. Tris per grunt at rest, measured by `stats`: 276 at 8 sides. */
+  const NS = 6;
   const RC = new Float32Array(NS * 2);
   for (let i = 0; i < NS; i++) { const a = i * Math.PI * 2 / NS; RC[i * 2] = Math.cos(a); RC[i * 2 + 1] = Math.sin(a); }
   const GUNM = [30, 34, 42], GUNM2 = [46, 52, 62];   // gunmetal: darker than every SKIN above, so a held
@@ -124,8 +130,13 @@ const MESH = (function () {
      (emit builds a pose, not a frame, but it must not allocate either). The limb count reads `S.gfx`,
      which is the index the renderer's own tier table is addressed by (`QUAL[clamp(S.gfx…)]`,
      js/40_render.js:91) - that is what "the geometry budget has no hook" was asking for: the top tier
-     spends the extra sides, the lower tiers cost exactly what they cost today. */
-  const NS_HI = 8;
+     spends the extra sides, the lower tiers cost exactly what they cost today.
+     #954 MOVES THAT DECISION INTO THE TIER TABLE. `NS_HI = 8` was selected by `S.gfx >= 2`, which made
+     the only silhouette upgrade in the game an ULTRA-only secret: the shipped tier (BALANCED, the default
+     `S.gfx = 1`) drew six-sided thighs at every range. The count is now the tier's `sides` term, priced by
+     editing the constant and running `COST=1 ROUNDS=3 FRAMES=40 node tools/view.js anim` at twelve bodies
+     (+1.5 % of the whole frame at 8, +2.0 % at 10, +4.4 % at 12 — see the table in js/40_render.js above
+     the QUAL rows). Nothing reads `S.gfx` here any more. */
   const RINGS = { 6: RC };
   function ring(n) {
     let r = RINGS[n];
@@ -136,7 +147,10 @@ const MESH = (function () {
     }
     return r;
   }
-  const segLimbs = () => (S && (S.gfx | 0) >= 2 ? NS_HI : NS);
+  /* The tier's limb count, read from the renderer's table by function name so this file's load order
+     cannot matter (`typeof` on an undeclared global is the one safe read). `NS` is the fallback for a
+     harness that loads the mesh without the renderer, and it is the same 6 PERFORMANCE declares. */
+  const segLimbs = () => (typeof limbSides === 'function' ? limbSides() : NS);
 
   /* How far a part reaches INTO the part it joins, in fractions of body height (#74). Parts that
      butt exactly leave a seam that opens at oblique yaw, because each box's silhouette edge is
