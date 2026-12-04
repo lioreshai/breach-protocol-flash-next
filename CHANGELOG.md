@@ -14,8 +14,8 @@
   deck, which the material census already refuses. The stave count is now authored separately from the
   face count, so the drum gains faces without gaining staves. At this build the prop probe's own rows
   read 14 distinct face levels across the drum 68.6 luma apart — a rounder body showing more facets —
-  while its surface grain is unchanged at 1.45 / 0.88 against the deck (bar 0.33), the turn census keeps
-  its shipped shape, and the lights-off control means do not move. Eight faces was tried and refused:
+  while its surface grain is unchanged at 1.45 / 0.88 against the deck (bar 0.33) and its lit flank still
+  swaps sides as you walk round it. Eight faces was tried and refused:
   at 8 the faces land on the very 45-degree bearings that census walks and the lit flank stops moving at
   all (#954). Crates, lamps and the weapon in your hands keep their authored six faces — on the held rig
   the face count also sets a machined-ring floor that four named parts sit just above, so a silhouette
