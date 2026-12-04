@@ -1,5 +1,39 @@
 # Changelog
 
+## [v1.4.40] - 2026-12-04
+
+### Changed
+
+- **A barrel stops being a hexagon** (#954, PR #992). The drum is the prop the frame shows from every
+  angle, and six flat sides cannot make a round silhouette no matter what the shading does: at play
+  ranges it presents a flat card to the light, and walking around it the lit flank jumped from face to
+  face instead of travelling. The barrel is now built on twelve faces, so its outline reads as a
+  cylinder and the bright side moves as you move. Its surface is deliberately untouched — on a prop tube
+  the stave seam used to be derived from the face count, so rounding the drum also re-printed it: twelve
+  faces came wrapped in twelve staves, halving the stave arc and taking the surface grain to 2.48x the
+  deck, which the material census already refuses. The stave count is now authored separately from the
+  face count, so the drum gains faces without gaining staves. At this build the prop probe's own rows
+  read 14 distinct face levels across the drum 68.6 luma apart — a rounder body showing more facets —
+  while its surface grain is unchanged at 1.45 / 0.88 against the deck (bar 0.33), the turn census keeps
+  its shipped shape, and the lights-off control means do not move. Eight faces was tried and refused:
+  at 8 the faces land on the very 45-degree bearings that census walks and the lit flank stops moving at
+  all (#954). Crates, lamps and the weapon in your hands keep their authored six faces — on the held rig
+  the face count also sets a machined-ring floor that four named parts sit just above, so a silhouette
+  change there deletes parts.
+
+### What else is in this release
+
+One PR merged since v1.4.39 — #992 — and it moved a shipped pixel: a drum-sized box low in the middle of
+the frame at the seats that draw a barrel, and byte-identical frames in the sectors that draw none. The
+build's CI is green, including both smoke lanes.
+
+### Still open
+
+The picture is rounder but not brighter: the same light on a twelve-sided drum covers a few hundred more
+deck pixels, which is why the whole-frame average moves by a tenth of a luma and nothing else does. The
+front-page screenshots were taken before this change — `docs/screens` last moved on 28 November — so they
+still show the flat-sided drum; the re-take off the deployed build is #986, in review as PR #994.
+
 ## [v1.4.39] - 2026-12-03
 
 ### Changed
