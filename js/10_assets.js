@@ -259,40 +259,38 @@ function grain(p, amt, seed, base) {
    `<4 m` band 123 -> 69 against a textureless 38. The row stays `mip ok` exit 0 with CEIL_ACCEPT,
    CEIL_REG, MUSHMARGIN, the detail floor and every census clause UNMOVED. */
 /* #987 THE JOINT IS A LINE, NOT A PANEL.
-   The wave above gave the roof a SURFACE by giving every slab its OWN albedo: of the four blocks per
-   tile one sat at 0, two at +amt and one at -2*amt. That is mean-exact and it is carried by the chain,
-   and it is also exactly what a patched ceiling looks like - a grid of rectangles whose brightness
-   disagrees with its neighbours, so the vault read as panels swapped in at different times rather than
-   as one surface (#987). Worse, #941's far-edge census takes a column's edge as the deepest row of the
-   top band under luma 25, so a dark slab next to a pale one writes a boundary with no geometry behind
-   it: 58 of the 62 stepped columns at ARCHIVE SUBLEVEL's spawn seat were this term and not a storey.
-   THE SAME LATTICE, THE SAME PERIOD, MOVED OFF THE SLAB AND ONTO THE JOINT. The 2x2 slab grid stays -
-   0.45 m slabs at `ceilTile` 0.9, still two, four and eight pixels wide at the near, mid and far
-   footprints, which is the part of the roof the mip chain carries and therefore what #19's fan is
-   masked by. What moves is WHERE the offset sits: a slab's interior now carries no offset at all, and
-   the whole term lives in a band straddling each joint line - the texels on one side lifted, the texels
-   on the other dropped, tapering to nothing `CEILJOINT` of a slab from the boundary. Adjacent slabs are
-   therefore the same colour everywhere except across a line, which is the definition of a joint, and
-   the step an eye was reading as "a different panel" is gone with the interiors equalised.
-   MEAN-EXACT THE SAME WAY, NOT BY TUNING: the offset is the sum of two per-axis terms, each an ODD
-   function of the signed distance from the nearest joint within its slab, so over one slab period the
-   lifted texels and the dropped texels are the same texels mirrored about the boundary and they cancel
-   exactly - `128 * CEILJOINT / 2` is a whole number of texels on each side, so the cancellation is
-   exact at texel resolution and not to a tolerance. A term that is odd about a joint and flat on the
-   slab is therefore invisible to `exposure`'s seeded medians, to `matband`'s means and to every ceiling
-   bias, exactly as the block term was; what it is NOT is a slab whose albedo disagrees with its
-   neighbour's, which is the half the block term got wrong.
+   The wave above gave the roof a SURFACE by giving every slab its OWN albedo: of the four blocks per tile
+   one sat at 0, two at +amt and one at -2*amt. That is mean-exact and the chain carries it, and it is also
+   exactly what a patched ceiling looks like - a grid of rectangles whose brightness disagrees with its
+   neighbour's, so the vault read as panels swapped in at different times rather than as one surface (#987).
+   Worse, #941's far-edge census takes a column's edge as the deepest row of the top band under luma 25, so
+   a dark slab next to a pale one writes a boundary with no geometry behind it: 58 of the 62 stepped columns
+   at ARCHIVE SUBLEVEL's spawn seat were this term and not a storey.
+   THE SAME LATTICE AND THE SAME THREE LEVELS, REARRANGED INTO A JOINT. Every slab is now IDENTICAL, which is
+   what makes it one surface: a slab carries a dark band straddling each of its joint lines - CEILJOINT of a
+   slab on each side, where the joint is recessed and catches no light - a lit chamfer outside that band,
+   where the slab's arris catches the lamp - and its untouched middle. The three levels are the same -2*amt,
+   +amt and 0 as the block term, in the same proportions (25 / 50 / 25 % of the sheet), so this is not a
+   relight: the term's VALUE DISTRIBUTION is unchanged and only WHERE each value sits has moved, off the slab
+   and onto the line between slabs. Mean-exact the same way and better placed: the dose per slab is
+   0.25 * (-2*amt) + 0.50 * (+amt) + 0.25 * 0 = 0 exactly, so it cancels inside EVERY SLAB rather than only
+   inside a tile, which is why no `matband` mean, no `exposure` median and no ceiling bias moves for it.
+   The band widths are chosen by that equation, not tuned: CEILSEAM = 3 * CEILJOINT is the only outer edge
+   that balances the joint against its chamfer, and CEILJOINT = 0.125 of a slab keeps both bands at a quarter
+   and a half of a slab, so at the far footprint - where a slab is eight pixels wide - a joint is still two
+   pixels of dark and four of lit chamfer, which is the structure #19's fan is masked by. A joint finer than
+   that is averaged away by the mip the pixel fetches, which is the mistake #495's first takes made.
    The blue channel still carries a touch more of the offset than the red (#369: overhead is cooler than
    anything under it), and `alb` still scales the term with the rest of the albedo (#416). */
-const CEILJOINT = 0.125;                          // joint half-width in SLABS: 8 texels of a 64-texel
-                                                  // slab on each side of the line, 128 * 0.125 / 2 = 8
+const CEILJOINT = 0.125;                          // joint half-width in SLABS (8 texels of a 64-texel slab)
+const CEILSEAM = 0.375;                           // outer edge of the lit chamfer: 3 * CEILJOINT balances it
 function ceilBlocks(p, amt) {
-  const joint = (t) => {                          // one per-axis term: odd about the joint, flat beyond
-    const s = (t * 2) % 1;                        // position inside the slab, 0 and 1 are joints
-    const q = s < 0.5 ? s : s - 1;                // signed slab-unit distance to the nearest joint
-    return Math.abs(q) >= CEILJOINT ? 0 : (q > 0 ? -1 : 1) * (1 - Math.abs(q) / CEILJOINT);
+  const bay = (t) => {                            // one per-axis term, zero-mean inside every slab
+    const s = (t * 2) % 1;                        // position inside the slab; 0 and 1 are joint lines
+    const d = s < 0.5 ? s : 1 - s;                // distance to the NEAREST joint, in slabs
+    return d < CEILJOINT ? -2 * amt : d < CEILSEAM ? amt : 0;
   };
-  const t = amt * (joint(p.u) + joint(p.v));      // two zero-mean terms, so the tile mean is exact
+  const t = bay(p.u) + bay(p.v);                  // two zero-mean terms, so the tile mean is exact
   p.r += t; p.g += t * 0.98; p.b += t * 1.06;
 }
 // Cracks are the near-flat centreline of the ridged field, and that field spends most of
