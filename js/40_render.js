@@ -1228,6 +1228,21 @@ let MIPAX = 1, MIPAR = 4;
    none of them adds a THIRD copy of the ground pixel body: a switch shows up as a zero slope, a zero
    offset or one fewer load, not as a new loop. */
 let GJIT = 1, GLRP = 1, GNDAX = 1, AXMIN = 1, GLC = null, GNDFT = 1, GNDRO = 1, GNDFB = 1, GNDOF = 1, GNDNB = 1;
+/* #989 - THE WALL FACE'S OTHER FOOTPRINT AXIS. `WTAX` carries the ANGLE a face is seen at into the wall
+   fetch. Until now `castWalls` chose its mip from the screen scale at the PERPENDICULAR distance only
+   (`hpx = BH / perp`), which knows the depth of the hit and nothing about the direction the ray arrived
+   from: on a face nearly parallel to the ray one screen column walks many texels ALONG the sheet while
+   the selection still reads the pixel as magnified, and the bilinear's four taps cannot average a pattern
+   that fine. What the pixel actually covers is two footprints - metres per screen ROW (what `hpx` gives)
+   and metres per screen COLUMN measured along the face - and the ground pass has carried that pair since
+   #19 take fourteen (`GNDAX`); the wall fetch is this issue's remaining surface.
+   `WTAX` = 0 is the selection this shipped with, and it is byte-identical on every face whose along-face
+   footprint is NOT the long axis, which is every face-on wall of every flat level: the term is dead
+   there by construction, not by a threshold. `DEV.set('wallax', 0)` is the same A/B in a running page.
+   `WTAXMIN` is the floor of the ratio: below it the along-face term stops deepening the mip, so a ray
+   exactly parallel to a sheet - where the fetch is answering for an infinite strip of it - cannot fall
+   through the bottom of the chain into the mean. */
+let WTAX = 1, WTAXMIN = 0.06;
 /* #375 the ROW copy's half of the off-map light rule, on its own switch so a probe can build the
    one-copy arm: GNDOF is the rule in both copies, GNDOFR=0 with GNDOF=1 is the build PR #453 shipped -
    groundPixel sampling the field, castGround's off-map crossing branch still paying bare ambient. */
@@ -4643,6 +4658,8 @@ function castWalls(flash, fcR, fcG, fcB) {
      compares on a column whose face bodies already cost hundreds of rows, and no threshold reads them. */
   MAP.faceMulti = 0; MAP.faceCap = 0; MAP.faceMax = 0; MAP.faceSkip = 0;
   const stepBase = 2 / BW;
+  /* #989: the per-frame half of the along-face footprint ratio - see WTAX. g = |rdir . normal| * wK. */
+  const wK = BW / (2 * (planeLen || 1e-9) * BH);
   const flR = S.flashCol[0] / 255, flG = S.flashCol[1] / 255, flB = S.flashCol[2] / 255;
   const flashK0 = flash;
   const dmax = GQ ? GQ.dmax : 13, dMask = DECAL_MASK, dGrid = DECAL_GRID;
@@ -4907,7 +4924,26 @@ function castWalls(flash, fcR, fcG, fcB) {
       wallX -= Math.floor(wallX);
       const fog = fogAt(perp), inv = 1 - fog, fR = fcR * fog, fG = fcG * fog, fB = fcB * fog;
       const hpx = BH / perp;                                    // screen px per world unit at this depth
-      const spanPx = hpx;
+      /* #989: the footprint ALONG THE FACE, in the same units as the one `hpx` gives.
+         A face's own axes are metres per screen ROW (that is `hpx`) and metres per screen COLUMN walked
+         along the sheet. For an axis-aligned grid the second one solves in closed form: the hit is
+         `cam + rdir*perp` with `rdir = dir + plane*cam`, `perp` is the distance ALONG `dir` (because
+         `dir . rdir = 1`), and the face coordinate is `cam.(normal axis) + perp * rdir.(tangent axis)`, so
+            ds/dcam = perp * |plane| / |rdir . normal|
+         and one screen column is `dcam = stepBase`. Dividing that by the metres-per-ROW the same pixel
+         covers cancels `perp` and the sheet's own texel density, leaving the ONE dimensionless number
+            g = |rdir . normal| * BW / (2 * |plane| * BH)
+         - g >= 1 says the row axis is the long one, which is what the old selection already priced, so
+         the face is untouched; g < 1 says the fetch oversamples along the sheet by 1/g and must go deeper
+         by that much. Note what is NOT in it: distance, cell, texture, mirroring. It is an angle.
+         The two terms share `g` on purpose - the level choice and the fetch have to agree about how wide
+         the pixel is, or the pair filters a footprint the selection did not pay for. */
+      let spanPx = hpx, wG = 1;
+      if (WTAX) {
+        const wdn = side === 0 ? rdx : rdy;                     // rdir's component along the face NORMAL
+        wG = (wdn < 0 ? -wdn : wdn) * wK;
+        if (wG < 1) { const wg = wG < WTAXMIN ? WTAXMIN : wG; spanPx = hpx * wg; }
+      }
       const mk = spanPx < tex.h * 0.6 ? (spanPx < tex.h * 0.3 ? (spanPx < tex.h * 0.15 ? 3 : 2) : 1) : 0;
       const m = tex.mips[Math.min(mk, tex.mips.length - 1)];
       /* Crossfade into the next mip instead of switching at a threshold, so the mip
@@ -4928,12 +4964,44 @@ function castWalls(flash, fcR, fcG, fcB) {
          per ray: that is the part a per-pixel fetch was recomputing. The neighbour wraps with &mask
          instead of comparing to the width, which is the same answer only while every mip width is a
          power of two (T2 = 128 halved to 8). The BASE index is left unmasked so an exact texel
-         boundary still reads the texel it always read. */
-      const ux = u | 0, fx = u - ux, rfx = 1 - fx, ux1 = (ux + 1) & maskX;
+         boundary still reads the texel it always read.
+         #989: THE SEPARATION IS THE FOOTPRINT. A pixel on a face seen at a grazing angle covers `T`
+         texels ALONG the sheet, where T is the row footprint the mip was chosen on divided by `g`, the
+         same number that deepened the mip. The shipped pair sits one texel apart whatever T is, so on
+         those pixels the fetch averages a span a fraction of the pixel and the rest of the strip is
+         read by whichever of the two taps fell in it - the comb, one bright string per texel the column
+         walks. Now the two taps straddle the sample point by T texels and the weight is the fractional
+         place the point holds between them, which is the ground pass's axial pair (GNDAX, #19 take
+         fourteen) in the only axis a wall face has. It costs NO extra load: the pair is the same two
+         texels the fetch already took, further apart, and the row axis is unchanged. With T <= 1 the
+         separation is 1 and the three expressions below are the shipped ones bit for bit, so every
+         face-on wall of every level - and every wall of a flat level - draws identical bytes.
+         ROUNDS, does not truncate (the ground's lesson: a truncated start is the offset for the whole
+         row, and a pair that reads the same texel twice filters nothing), and is capped at half the
+         sheet: past that the two taps read the same strip from opposite sides. */
+      let ux = u | 0, fx = u - ux, ux1 = (ux + 1) & maskX, wsep = 1;
+      if (WTAX) {
+        const wT = mh / (hpx * wG);                            // texels of THIS mip per screen column
+        let ws = wT > mw * 0.5 ? mw >> 1 : (wT + 0.5) | 0;
+        if (ws > 1) {
+          wsep = ws; if (wsep > mw >> 1) wsep = mw >> 1;
+          const ib = Math.floor(u - (wsep - 1) * 0.5);
+          ux = ib & maskX; ux1 = (ib + wsep) & maskX;
+          fx = (u - ib) / wsep; if (fx > 1) fx = 1; else if (fx < 0) fx = 0;
+        }
+      }
+      const rfx = 1 - fx;
       let mw2 = 0, maskY2 = 0, td2 = null, s2 = 0, ux2 = 0, ux2b = 0, fx2 = 0, rfx2 = 0;
       if (m2) {
         s2 = m2.w / mw; mw2 = m2.w; maskY2 = m2.h - 1; td2 = m2.data;
-        const u2 = u * s2; ux2 = u2 | 0; fx2 = u2 - ux2; rfx2 = 1 - fx2; ux2b = (ux2 + 1) & (mw2 - 1);
+        /* #989: the crossfade's copy of the same pair, in the coarser sheet's texels. */
+        const u2 = u * s2;
+        if (wsep > 1) {
+          let ws2 = (wsep * s2 + 0.5) | 0; if (ws2 < 1) ws2 = 1; else if (ws2 > mw2 >> 1) ws2 = mw2 >> 1;
+          const ib2 = Math.floor(u2 - (ws2 - 1) * 0.5);
+          ux2 = ib2 & (mw2 - 1); ux2b = (ib2 + ws2) & (mw2 - 1);
+          fx2 = (u2 - ib2) / ws2; if (fx2 > 1) fx2 = 1; else if (fx2 < 0) fx2 = 0; rfx2 = 1 - fx2;
+        } else { ux2 = u2 | 0; fx2 = u2 - ux2; rfx2 = 1 - fx2; ux2b = (ux2 + 1) & (mw2 - 1); }
       }
 
       /* light on the face: lightmap in the wall cell + lightmap one step out along the normal */
