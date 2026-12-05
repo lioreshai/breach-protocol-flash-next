@@ -2416,7 +2416,7 @@ function castGround(flash, fcR, fcG, fcB) {
       let fpx = 0, fams = 0, famw = 1, mFh = 1, famd = null, fwx = 0, fwy = 0, fdx = 0, fdy = 0,
         fBr = 0, fBg = 0, fBb = 0, fQr = 0, fQg = 0, fQb = 0, xpx = 0, xxs = 0, xxw = 1, xxh = 1, xxd = null,
         xAr = 0, xAg = 0, xAb = 0, xPr = 0, xPg = 0, xPb = 0, xQr = 0, xQg = 0, xQb = 0, xSr = 0, xSg = 0, xSb = 0,
-        xMr = 0, xMg = 0, xMb = 0, xAr0 = 1, xAg0 = 1, xAb0 = 1;
+        xMr = 0, xMg = 0, xMb = 0, xAr0 = 1, xAg0 = 1, xAb0 = 1, xFr = 0, xFg = 0, xFb = 0;
       if (tex && tex.mips && ((GNDTX && (surR | surG | surB) !== 0) || (FARCROSS && FARVOID && offN && vr > 0))) {
         const cfF = dRow / absP, wxr = planeX * stepBase * dRow, wyr = planeY * stepBase * dRow;
         const mF = tex.mips[Math.min(mipSel(wxr, wyr, dirX * cfF, dirY * cfF, sc, tex), tex.mips.length - 1)];
@@ -2450,6 +2450,16 @@ function castGround(flash, fcR, fcG, fcB) {
             const xb = baseRow + (FARLIT && HAZE_L > 0 ? FARLIT * HAZE_L : 0), ivr = 1 - vr;
             xpx = 1; xxs = sc * mF.w; xxw = mF.w; xxh = mF.h; xxd = mF.data;
             xAr = (ar + fRRow) * ivr; xAg = (ag + fGRow) * ivr; xAb = (ab + fBRow) * ivr;
+            /* #941 - THE ANSWER THIS ARM REPLACES, kept as a FLOOR. `xAr..xAb` take the VOIDK share of the
+               row's own solved fill away and pay it back as material lit by `base + haze` with NO lightmap
+               read. Past the radius that payback is DARKER than what it removed - measured at ABATOIR CORE
+               seed 63 seat 9.50,10.50 at 13-23 lumas delivered against 25-92 for the answer replaced - and
+               the removal happens on a per-CELL predicate, so the top of the frame became a torn black
+               staircase (#941). The arm is monotone now: it may add the light of the surface a ray crossed,
+               it may never deliver less than the far answer the row already solved for that pixel. Row
+               constants, so the cost is one compare per channel; the second copy takes the same floor on
+               its own per-pixel answer (AGENTS.md: the ground pixel body exists twice). */
+            xFr = ar + fRRow; xFg = ag + fGRow; xFb = ab + fBRow;
             xPr = vr * xb * (1 - wEm) * dcN[0] / alF[0]; xPg = vr * xb * (1 - wEm) * dcN[1] / alF[1];
             xPb = vr * xb * (1 - wEm) * dcN[2] / alF[2];
             xQr = vr * wEm * dcE[0]; xQg = vr * wEm * dcE[1]; xQb = vr * wEm * dcE[2];
@@ -2482,16 +2492,23 @@ function castGround(flash, fcR, fcG, fcB) {
                  left the grid at 25 m wears its deck and one that left at 90 m washes out - grain, then
                  none, in the direction the player is looking, and continuously as they walk. Zero-mean by
                  construction, so no room is relit and no crossing boundary moves: `dk` rides `vr`. */
+              let cAr, cAg, cAb;
               if (FARDST) {
                 const dk = FARB / (FARB + xCDst[x]);
-                px[rowF + x] = 0xFF000000 | clampi(xAr + iv * (xPr * (cF >> 16 & 255) + xQr) + fg * xSr + dk * xPr * ((cF >> 16 & 255) - xAr0)) << 16 |
-                  clampi(xAg + iv * (xPg * (cF >> 8 & 255) + xQg) + fg * xSg + dk * xPg * ((cF >> 8 & 255) - xAg0)) << 8 |
-                  clampi(xAb + iv * (xPb * (cF & 255) + xQb) + fg * xSb + dk * xPb * ((cF & 255) - xAb0));
-                continue;
+                cAr = xAr + iv * (xPr * (cF >> 16 & 255) + xQr) + fg * xSr + dk * xPr * ((cF >> 16 & 255) - xAr0);
+                cAg = xAg + iv * (xPg * (cF >> 8 & 255) + xQg) + fg * xSg + dk * xPg * ((cF >> 8 & 255) - xAg0);
+                cAb = xAb + iv * (xPb * (cF & 255) + xQb) + fg * xSb + dk * xPb * ((cF & 255) - xAb0);
+              } else {
+                cAr = xAr + iv * (xPr * (cF >> 16 & 255) + xQr) + fg * xSr;
+                cAg = xAg + iv * (xPg * (cF >> 8 & 255) + xQg) + fg * xSg;
+                cAb = xAb + iv * (xPb * (cF & 255) + xQb) + fg * xSb;
               }
-              px[rowF + x] = 0xFF000000 | clampi(xAr + iv * (xPr * (cF >> 16 & 255) + xQr) + fg * xSr) << 16 |
-                clampi(xAg + iv * (xPg * (cF >> 8 & 255) + xQg) + fg * xSg) << 8 |
-                clampi(xAb + iv * (xPb * (cF & 255) + xQb) + fg * xSb);
+              /* #941: the floor. A far edge is a surface, not a hole, so the worst this arm can answer is
+                 the wash the row solved for the same pixel. */
+              if (cAr < xFr) cAr = xFr;
+              if (cAg < xFg) cAg = xFg;
+              if (cAb < xFb) cAb = xFb;
+              px[rowF + x] = 0xFF000000 | clampi(cAr) << 16 | clampi(cAg) << 8 | clampi(cAb);
               continue;
             }
             px[rowF + x] = 0xFF000000 | clampi(ar + fRRow) << 16 | clampi(ag + fGRow) << 8 | clampi(ab + fBRow);
@@ -3876,6 +3893,12 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
       let vB = (gMWnB * lb + gMWEm) * iv + gMFB + vV * (fcB + gMWnB * hv);
       if (gMXx) {
         const fg = xCFog[x], ivf = 1 - fg;
+        /* #941, SECOND COPY (AGENTS.md: the ground pixel body exists twice). The same floor as the row
+           copy takes on `xFr/xFg/xFb`: the void answer this run had solved BEFORE the crossing arm is the
+           worst this arm may answer. `vR/vG/vB` below are multiplied by `iv` and repaid as material lit by
+           `base + haze` with no lightmap, and past the radius `iv` and `ivf` are both ~0.01, so the
+           repayment was smaller than what it removed - a step per cell along a storey's far edge. */
+        const fR0 = vR, fG0 = vG, fB0 = vB;
         const ux = xCX[x] * gMXS, uy = xCY[x] * gMXS;
         let tx = ux | 0, ty = uy | 0;
         if (ux < 0) tx--;                              // floor, not truncate - the guard both copies use
@@ -3898,6 +3921,9 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
           vG = vG * iv + ivf * (gMXB * (cX >> 8 & 255) + gMXE1) + fg * gMXF1;
           vB = vB * iv + ivf * (gMXC * (cX >> 16 & 255) + gMXE2) + fg * gMXF2;
         }
+        if (vR < fR0) vR = fR0;
+        if (vG < fG0) vG = fG0;
+        if (vB < fB0) vB = fB0;
       }
       px[row + x] = 0xFF000000 | clampi(vB) << 16 | clampi(vG) << 8 | clampi(vR);
       if (cnt) cnt[LG_FARVOID]++;
