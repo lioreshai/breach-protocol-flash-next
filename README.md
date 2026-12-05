@@ -120,14 +120,21 @@ from both trees — that build's scripts out of git, this checkout's own, one ha
 pixels cannot be asked — a shallow CI checkout has no history to read the other tree from — it prints `FRAME-STALE`
 naming the blobs and says the render did not run. A pass aged badly once, binding `bd2441a` while two
 render commits landed while a pass was in review, and the tool exists so it cannot age quietly again. On the tree that
-carries these frames that row reads `SHIP-BIND` for `234893e`, the deployed page at build `234893e` these eight were re-taken off: all twelve blobs the page serves are byte-identical here,
-so these eight are this checkout's own picture and no re-take is owed. That debt has come due five times, and three times
+carries these frames that row reads `SHIP-BIND` for `f632d61`, the deployed page at build `f632d61` these eight frames are
+the picture of: all twelve blobs the page serves are byte-identical here, so these eight are this checkout's own picture
+and no re-take is owed. The pixels themselves were photographed one build earlier, off the deploy proved blob by blob to
+be `234893e`; `js/40_render.js` and `js/90_dev.js` have moved since — #952's mean-share arm, which ships switched off in
+both files — and the arbiter painted its three seats from both trees and got back byte-identical frames, which is the
+verdict that asks a re-key of the record and no second shutter (#910). That debt has come due five times, and three times
 in a row a shipped renderer byte opened it, once in a file the front page had never hashed: #910 settled it for `f42f5ce` after #908 parted the bind without repainting a
 seat, #517 parted it over a row that does paint, #918 parted it again one commit later — the same blob, the crease at
-that same row — and #930 parted it once more from `js/13_mesh.js`, the character ramp this pass now shows. The arbiter is what tells those cases apart, and this time it disagreed with the front page: its three
-camera-0 seats came back byte-identical, which is a verdict of *re-key, no shutter*, while the lip pose this page
-actually shows differs from its predecessor edge to edge, 3,024 px of them at that seat. The seats the arbiter hashes
-are not the seats a reader sees, so this pass answers with a shutter and reports the eight poses below, not three. The
+that same row — and #930 parted it once more from `js/13_mesh.js`, the character ramp this pass now shows. The arbiter is what tells those cases apart, and its two verdicts are two different
+sentences. A `FRAME-MOVED` asks for a camera, and that is what the pass that photographed these eight poses heard — six
+of the twelve blobs moved under the record it inherited and five of them paint — so it shot the eight poses below rather
+than re-keying three seats. A `FRAME-EQUIV` asks only for the record to move, which is what this pass heard: the pixels a
+reader sees are the ones these PNGs already carry, and only the build word changes. The seats the arbiter hashes are the
+dealt camera-0 seats, not the eight poses below, which is why the second verdict can be acted on and the first cannot be
+dismissed with it. The
 same command also prints a
 `CAPTION-VERDICT` row that compares this sentence with the digests, so the page cannot be left a pass behind by the
 pass it describes (#653).
@@ -168,12 +175,12 @@ and the crease it paints keeps a six-luma floor, so it survives a lit room (#918
 hand-picked files, which is the hole #555 was filed for and the row above closes.
 Per frame, in the order the eight appear below, the deltas to **−0.07 / +0.03 / −0.09 / +3.14 / −0.00 / +1.03 / +0.35 / +0.43** mean luma; `recap`
 computes each one from the two frames and names the row that disagrees, and a caption below repeats only its own
-number. Five frames come back lighter by six hundredths of a luma or less, one darker, and the two that moved further
-than that moved for different reasons: the furthest is THE STACK at +1.33 over 7.82% of its picture — the only pose that
-moved more than four fifths of one per cent of its pixels, and the only one moved by an authored deck rather than by
-paint — while ABATOIR's ceiling pose is +0.92 over 0.78%, where `js/20_level.js`
-parts a roof from its deck (#495), so the two ABATOIR poses are the only ones whose frame holds enough of a lit roof or a
-slab to show it, and the room-side pixels in the ARCHIVE poses are the one far-edge band (#941).
+number. Three frames come back darker and five lighter, and the two that moved by more than half a luma moved for
+different reasons: the furthest is the deck-edge lip pose at **+3.14** over **19.16%** of its picture, where #974's guard
+stands over the edge this pose looks down and the frame it replaces painted falling deck; THE STACK follows at **+1.03**
+over **15.55%**, where #960 gave the ceiling the far walk the floor already had. The other six sit inside half a luma and
+four of those inside a tenth: the ARCHIVE poses carry the far-edge band (#941) and the columns the held rifle occupies,
+and the two ABATOIR poses come up under half a luma on the roof's own relief (#495) and the twelve-face drum (#954).
 
 The shipped picture those numbers describe is the one the last pass introduced: a roof that is a lit surface
 rather than a black sheet, because the ceiling's light term gained a floor (#495); an enemy's base that reads
@@ -264,8 +271,6 @@ from those bytes by the kept-pixel rule — 176,766 of them, 86,255 above the ho
 0.32 lumas darker. The same wide shallow disagreement as the seat above it: the ceiling's far walk (#960) re-resolves the
 roof over the span, and the character-side change since those bytes is the limb tier and the twelve-face drum in
 `js/13_mesh.js` (#954, #976). Bodies are meshes from `js/13_mesh.js`; whether one
-reads against the paint behind it at combat range is what `node tools/view.js contrast` prices (#416), and the
-wall behind him in this frame is the repainted one. Bodies are meshes from `js/13_mesh.js`; whether one
 reads against the paint behind it at combat range is what `node tools/view.js contrast` prices (#416), and the
 wall behind him in this frame is the repainted one.
 
