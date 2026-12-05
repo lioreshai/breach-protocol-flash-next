@@ -172,16 +172,19 @@ wall, it now keeps looking past the fourth face, so what stands beyond a pit's l
 stopping at the lip (#829). The end of a slab's underside joins the wall it lands on instead of fading into it (#421).
 And at the hip the rifle's fore-end, magazine and knuckles are modelled and the shotgun's pump is no longer hidden
 behind the fist gripping it (#780, #892) — nothing about aiming changes, the hand simply stops reading as a plate.
-Between the two builds only `js/40_render.js` moved — one blob of the twelve that paint a frame — and it moved in two
-rules about one row of one column: that row now yields for every step down rather than for a one-quantum tread (#517),
-and the crease it paints keeps a six-luma floor, so it survives a lit room (#918). The bind now hashes every script the page's own `index.html` loads rather than four
+Between the two builds six of the twelve blobs the bind hashes moved and five of them paint — `js/13_mesh.js`,
+`js/10_assets.js`, `js/20_level.js`, `js/30_entities.js` and `js/40_render.js`; the sixth, `js/90_dev.js`, is an
+instrument term that ships switched off and carries no pixel. Inside `js/40_render.js` what moved is the ceiling's far
+walk (#960) and a storey's far edge that arrives as a surface instead of a torn black staircase (#941): the straddle-row
+yield (#517) and the crease's six-luma floor (#918) this paragraph used to name are already inside the bytes these
+frames replace, so they move nothing between these two builds. The bind now hashes every script the page's own `index.html` loads rather than four
 hand-picked files, which is the hole #555 was filed for and the row above closes.
 Per frame, in the order the eight appear below, the deltas to **−0.07 / +0.05 / −0.08 / +3.19 / +0.08 / +1.29 / +0.41 / +0.49** mean luma; `recap`
 computes each one from the two frames and names the row that disagrees, and a caption below repeats only its own
-number. Three frames come back darker and five lighter, and the two that moved by more than half a luma moved for
-different reasons: the furthest is the deck-edge lip pose at **+3.14** over **19.16%** of its picture, where #974's guard
-stands over the edge this pose looks down and the frame it replaces painted falling deck; THE STACK follows at **+1.03**
-over **15.55%**, where #960 gave the ceiling the far walk the floor already had. The other six sit inside half a luma and
+number. Two frames come back darker and six lighter, and the two that moved by more than half a luma moved for
+different reasons: the furthest is the deck-edge lip pose at **+3.19** over **19.45%** of its picture, where #974's guard
+stands over the edge this pose looks down and the frame it replaces painted falling deck; THE STACK follows at **+1.29**
+over **16.99%**, where #960 gave the ceiling the far walk the floor already had. The other six sit inside half a luma and
 four of those inside a tenth: the ARCHIVE poses carry the far-edge band (#941) and the columns the held rifle occupies,
 and the two ABATOIR poses come up under half a luma on the roof's own relief (#495) and the twelve-face drum (#954).
 
