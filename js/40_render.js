@@ -2056,7 +2056,10 @@ function planeAlong(rx, ry, pl, isF, absP, farOK) {
               cap = capFar;
               if (gFar > gMax) gMax = gFar;           // never end short of the reach this march declares
               goOn = 1;
-              gndFloorFar++;
+              /* #960: the two halves are counted separately. `gndFloorFar` was the shared bump, so the
+                 ceiling half of this decision — the one this line now carries — was invisible in every
+                 census while its own counter sat declared and dead. A counter write moves no pixel. */
+              if (isF) gndFloorFar++; else gndCeilFar++;
             }
           }
         }
