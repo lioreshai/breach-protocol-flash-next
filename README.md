@@ -51,7 +51,7 @@ a byte claim written here is false by the next merge (#395). What *changed* betw
 in the PR that moved it, not here.
 
 `node tools/recap.js check` decodes the eight PNGs and fails if any number below disagrees with the
-bytes, so a caption cannot drift from its frame. The eight frames decode to **60.53 / 81.44 / 60.51 / 69.03 / 65.01 / 72.58 / 67.27 / 64.03** mean luma
+bytes, so a caption cannot drift from its frame. The eight frames decode to **60.53 / 81.46 / 60.52 / 69.08 / 65.09 / 72.84 / 67.33 / 64.09** mean luma
 (`0.2126 R + 0.7152 G + 0.0722 B`, the rule `DEV.lum` uses), in the order they appear below. A dark
 row below means a row whose own mean luma is under 24 — the threshold the tool measures at, whatever
 number a sentence labels. The same command subtracts, frame by frame, the mean of the frame each one
@@ -60,16 +60,17 @@ fails a caption whose quoted delta is not that difference, so a delta ages the w
 cannot be left behind by the pass it describes (#668).
 
 This pass is the other half of that lesson: a mean can barely move while the picture still does. Six of the twelve blobs
-the bind hashes have moved since these frames were last taken and five of them paint: the twelve-face drum and the limb
-tier in `js/13_mesh.js` (#954, #976), the band-limited roof relief in `js/10_assets.js` (#19), the guard that answers
-feet at a deck edge in `js/20_level.js` and `js/30_entities.js` (#421, #974) and the ceiling's far walk in
-`js/40_render.js` (#960, #978); `js/90_dev.js` moved with a priced probe that ships switched off and carries no pixel.
+the bind hashes have moved since the frames this page printed last were taken and five of them paint: the twelve-face drum
+and the limb tier in `js/13_mesh.js` (#954, #976, #780), the band-limited roof relief in `js/10_assets.js` (#19), the guard
+that answers feet at a deck edge in `js/20_level.js` and `js/30_entities.js` (#421, #974, #953) and the ceiling's far walk
+and a storey's far edge in `js/40_render.js` (#960, #978, #941, #991); `js/90_dev.js` moved with a priced probe that ships
+switched off and carries no pixel.
 The arbiter came back `FRAME-MOVED` instead of `FRAME-EQUIV`, so all eight poses were re-run off the deployed page
 rather than re-keyed.
-Three frames come back *darker* and five lighter, and the two that moved by more than a tenth of a luma moved for
-different reasons. The deck-edge lip pose is the furthest: **+3.14** over **19.16%** of its picture, 210,525 pixels at
-+16.55 lumas each and 157,175 of them below the horizon — the guard #974 stands up where that frame showed falling deck.
-THE STACK follows at **+1.03** over **15.55%**, 170,839 px at +6.98 each, where #960 gives the ceiling the far walk the
+Two frames come back *darker* and six lighter, and the two that moved by more than half a luma moved for
+different reasons. The deck-edge lip pose is the furthest: **+3.19** over **19.45%** of its picture, 213,709 pixels at
++16.48 lumas each and 157,243 of them in the bottom third — the guard #974 stands up where that frame showed falling deck.
+THE STACK follows at **+1.29** over **16.99%**, 186,628 px at +7.74 each, where #960 gives the ceiling the far walk the
 floor already had. Both are rooms the replaced frames drew shallower than this build draws them.
 #421 authors a storey into that plan and #917 leaves the authored deck standing above the hall's own ceiling plane, so
 the frame this page printed showed a shallower room than the one the shipped build draws. The five ARCHIVE poses moved
@@ -120,19 +121,21 @@ from both trees — that build's scripts out of git, this checkout's own, one ha
 pixels cannot be asked — a shallow CI checkout has no history to read the other tree from — it prints `FRAME-STALE`
 naming the blobs and says the render did not run. A pass aged badly once, binding `bd2441a` while two
 render commits landed while a pass was in review, and the tool exists so it cannot age quietly again. On the tree that
-carries these frames that row reads `SHIP-BIND` for `f632d61`, the deployed page at build `f632d61` these eight frames are
+carries these frames that row reads `SHIP-BIND` for `b10dd11`, the deployed page at build `b10dd11` these eight frames are
 the picture of: all twelve blobs the page serves are byte-identical here, so these eight are this checkout's own picture
-and no re-take is owed. The pixels themselves were photographed one build earlier, off the deploy proved blob by blob to
-be `234893e`; `js/40_render.js` and `js/90_dev.js` have moved since — #952's mean-share arm, which ships switched off in
-both files — and the arbiter painted its three seats from both trees and got back byte-identical frames, which is the
-verdict that asks a re-key of the record and no second shutter (#910). That debt has come due five times, and three times
+and no re-take is owed. The pixels were photographed off that same deploy - proved blob by blob against
+`git show b10dd11:<file>` twelve for twelve before the shutter - because the verdict inherited with the previous record
+was `FRAME-MOVED`, not `FRAME-EQUIV`: three shipped merges (`js/40_render.js` #991, `js/13_mesh.js` #780, `js/20_level.js`
+and `js/30_entities.js` #953) moved since `f632d61`, and two of the arbiter's three seats painted differently, which is the
+verdict that asks for a camera rather than a re-key (#910). That debt has come due five times, and three times
 in a row a shipped renderer byte opened it, once in a file the front page had never hashed: #910 settled it for `f42f5ce` after #908 parted the bind without repainting a
 seat, #517 parted it over a row that does paint, #918 parted it again one commit later — the same blob, the crease at
 that same row — and #930 parted it once more from `js/13_mesh.js`, the character ramp this pass now shows. The arbiter is what tells those cases apart, and its two verdicts are two different
-sentences. A `FRAME-MOVED` asks for a camera, and that is what the pass that photographed these eight poses heard — six
-of the twelve blobs moved under the record it inherited and five of them paint — so it shot the eight poses below rather
-than re-keying three seats. A `FRAME-EQUIV` asks only for the record to move, which is what this pass heard: the pixels a
-reader sees are the ones these PNGs already carry, and only the build word changes. The seats the arbiter hashes are the
+sentences. A `FRAME-MOVED` asks for a camera, and that is what the pass that photographed these eight poses heard — the record it
+inherited was bound to `f632d61`, three shipped blobs had moved under it and two of three seats painted differently — so
+it shot the eight poses below off the `b10dd11` deploy rather than re-keying three seats. A `FRAME-EQUIV` would have asked
+only for the record to move, and this pass checked for one before it armed the camera: the shipped files that differ
+between the two builds are the far-edge and held-rig changes above, and they do move the seats. The seats the arbiter hashes are the
 dealt camera-0 seats, not the eight poses below, which is why the second verdict can be acted on and the first cannot be
 dismissed with it. The
 same command also prints a
@@ -173,7 +176,7 @@ Between the two builds only `js/40_render.js` moved — one blob of the twelve t
 rules about one row of one column: that row now yields for every step down rather than for a one-quantum tread (#517),
 and the crease it paints keeps a six-luma floor, so it survives a lit room (#918). The bind now hashes every script the page's own `index.html` loads rather than four
 hand-picked files, which is the hole #555 was filed for and the row above closes.
-Per frame, in the order the eight appear below, the deltas to **−0.07 / +0.03 / −0.09 / +3.14 / −0.00 / +1.03 / +0.35 / +0.43** mean luma; `recap`
+Per frame, in the order the eight appear below, the deltas to **−0.07 / +0.05 / −0.08 / +3.19 / +0.08 / +1.29 / +0.41 / +0.49** mean luma; `recap`
 computes each one from the two frames and names the row that disagrees, and a caption below repeats only its own
 number. Three frames come back darker and five lighter, and the two that moved by more than half a luma moved for
 different reasons: the furthest is the deck-edge lip pose at **+3.14** over **19.16%** of its picture, where #974's guard
@@ -205,12 +208,12 @@ census is the one figure in this set that did not move.
 ![the spawn seat on a lit datum floor, a raised band ahead with the edge of its own deck lit](docs/screens/level0-spawn.png)
 
 The spawn seat (10.5, 10.5) on a lit datum floor — the seat this build's own deal puts you in, read off the
-page rather than typed — **0 of 763 rows average below luminance 24**, no dark band left to count, mean 60.53, thirds 59.8 / 64.2 / 57.6. It is **−0.07** on the
+page rather than typed — **0 of 763 rows average below luminance 24**, no dark band left to count, mean 60.53, thirds 59.8 / 64.2 / 57.5. It is **−0.07** on the
 frame it replaces - and the reason is the paint, not the dice: the layout is **4083630493**, the signature the row these
 frames replace already named, and this instrument's audio term is the same 44100 Hz (#404), so this is the same room
-drawn by today's bytes. **16.18%** of its pixels differ from those bytes by the kept-pixel rule — 177,827 of them,
-86,022 in the top third, 86,576 in the middle and 5,229 on the deck, each of them 0.23 lumas darker while the 920,893
-under the threshold come down 0.05 each. It is a wide, shallow disagreement rather than an object in the frame: the
+drawn by today's bytes. **15.81%** of its pixels differ from those bytes by the kept-pixel rule — 173,682 of them,
+86,022 in the top third, 86,456 in the middle and 1,204 on the deck, each of them 0.29 lumas darker while the 925,038
+under the threshold come down 0.03 each. It is a wide, shallow disagreement rather than an object in the frame: the
 ceiling walk #960 put in `js/40_render.js` re-resolves the roof across the whole span, and the held rifle's own pose
 accounting for a few thousand of them is the same load-to-load disagreement #611 names. The room is the one the replaced frame showed: the deck-edge rule this build
 ships has no lip to paint from this seat, and neither had #904's stair-face tie-break or #518's floor answer. The rifle's
@@ -234,15 +237,15 @@ frame is not restated here: prop placement comes out of the deal, and this deal 
 
 The tread at the end of a run of deck, seen at (1.5, 8.5) - the seat this pass read back, `floorAt` **0.00**,
 heading π/2. **0 of 763 rows average below luminance 24**
-(mean 81.44, band means 70.9 / 88.6 / 84.8; at the tool's other bar, nothing at all).
+(mean 81.46, band means 70.9 / 88.7 / 84.8; at the tool's other bar, nothing at all).
 This deal puts no risers on this sight line, so the pose gives a long deck under a lit roof: the ashlar faces
 closing the left, a brick face running away on the right with its base line lit, and a lamp or two standing mid-frame.
 The air over the deck is dim, not empty, and this frame is
-**+0.03** on the frame it replaces -
+**+0.05** on the frame it replaces -
 which is the size of a repaint rather than of a different room: it is the same camera over ARCHIVE's 4083630493 deal,
-the deal those bytes already carried, and **0.45%** of its pixels differ from them by the kept-pixel rule — 4,947 of
-them, 2,275 in the bottom third, 2,030 in the middle and 642 in the top, rows 0 to 762 and columns 250 to 1186, +6.91
-lumas each. Its band means did not move at all: 70.9 / 88.6 / 84.8 in both frames. This is the one pose in the set with no riser on the sight line, and it came back the same
+the deal those bytes already carried, and **0.62%** of its pixels differ from them by the kept-pixel rule — 6,803 of
+them, 2,311 in the bottom third, 3,850 in the middle and 642 in the top, rows 0 to 762 and columns 0 to 1186, +8.03
+lumas each. Its band means moved by a tenth of a luma at most: 70.9 / 88.7 / 84.8 against 70.9 / 88.6 / 84.8. This is the one pose in the set with no riser on the sight line, and it came back the same
 picture: every differing pixel is the rig at the hip (#780, #892) and the load-to-load pose it carries (#611), not a
 surface being fetched differently. The faces that are in frame read
 because their own faces are lit at different values (#371, #431). There is no dark block left for this caption to count -
@@ -265,10 +268,10 @@ brick face between the eye and his feet is why that is all of him the frame retu
 rule marches past. The light falls off
 across him: the side turned toward the lamp reads brighter than the side turned away, because the face term now
 covers a body's whole light, ambient included (#371). He is posed with `e.anim` pinned to **0**: rest pose, not
-a stride (`view.js anim` gates motion). **0 of 763 rows average below luminance 24** here — and nothing under 34 either — mean 60.51, thirds 59.8 / 64.2 / 57.6, **−0.09** on the frame he replaces, and the same room the spawn seat
-above it is about. It is not a re-deal: the layout is **4083630493** again, and **16.09%** of the frame's pixels differ
-from those bytes by the kept-pixel rule — 176,766 of them, 86,255 above the horizon and 86,533 in the middle band, each
-0.32 lumas darker. The same wide shallow disagreement as the seat above it: the ceiling's far walk (#960) re-resolves the
+a stride (`view.js anim` gates motion). **0 of 763 rows average below luminance 24** here — and nothing under 34 either — mean 60.52, thirds 59.8 / 64.2 / 57.6, **−0.08** on the frame he replaces, and the same room the spawn seat
+above it is about. It is not a re-deal: the layout is **4083630493** again, and **15.96%** of the frame's pixels differ
+from those bytes by the kept-pixel rule — 175,379 of them, 86,255 in the top band and 86,487 in the middle band, each
+0.33 lumas darker. The same wide shallow disagreement as the seat above it: the ceiling's far walk (#960) re-resolves the
 roof over the span, and the character-side change since those bytes is the limb tier and the twelve-face drum in
 `js/13_mesh.js` (#954, #976). Bodies are meshes from `js/13_mesh.js`; whether one
 reads against the paint behind it at combat range is what `node tools/view.js contrast` prices (#416), and the
@@ -279,12 +282,12 @@ wall behind him in this frame is the repainted one.
 The recorded lip pose — camera **(20.5, 11.5)**, yaw **π/2**, feet on `floorAt` **2.00** — and ARCHIVE
 SUBLEVEL dealt from the same signature the row these frames replace names, so this is the same camera over the same
 room. **0 of 763 rows average below luminance 24**, and no dark band left at that
-bar (mean 69.03, band means 75.3 / 67.0 / 64.7; at the tool's other bar of 34 it counts 10 rows, an 8-row run from row
+bar (mean 69.08, band means 75.3 / 67.1 / 64.7; at the tool's other bar of 34 it counts 10 rows, an 8-row run from row
 638 - the deck in the shadow of the edge you are standing on; the frame these replace counts the same 10 rows in the
-same 8-row run from that same row). The frame is **+3.14** on the one
-it replaces - and it is one camera over the room it already showed: **19.16%** of its pixels
-differ from those bytes by the kept-pixel rule — 210,525 of them, 157,175 in the bottom third, 44,085 in the middle and
-9,265 in the top, +16.55 lumas each. The bottom third reads 64.7 where the frame this one replaces read 55.4, which is
+same 8-row run from that same row). The frame is **+3.19** on the one
+it replaces - and it is one camera over the room it already showed: **19.45%** of its pixels
+differ from those bytes by the kept-pixel rule — 213,709 of them, 157,243 in the bottom third, 47,201 in the middle and
+9,265 in the top, +16.48 lumas each. The bottom third reads 64.7 where the frame this one replaces read 55.4, which is
 the largest single band move in the set: this is #974's guard face standing over the edge this pose looks down, where
 the replaced frame painted falling deck. The deck up to the lip (#517) and the crease that keeps it in a lit room (#918)
 were already inside those bytes; what was not is the barrier the feet now stop at (#421). The wall run the lip looks down is the largest surface in this
@@ -302,13 +305,13 @@ out-shines the room behind it (#476, #491).
 The same pose the replaced row posed - (19.5, 14.5), heading **atan2(2, 1) = 1.11 rad**, feet on the datum slab at `floorAt` **0.00**, every
 one of them read back off the load that drew this frame - and on the same deal those bytes sat on, so what those bytes
 left as a pier is here a brick run with its own top edge lit (#669) and a crate's flank standing mid-frame. Frame mean
-**65.01**; **0 of 763 rows average below luminance 24**, and nothing at all under the tool's softer 34 bar, where the
-frame these replace counts nothing either. This frame is **−0.00** on the frame it
-replaces - the two agree to two decimals, and 9,044 px / **0.82%** of the picture clear the kept-pixel threshold at
-0.10 lumas each, 7,577 of them above the horizon - over the same coordinates and ARCHIVE's 4083630493 deal, the deal those bytes
+**65.09**; **0 of 763 rows average below luminance 24**, and nothing at all under the tool's softer 34 bar, where the
+frame these replace counts nothing either. This frame is **+0.08** on the frame it
+replaces - six hundredths of a luma over the whole frame and nothing like a repaint of it, and 14,326 px / **1.30%** of the picture clear the kept-pixel threshold at
+4.39 lumas each, 12,802 of them above the horizon - over the same coordinates and ARCHIVE's 4083630493 deal, the deal those bytes
 already carried. What
 crosses the middle of the frame is the underside of a floor above this one - the dark band with lit deck under it -
-which is what the room-height passes (#548, #421) put into the generator's own rooms, and and it moves the same way every other pose in this set
+which is what the room-height passes (#548, #421) put into the generator's own rooms, and it moves the same way every other pose in this set
 moves now that a ray leaving the level past the fog floor is answered with air instead of with nothing. So the surfaces the last two captions here
 explained — the floor under the lip answering the plane your ray is over rather than one further along (#518), the row at
 the edge of your own deck answering the deck instead of the boundary's wall (#517) with a crease that no longer fades in a
@@ -317,13 +320,13 @@ bright room (#918), the underside's own sheet (#886), the shadow band (#879), th
 offer for any of them. Even the held rifle's own columns (#780, #892) came back in the same place, which no other frame in
 this set managed; the two frames agree a pixel at a time, counted where
 its three channels differ by more than 18 in sum. Its top band reads 69.0
-against the middle third's 56.7. The floor under the crosshair comes off the same near-field fetch as the
+against the middle third's 57.2. The floor under the crosshair comes off the same near-field fetch as the
 spawn seat's deck, which is why it falls off across the room instead of stepping texel to texel (#467).
 
 ![the authored two-storey level from its own spawn seat](docs/screens/level3-stack.png)
 
 **THE STACK**, the hand-authored level, from its spawn seat: (1.5, 2.5) on the datum, the derived heading 0.8761, the
-route's clear leaving the HUD at **0 LEFT**, and **0 of 763 rows average below luminance 24** (mean 72.58, thirds 62.3 / 84.7 / 70.8; at the tool's other bar, no rows under 34 at all). The seat reads back at (1.5, 2.5) on `floorAt` **0.00**,
+route's clear leaving the HUD at **0 LEFT**, and **0 of 763 rows average below luminance 24** (mean 72.84, thirds 62.3 / 85.5 / 70.8; at the tool's other bar, no rows under 34 at all). The seat reads back at (1.5, 2.5) on `floorAt` **0.00**,
 heading 0.8761, and the plan it sits in is the hand-written one. The heights the replaced caption read off that plan —
 the slab over the seat, the opening the heading stops at, the span of the face crossing the middle of the frame — are
 not restated here: #421 authored a storey into this plan since those numbers were taken, and this pass read the seat,
@@ -338,15 +341,15 @@ glyphs on the minimap are the climb that gets you up there. Hand-authoring remov
 plan is written cell by cell over a 20 × 20 grid — and it also shows what is still missing:
 Whether this seat is genuinely under a second storey is a `tools/view.js volume` claim and this pass did not
 re-read it; what the frame shows is a bright band over a lit deck, which is the shape #353 is about. The vault is still
-not the darkest large surface, its band runs **61.3** against the deck's 82.7, and there is no dark block left to
+not the darkest large surface, its band runs **62.3** against the deck's 85.5, and there is no dark block left to
 count, because #495 gave the ceiling a light floor and this seat's slab top is a lit surface now. The plan is written
-cell by cell and the seat is still (1.5, 2.5), and this frame is **+1.03** on the one it replaces, the second furthest of
+cell by cell and the seat is still (1.5, 2.5), and this frame is **+1.29** on the one it replaces, the second furthest of
 the eight, and the only one that is not a story about paint. The shipped page reports layout **3132488476** at this seat
 where the replaced row named 3610925125, and that number is not a re-cut of the dice: it is an FNV fold over the height
 grid and then the floorplan (`js/90_dev.js:471`), so for a hand-written level it states the plan. #421 authored a storey
 into this plan and #917 left that deck standing above the hall's own ceiling plane, so the slab over this deck is now a
-plane of its own and the frame shows a taller room than the one it replaces. **15.55%** of the picture - 170,839 pixels,
-one in six and a half, 34,891 of them above the horizon and 132,039 in the middle band, rows 0 to 760 at +6.98 lumas
+plane of its own and the frame shows a taller room than the one it replaces. **16.99%** of the picture - 186,628 pixels,
+one in six, 34,891 of them in the top band and 147,891 in the middle band, rows 0 to 734 at +7.74 lumas
 each - is that slab and the light under it, and #960's ceiling far walk is what reaches the rows past the old fourth
 face. What
 moved between these bytes and the frame before them is otherwise the same paint as everywhere else in this set - the far
@@ -359,7 +362,7 @@ because #548 authors height in the authored cells too and this pass did not re-s
 
 **ABATOIR CORE**, the room with the most ceiling in the game, from its own arrival seat (22.5, 13.5)
 on the datum, on the bearing its own deal derives - 2.4228, since #859 retired the literal 0.6 every arrival used to be
-pinned to - and 0 hostiles left after the route's clear: **0 of 763 rows average below luminance 24** (mean 67.27, thirds 61.1 / 64.3 / 76.5; at the tool's other bar, nothing at all). The top third reads **61.1** and the bottom **76.5**: the slab over the room is still the
+pinned to - and 0 hostiles left after the route's clear: **0 of 763 rows average below luminance 24** (mean 67.33, thirds 61.1 / 64.5 / 76.5; at the tool's other bar, nothing at all). The top third reads **61.1** and the bottom **76.5**: the slab over the room is still the
 largest surface in frame and the shaded underside of it the darkest thing on it, the raised deck mid-room wears the
 lit edge of its own lip (#669), and the crates on the deck sit nearer their room's own
 value than any frame here showed before (#479, #491). This frame and the next are one
@@ -368,13 +371,13 @@ a stream (`js/90_dev.js:21-22`) - because the two rows of one level have to name
 numbers: this
 level's deal is **2343219222**, the signature the row these frames replace already names, so the two frames are an A/B of
 the shipped changes since those bytes and not of the dice (#420, #421). The seat, the bearing and the room all held, and
-that is what makes this pair readable as a picture change: the delta here is **+0.35**, over **9.75%** of the frame's
-pixels — 107,157 of them, 65,363 in the top third along the slab that crosses the roof, 40,885 in the middle and 909 in
-the bottom, +4.13 lumas each — so the room is the same room and the slab over it is drawn lighter than it was while the
+that is what makes this pair readable as a picture change: the delta here is **+0.41**, over **10.49%** of the frame's
+pixels — 115,296 of them, 65,362 in the top third along the slab that crosses the roof, 49,025 in the middle and 909 in
+the bottom, +4.16 lumas each — so the room is the same room and the slab over it is drawn lighter than it was while the
 deck under it pays. ABATOIR CORE was the one sector whose authored `ceilLead` (#794) moved a still,
 and that term was already inside the bytes this pass replaces; what moved since is #495, which lets this room spend luma
-on its own roof out of its deck — the kept pixels along the slab come up 4.13 lumas each and the 991,563 under the
-threshold go 0.06 each the other way. A held room with its light re-budgeted: the same room, a brighter roof. A held room is worth nothing at all in aggregate and a one-hundred-and-seventieth
+on its own roof out of its deck — the kept pixels along the slab come up 4.16 lumas each and the 983,424 under the
+threshold go 0.03 each the other way. A held room with its light re-budgeted: the same room, a brighter roof. A held room is worth nothing at all in aggregate and a one-hundred-and-seventieth
 of it in pixels; the layout field is what says so.
 What the middle of this frame answers with is the point for #616: past the draw radius a pixel now reads the material
 its own ray crossed, at the mip that footprint spans, so the far half of ABATOIR is stone going into the air colour
@@ -388,11 +391,11 @@ prices the ceiling share and the slab-to-deck ratio; the frame itself only shows
 
 The same seat on the same deal, held on its own dealt heading and tilted up by a quarter of the raster height (`BH*0.25`,
 read back as pitch 89.8): **0 of 763 rows average below luminance 24**, with nothing under 34
-either (mean 64.03, thirds 59.6 / 71.9 / 60.6, **+0.43** on the frame it replaces).
-**120,626** of its pixels clear the kept-pixel threshold — 10,205 in the top third, 91,396 in the middle and 19,025 in
-the bottom — and they are the roof: its band reads 71.9 where the frame this one replaces measured 70.8, and the top
+either (mean 64.09, thirds 59.6 / 72.1 / 60.6, **+0.49** on the frame it replaces).
+**128,744** of its pixels clear the kept-pixel threshold — 10,205 in the top third, 99,294 in the middle and 19,245 in
+the bottom — and they are the roof: its band reads 72.1 where the frame this one replaces measured 70.8, and the top
 third 59.6 against 59.3. #960 gives the ceiling the far walk the floor already had, so the rows past the old fourth face
-answer the slab instead of the wash, and the other 978,094 pixels came up 0.05 of a luma each with them. The seat reads back at (22.5,
+answer the slab instead of the wash, and the other 969,976 pixels came up 0.09 of a luma each with them. The seat reads back at (22.5,
 13.5) on `floorAt` **0.00**, and the pose is the same tilt the replaced row took - `DEV.cam(P.x, P.y, undefined, P.ang,
 BH*0.25)` - so the two frames stay comparable pose for pose, the heading coming from this build's own deal rather than
 from the literal #859 retired. That is also why this caption names no fitting: the solve the
