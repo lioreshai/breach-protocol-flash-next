@@ -1,5 +1,62 @@
 # Changelog
 
+## [v1.4.41] - 2026-12-05
+
+### Changed
+
+- **A storey's far edge stops tearing into a black staircase** (#941, PR #991). Look along the far edge of
+  a mezzanine or an upper deck and the top of the frame used to break into a comb of near-black steps one
+  cell wide, where the shaded underside band ended and the deck or open air beyond it began. The shortcut
+  that paints what a ray crossed far away was paying back *less* light than the distance wash it replaced,
+  and it fired on a per-cell test, so the shortfall lined up with the grid and read as holes rather than
+  shadow. That arm can now only add light: it may never deliver less than the wash the row had already
+  solved for the same pixel. Both copies of the ground-pixel body carry the floor, so off-screen and
+  deferred columns agree with the ones on screen. At this build the far-edge row reports no pixel of the
+  top 45 % of the frame delivered under luma 1.5 at the two seats checked here. Honest remainder: the edge
+  still *steps* — the geometry resolves to whole cells, so the boundary zig-zags, worst column to column
+  by more than 130 px at those two seats. This release removes the black, not the stair-step, and #941
+  stays open for the latter.
+- **The rifle's off-hand fingers curl onto the handguard they hold** (#780, PR #999). At the hip the
+  support hand's finger and knuckle row hung in the air just below the part its own fist was gripping. It
+  now wraps up onto the guard's near face, which is what an underhand grip on a round handguard actually
+  does. Contact rises from 73.6 % to 74.6 % of the hand's visible surface while the surface itself grows,
+  and that pairing is the control: the hand was placed *onto* the metal, not hidden inside it. The pistol
+  and shotgun emit byte-for-byte the geometry they did before, and the whole row collapses to the fist's
+  axis at full aim-down-sights, so the sight picture is untouched by construction. What it does not buy:
+  the rifle's remaining 25 % of hand surface is wrist and back-of-hand mass below and outboard of the
+  receiver, which is a further increment rather than another millimetre.
+
+### Fixed
+
+- **A grenade and its blast stop at the edge you can see** (#953, PR #973). A grenade thrown at a raised
+  slab flew straight through the face the frame paints as a wall, the one your feet refuse and a shot
+  stops at, and its arc then snapped to the floor on the far side. Its blast failed the other way round:
+  damage was gated on a two-dimensional floor-height difference, so a full-height riser cancelled the shock
+  for everyone on both sides, while a same-floor boundary with a slab drawn over it in the ceiling let the
+  shock walk straight through. Both consumers now ask the same stored question about the boundary a body
+  crosses — deck, tread, walk-off lip or face — which is the question the eye, the feet and the bullet
+  already ask, and a body already above the higher lip still carries on over it. A flat level is inert by
+  construction, so nothing changes there. A railed lip now lets the blast through exactly as the identical
+  open lip does, so a post you can see through no longer switches the shock off.
+
+### What else is in this release
+
+Six PRs merged since v1.4.40 and three of them moved a shipped pixel: #991, #999 and #973, all above.
+#975 re-armed and priced an off-by-default A/B for the thin dark strings a dark deck combs into at a
+shallow angle, and it ships switched off, so the picture is unchanged — it also removed two dead terms and
+made the dev console's `gndmean` report what the build runs instead of quietly switching the build when you
+ask. #980 and #981 changed only what the diagnostic renderer prints. Every blocking check in CI is green at
+the exact head this release is prepared from.
+
+### Still open
+
+The front-page frames are older than this build: `docs/screens` last moved on 28 November, so they still
+show the six-sided drum that v1.4.40 rounded and the torn far edge fixed here. The re-take off the deployed
+build is #986, still in review as PR #994. Two of the three fixes keep their issues open on purpose — #941
+for the geometric step behind the far edge, #953 for the edge question raised further — and the deck
+strings (#952) are still shipped: the shape that would remove them flattens the diagnostic's own control
+harder than it flattens the frame, so it remains an A/B and not a look.
+
 ## [v1.4.40] - 2026-12-04
 
 ### Changed
