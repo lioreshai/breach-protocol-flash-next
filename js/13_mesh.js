@@ -696,6 +696,16 @@ const MESH = (function () {
        even number of periods on every axis and the part's mean cannot move. Bodies and props leave it 0
        and their vertex streams are byte-identical. */
     this.wg = 0;
+    /* #954 THE RING'S OWN STAVE COUNT, decoupled from the tube's face count. On a prop tube the ring's
+       seam period used to be derived FROM the face count (`RING = max(nr, round(ra*PI*PS_CYC/nr)*nr)/PS_CYC`
+       in `tube`), so raising a drum's silhouette sides also re-printed its surface: at the barrel's radius
+       the snap always lands on `nr`, which makes stave count == face count, and 12 faces came wrapped in 12
+       staves (stave arc 0.257 -> 0.128, face grain 2.48x the deck - the zebra #533 refuses). This register
+       says how many staves the seam carries AROUND the ring regardless of how many flat faces the prism is
+       built with, so a drum can round its outline without touching its surface. It defaults to 0, meaning
+       "as today: follow the face count", which leaves every other tube in the game byte-identical; the only
+       part that authors it is the barrel's stave band. */
+    this.rn = 0;
     /* #562 the VERTEX SPANS that the HAND region covers, as [start, end) pairs, and it is a list of ranges
        rather than another per-vertex register so that nothing a body or a prop builds changes: `vHand`
        brackets each region it emits and `wBuild` is the only reader, which turns it into one byte per vertex
@@ -865,7 +875,11 @@ const MESH = (function () {
       RING = kp * half / WS_CYC;                                          // coord ramp over the half ring, metres
     } else if (this.rg) {
       const nr = this.ns || NS; half = nr / 2;
-      RING = Math.max(nr, Math.round(ra * Math.PI * PS_CYC / nr) * nr) / PS_CYC;    // periods round the ring, in authored units
+      /* #954 the stave count is the part's OWN authored number (`rn`), not a consequence of how many faces
+         the prism has. `sn` defaults to `nr`, so a part that authors no `rn` - every body, every other
+         prop, the whole rig - gets the shipped snap and a byte-identical vertex stream. */
+      const sn = this.rn || nr;
+      RING = Math.max(sn, Math.round(ra * Math.PI * PS_CYC / sn) * sn) / PS_CYC;    // periods round the ring, in authored units
       const per = Math.abs(bx - ax + (by - ay) * this.rgY + bz - az) * PS_CYC;      // periods the axis term spans
       const af = per < 1.5 ? 0 : Math.max(2, 2 * Math.round(per / 2)) / per;
       sva = ax + az + ay * this.rgY * af; svb = bx + bz + by * this.rgY * af;
@@ -974,15 +988,27 @@ const MESH = (function () {
        tell "in front of the prop" from "inside the prop" (#212). */
     barrel(b) {
       const RED = [120, 46, 30], RIM = [74, 30, 22], YEL = [160, 128, 24], MET = [150, 156, 164];
-      b.rg = 1; b.rgY = PS_HCYC;                      // #533: the staves are the surface; the hoops stay flat
+      /* #954 THE DRUM IS A CYLINDER, NOT A HEXAGON. The whole barrel moves from six faces to twelve, which
+         is the outline the issue names - at play ranges a six-sided drum presents a flat card, and no amount
+         of shading rounds a silhouette made of six. What does NOT move is the surface: the stave band keeps
+         its authored six staves through `rn`, because on this drum the seam period and the face count used
+         to be the same number. Priced by editing the two counts and running the real props probe against
+         each tree (see the table on #954): 12 faces + 6 authored staves holds the face grain at the shipped
+         1.45x the deck and the lit-flank census at the shipped count, where 12 faces with the staves left
+         following the faces halves the stave arc and takes the grain to 2.48x. Eight sides is refused: at 8
+         the faces land on the very 45-degree bearings the probe's turn census walks, and the drum stops
+         moving its lit flank at all - the flat card, back again. */
+      b.ns = 12;
+      b.rg = 1; b.rgY = PS_HCYC; b.rn = NS;           // #533: the staves are the surface; the hoops stay flat
       b.tube(0, 0.03, 0, 0, 0.50, 0, 0.225, 0.245, RED);       // the staves, bulging at the bilge
       b.tube(0, 0.50, 0, 0, 0.93, 0, 0.245, 0.215, RED);
-      b.rg = 0; b.rgY = 0;
+      b.rg = 0; b.rgY = 0; b.rn = 0;
       b.tube(0, 0.27, 0, 0, 0.33, 0, 0.255, 0.255, RIM);       // the two hoops
       b.tube(0, 0.66, 0, 0, 0.72, 0, 0.25, 0.25, RIM);
       b.tube(0, 0.42, 0, 0, 0.55, 0, 0.25, 0.25, YEL);         // the hazard band
       b.tube(0, 0.90, 0, 0, 0.97, 0, 0.225, 0.20, RIM);        // the lid
       b.box(0, 0.95, 0.11, 0.045, 0.02, 0.045, MET);           // the bung on it
+      b.ns = 0;                                              // the register is per-BUILDER: hand it back
       return b;
     },
     crate(b) {
@@ -1369,6 +1395,44 @@ const MESH = (function () {
     shotgun: [[-0.040, 0.020, 0], [0.025, 0.016, -0.010]],
     rifle:   [[-0.012, 0.020, 0], [-0.002, 0.018, -0.012]],
   };
+  /* #780 THE RIFLE'S FINGER ROW REACHES ONTO THE PART ITS OWN FIST HOLDS, and it is the last of the three
+     weapons #741 seated but did not model. The rifle's support fist is ON the handguard (the #741 seat
+     above) and its `grip` row still printed `debt to a full grip 26 %` at `main` `f632d61` - about a quarter
+     of the hand's visible surface touching no metal within the row's own 8 device px, centroid 541,312, the
+     bottom-right corner of the raster, which is where a row of fingers hanging in air projects.
+     WHY THE DEBT SITS THERE IS ARITHMETIC, not placement: the row stacks along y (stacking along z was
+     measured to project one prism, not four), 12.8 mm apart, so four fingers span 38.4 mm around the hand's
+     own axis at the hip anchor y = -0.020 - a band from y -0.039 to -0.001. The handguard's prism is centred
+     at y -0.004 with a 20 mm radius, so its lowest surface is y -0.024: the two lower fingers (y -0.039 and
+     -0.026) clear the part entirely and their knuckle heads with them, and the two upper ones wrap it. The
+     fist cannot simply be lifted, because #780's own earlier pass ruled that dial out (fist paint 963 -> 899
+     / 847 px: the share rises because there is less hand to place), and `VMGRIP.rifle[1]` moved along x was
+     measured to slide ~200 px of hand BEHIND the handguard - hiding, not gripping.
+     So the term below moves the FINGER AND KNUCKLE ROW inside the hand, not the hand: the wrist, the fist
+     tube and the back of the hand keep #741's anchor, while the fingers that must touch the metal curl up
+     onto the guard's near-lower face - anatomically what an underhand grip on a round handguard does: the
+     wrist stays under the part and the fingers come up the face of it.
+     WHAT IT MEASURES, `node tools/view.js viewmodel` at raster 601x338 in ONE run: rifle `grip` on-weapon
+     2721 -> 2775 px of a hand surface 3697 -> 3719 (73.6 -> 74.6 %, printed debt 26 -> 25 %) - the SURFACE
+     RISES with the contact, which is the control that says the hand was placed ONTO the part rather than
+     hidden in it - and `rounds` 1172 -> 1122 px, still MET against its own 1117 px bar. THE SWEEP, measured
+     with `JSDIR=` variant trees rather than argued: 12 mm up / 4 mm forward 74.4 % with rounds 1141; 22 mm up
+     with no forward term 74.6 % but rounds 1117, ONE px UNDER its bar; 20 mm up / 14 mm forward 74.5 % with
+     rounds 1104, NOT MET; the same row slid OUTBOARD along x printed 74.6 % with the hand surface DOWN 43 px,
+     which is hiding, the direction this issue rules out. The entry below buys the most contact for the most
+     `rounds` margin. WHAT IT DOES NOT BUY: the clear mass barely moves (332 -> 328 px) and its centroid stays
+     near 543,312, so the rifle's remaining 25 % of hand surface is wrist and back-of-hand mass below and
+     outboard of the receiver, not fingers in air - a second increment, not another millimetre. Every term
+     still carries `fs = fing * s`, so at `ads = 1` `fs` is 0, the whole row collapses
+     onto the fist's axis exactly as before, and the sight picture builds the bytes `sight` and `flatparity`
+     record - this is hip-only by construction, not by a ramp that happens to reach 1.0. Per kind AND per hand
+     like `VMGRIP`, no fallback: the pistol and shotgun entries are ZERO, so those two builds emit byte-for-byte
+     the geometry they emitted before and their rows cannot move. */
+  const VMFINGSEAT = {
+    pistol:  [[0, 0, 0], [0, 0, 0]],
+    shotgun: [[0, 0, 0], [0, 0, 0]],
+    rifle:   [[0, 0, 0], [0, 0.019, 0.010]],
+  };
   /* NO fallback by kind. This used to read `VMGRIP[b.kind] || VMGRIP.pistol`, and the `|| pistol` half
      was a load-bearing bug: `kind` is stamped by `wBuild` only, so shotgun and rifle geometry built by
      `weaponRaw` (the probe hook) or by the boot drift detector below carried the PISTOL's support-hand
@@ -1484,6 +1548,12 @@ const MESH = (function () {
        with the ADS ramp cannot be served to the wrong pose by the geometry cache (#186's rule). */
     if (fing > 0) {
       const fs = fing * s;
+      /* #780 the row's own seat (see `VMFINGSEAT`): zero for the strong hand and for the pistol and shotgun,
+         and multiplied by `fs`, so it is exactly zero at `ads = 1` and cannot move the sight picture. */
+      const fseat = VMFINGSEAT[b.kind];
+      if (!fseat) throw new Error('MESH: view-model builder carries no weapon kind for the finger-row seat (stamp it at the VMGEO call site)');
+      const fq = fseat[back ? 1 : 0];
+      const fx = x + fq[0] * fs, fy0 = y + fq[1] * fs, fz = z + fq[2] * fs;
       /* #780 THE KNUCKLE ROW IS SET BY THE LENS, NOT MIRRORED BY THE HAND.
          Both terms above carry `const w = back ? -1 : 1`, so the support hand's row was the STRONG hand's
          row reflected: the strong hand sits outboard (x + 0.016 on the pistol) and its mirrored head at
@@ -1498,18 +1568,18 @@ const MESH = (function () {
          `back`-gated offset, NOT a per-kind one, and every term still carries `fs = fing * s`, so at
          `ads = 1` the row is not emitted at all and the sight picture builds the bytes `sight` and
          `flatparity` record. */
-      const kx = x - (back ? 0.0135 : 0.0245) * fs;    // the head's near face, 10.5 mm proud of the fist tube
-      const kx2 = x - (back ? 0.0115 : 0.0225) * fs;   // and its far end, 2 mm back toward the hand's axis
+      const kx = fx - (back ? 0.0135 : 0.0245) * fs;    // the head's near face, 10.5 mm proud of the fist tube
+      const kx2 = fx - (back ? 0.0115 : 0.0225) * fs;   // and its far end, 2 mm back toward the hand's axis
       for (let k = 0; k < 4; k++) {
         const fy = (k - 1.5) * 0.0128 * fs;             // the pitch: 12.8 mm, wider than a finger
         /* The knuckle head, on the eye side of the back-of-hand barrel and 4.6 mm proud of its old surface.
            Same pitch as the finger it belongs to, so the four heads and the four fingers are one row of
            masses and not two; 9.2 mm of head against a 12.8 mm pitch leaves a 3.6 mm gap between knuckles,
            which at the hip's own ~5.7 mm / 8 px is about 5 device px of the part showing between them. */
-        b.tube(kx, y + fy + 0.0035 * fs, z - 0.0225 * fs,
-          kx2, y + fy + 0.0030 * fs, z - 0.0155 * fs, 0.0048 * fs, 0.0042 * fs, VW.skin);
-        b.tube(x - w * 0.0205 * fs, y + fy + 0.0035 * fs, z - 0.0205 * fs,
-          x + w * 0.0060 * fs, y + fy - 0.0025 * fs, z - 0.0155 * fs, 0.0038 * fs, 0.0030 * fs, VW.skin);
+        b.tube(kx, fy0 + fy + 0.0035 * fs, fz - 0.0225 * fs,
+          kx2, fy0 + fy + 0.0030 * fs, fz - 0.0155 * fs, 0.0048 * fs, 0.0042 * fs, VW.skin);
+        b.tube(fx - w * 0.0205 * fs, fy0 + fy + 0.0035 * fs, fz - 0.0205 * fs,
+          fx + w * 0.0060 * fs, fy0 + fy - 0.0025 * fs, fz - 0.0155 * fs, 0.0038 * fs, 0.0030 * fs, VW.skin);
       }
     }
     b.box(x - w * 0.025 * s, y - 0.013 * s, z, 0.0035 * s, 0.0035 * s, 0.022 * s, VW.skinD);
