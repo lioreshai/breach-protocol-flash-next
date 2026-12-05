@@ -15,9 +15,9 @@ ref	alt	PIT-MEAN	num	0.289 0.347 0.310 0.316
 ref	alt	SEAT-DARK	num	1.6 4.4 2.7 2.0
 ref	anim	NECK-BAND	num	4.8 2.7 3.4
 ref	anim	NECK-TUBE	num	41 43.2 40
-ref	bands	SEAM-FRAME	md5	38bc00939233ff8a733e1f9ca15cb0b4 bcb9e53f20bb652bdeca30d3820aa488 535ffe0b10090891b7ddd129a83c9a75 279452093654bfcfa9fd6e1c4dba8eeb
+ref	bands	SEAM-FRAME	md5	14a5c8c28c78b93b2ee8d4811b99c9ab a5a8f1631228c4787c2f457fc7e042de 75e05cc9c6639b521f710bbdbb28d238 d33d2d29e6e7029962c47164fa33493e
 ref	contrast	TORSO-DL	num	1.40 1.64 1.61
-ref	cull	CZBAND	crc32	0x260c6854 0x7433cc2c 0xb333f160 0x2a19fa6a
+ref	cull	CZBAND	crc32	0x98bdcf50 0x2339f964 0xb90c3490 0xee32f57c
 ref	cull	CZBAND-LIGHT	crc32	0x81b1a1a0 0xea072c48 0xdef07ed8 0x584b34cc
 ref	exposure	MEDIAN	num	76 84 69 93
 ref	exposure	SPAWN	num	74 64 76 58 73 67 79 93
