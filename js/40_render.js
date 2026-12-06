@@ -913,6 +913,17 @@ let SLABUND = 1;
    underside's OWN fetch A/B is `SOFFAX = 0` in a running page, which keeps the sheet and puts the point
    sample back. Both copies of the ground pixel body carry it, as AGENTS.md charges. */
 let SOFFAX = 1;
+/* #421 THE RIB'S AXIS AND PHASE, AND THE A/B THAT PROVES THEY ARE READ. `SOFFRIB_AXIS = 0` puts the
+   world-aligned sheet back on BOTH copies of the ground pixel body - both terms, the transpose AND the
+   half-period phase, so the knob-down build is main's byte-for-byte picture and not main's sheet shifted
+   half a joist. It is NOT the issue's falsifier - `SLABUND = 0` is, because that is the build where the
+   underside fetches the level's ceiling sheet and a material clause must score zero there. This knob
+   answers a narrower question: does the axis term move any pixel at all on this deal (it cannot on a flat
+   level, and it cannot where every deck in reach lies on a y side). Measured, because a claim about what a
+   knob reverts is a claim about bytes: with the knob down at this head `flatparity`, `bands` and
+   `exposure` reproduce the recorded values exactly, and with it up the moved rows are the underside
+   frames named in PR #988. */
+let SOFFRIB_AXIS = 1;
 const visAt = d => 1 / (1 + d * d * 0.010) + 0.06 * Math.exp(-d * 0.06);
 const fogAt = d => clamp(1 - visAt(d), 0, 1);
 const clampi = v => v < 0 ? 0 : v > 255 ? 255 : v | 0;
@@ -1228,6 +1239,21 @@ let MIPAX = 1, MIPAR = 4;
    none of them adds a THIRD copy of the ground pixel body: a switch shows up as a zero slope, a zero
    offset or one fewer load, not as a new loop. */
 let GJIT = 1, GLRP = 1, GNDAX = 1, AXMIN = 1, GLC = null, GNDFT = 1, GNDRO = 1, GNDFB = 1, GNDOF = 1, GNDNB = 1;
+/* #989 - THE WALL FACE'S OTHER FOOTPRINT AXIS. `WTAX` carries the ANGLE a face is seen at into the wall
+   fetch. Until now `castWalls` chose its mip from the screen scale at the PERPENDICULAR distance only
+   (`hpx = BH / perp`), which knows the depth of the hit and nothing about the direction the ray arrived
+   from: on a face nearly parallel to the ray one screen column walks many texels ALONG the sheet while
+   the selection still reads the pixel as magnified, and the bilinear's four taps cannot average a pattern
+   that fine. What the pixel actually covers is two footprints - metres per screen ROW (what `hpx` gives)
+   and metres per screen COLUMN measured along the face - and the ground pass has carried that pair since
+   #19 take fourteen (`GNDAX`); the wall fetch is this issue's remaining surface.
+   `WTAX` = 0 is the selection this shipped with, and it is byte-identical on every face whose along-face
+   footprint is NOT the long axis, which is every face-on wall of every flat level: the term is dead
+   there by construction, not by a threshold. `DEV.set('wallax', 0)` is the same A/B in a running page.
+   `WTAXMIN` is the floor of the ratio: below it the along-face term stops deepening the mip, so a ray
+   exactly parallel to a sheet - where the fetch is answering for an infinite strip of it - cannot fall
+   through the bottom of the chain into the mean. */
+let WTAX = 1, WTAXMIN = 0.06;
 /* #375 the ROW copy's half of the off-map light rule, on its own switch so a probe can build the
    one-copy arm: GNDOF is the rule in both copies, GNDOFR=0 with GNDOF=1 is the build PR #453 shipped -
    groundPixel sampling the field, castGround's off-map crossing branch still paying bare ambient. */
@@ -2658,6 +2684,8 @@ function castGround(flash, fcR, fcG, fcB) {
        line of the term below. Second copy: groundPixel. */
     const sRow = cskOn ? soffAt(mw) : null;
     const sTd = sRow ? sRow.data : null, sW = sRow ? sRow.w : 1, sWm = sW - 1, sMh = sRow ? sRow.h - 1 : 0;
+    const sPh = sRow ? (sW / (2 * SOFFJOIST_CYC)) | 0 : 0;   // #421: HALF a joist period, in this level's
+    //  texels - the rib's PHASE offset. See SOFFRIB_AXIS at its use in the row body and in groundPixel.
     /* Which texture axis the ROW walks, in texels: ms scales both terms equally, so comparing the world
        deltas compares the texel deltas. The fetch lerps along this one (#19 take three). */
     const ftV = Math.abs(wys) >= Math.abs(wxs) ? 1 : 0;
@@ -3103,9 +3131,35 @@ function castGround(flash, fcR, fcG, fcB) {
          With the joist in the sheet, the wash and the chain filter it the way they filter the roof.
          Second copy: groundPixel. */
       if (sTd !== null && und) {
-        const s0 = sTd[ty * sW + tx];
-        const s1 = ftV ? sTd[((ty + 1) & sMh) * sW + tx] : sTd[ty * sW + ((tx + 1) & sWm)];
-        const sf = ftV ? ufy : ufx;
+        /* #421 THE RIB RUNS AT THE DECK, NOT AT THE WORLD AXES (the product decision on this issue).
+           The sheet's joists are lines of constant texel-u, and the address above is world-aligned, so
+           every underside in every frame carried ribs running along the same world axis at the same
+           phase as the roof's own structure - "the ceiling's pattern, somewhere else", which is the
+           complaint the issue was filed from, and the reason the two straight-up poses separated by only
+           12.6 and 2.7 luma. So the sheet is read TRANSPOSED where the mask says the deck that owns this
+           plane stands on an x side (bits 1|3 of `MAP.ceilSlab`, the same bytes the lit lip and the
+           census's look-up heading already read), and PHASED by half a joist period where it stands on
+           the negative side of the axis the ribs run along. Two slabs whose decks lie on opposite sides
+           of a room are then lined differently, which is the cue that says WHERE the storey is.
+           Both terms are a PERMUTATION of the same texels - a transpose is a relabelling of the grid and
+           a half-period shift is a cyclic one - so the pattern's mean, its mip carry and every band
+           mean, seeded median and ORDER/ABOVEBLACK ratio are exactly what they were. Only which texel
+           each underside pixel reads moves. `und` is zero on a flat level and for every floor pixel, so
+           a flat frame runs no line of this and `flatparity` stays bit-exact.
+           `SOFFRIB_AXIS = 0` is the A/B back to the world-aligned sheet, in BOTH copies (AGENTS.md: the
+           duplication is the price of the row loop's registers - change one copy and you have changed
+           the other). The falsifier the issue asks for stays `SLABUND = 0`, which is the pre-#421
+           picture, and the sheet itself stays `soffAt`'s grid-matched level so the fetch filters
+           transfer unchanged. */
+        const qS = SOFFRIB_AXIS && (und & 10) ? 1 : 0;        // 10 = bits 1|3: the deck lies on +-x
+        const qP = SOFFRIB_AXIS && (und & (qS ? 8 : 16)) ? sPh : 0;  // the half-period offset, on the SAME
+        //  knob: knob down must be main's address, not main's sheet shifted. -x when transposed, else -y
+        const qU = ((qS ? ty : tx) + qP) & sWm;
+        const qV = qS ? tx : ty, qA = qS ? 1 - ftV : ftV;     // which texel axis the ROW walks
+        const s0 = sTd[qV * sW + qU];
+        const s1 = qA ? sTd[((qV + 1) & sMh) * sW + qU] : sTd[qV * sW + ((qU + 1) & sWm)];
+        const sf = ftV ? ufy : ufx;   // the stepped axis's own fraction: it swaps with the axis, so it
+        //  reads the same either way (swapping BOTH the axis and its fraction is a no-op on the lerp).
         cr = (s0 & 255) + ((s1 & 255) - (s0 & 255)) * sf;
         cg = (s0 >> 8 & 255) + ((s1 >> 8 & 255) - (s0 >> 8 & 255)) * sf;
         cb = (s0 >> 16 & 255) + ((s1 >> 16 & 255) - (s0 >> 16 & 255)) * sf;
@@ -3118,14 +3172,15 @@ function castGround(flash, fcR, fcG, fcB) {
            groundPixel. */
         if (SOFFAX) {
           if (axOn) {
-            const sA = sTd[((ty - oyi) & sMh) * sW + ((tx - oxi) & sWm)];
-            const sB = sTd[((ty + oyi) & sMh) * sW + ((tx + oxi) & sWm)];
+            const qX = qS ? oyi : oxi, qY = qS ? oxi : oyi;   // the footprint's long axis, in sheet axes
+            const sA = sTd[((qV - qY) & sMh) * sW + ((qU - qX) & sWm)];
+            const sB = sTd[((qV + qY) & sMh) * sW + ((qU + qX) & sWm)];
             cr = cr * 0.5 + (sA & 255) * 0.25 + (sB & 255) * 0.25;
             cg = cg * 0.5 + (sA >> 8 & 255) * 0.25 + (sB >> 8 & 255) * 0.25;
             cb = cb * 0.5 + (sA >> 16 & 255) * 0.25 + (sB >> 16 & 255) * 0.25;
           } else if (nbOn) {
-            const s2 = ftV ? sTd[ty * sW + ((tx + 1) & sWm)] : sTd[((ty + 1) & sMh) * sW + tx];
-            const s3 = sTd[((ty + 1) & sMh) * sW + ((tx + 1) & sWm)];
+            const s2 = qA ? sTd[qV * sW + ((qU + 1) & sWm)] : sTd[((qV + 1) & sMh) * sW + qU];
+            const s3 = sTd[((qV + 1) & sMh) * sW + ((qU + 1) & sWm)];
             const sg = ftV ? ufx : ufy;
             cr += (((s2 & 255) - (s0 & 255)) + (((s3 & 255) - (s2 & 255)) - ((s1 & 255) - (s0 & 255))) * sf) * sg;
             cg += (((s2 >> 8 & 255) - (s0 >> 8 & 255)) + (((s3 >> 8 & 255) - (s2 >> 8 & 255)) - ((s1 >> 8 & 255) - (s0 >> 8 & 255))) * sf) * sg;
@@ -3950,6 +4005,7 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
      it directly. `csk` is null on every floor row, so a floor pixel and a flat level run no line of it. */
   const sRow = csk !== null ? soffAt(mw) : null;
   const sTd = sRow ? sRow.data : null, sW = sRow ? sRow.w : 1, sWm = sW - 1, sMh = sRow ? sRow.h - 1 : 0;
+  const sPh = sRow ? (sW / (2 * SOFFJOIST_CYC)) | 0 : 0;   // #421, second copy: half a joist period
   /* #19 take fifteen, the DEFERRED copy: this pixel's own mip, so its own F and its own walk. Same
      rule, same arithmetic, second copy - AGENTS.md counts the duplication as the price of the row loop's
      registers. Weights sum to 1: level k carries min(1,1/F), level k+j carries the strip its texel can
@@ -4113,8 +4169,19 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
      both copies (#19) and only the near and mid field is re-materialised. */
   if (sTd !== null && csk !== null && inMap && csk[cIdx]) {
     const sV = Math.abs(gMCys) >= Math.abs(gMCxs) ? 1 : 0;   // this pixel's OWN short axis, second copy
-    const s0 = sTd[ty * sW + tx];
-    const s1 = sV ? sTd[((ty + 1) & sMh) * sW + tx] : sTd[ty * sW + ((tx + 1) & sWm)];
+    /* #421, SECOND COPY (AGENTS.md: change one copy and you have changed the other): the rib's AXIS and
+       PHASE read the same derived bits as the row body - the side the deck stands on, bits 1-4 of
+       `MAP.ceilSlab`. See SOFFRIB_AXIS at its definition for the claim and the A/B. A transpose and a
+       cyclic half-period shift are both PERMUTATIONS of the same sheet's texels, so the plate's mean,
+       its mip carry and every band mean are exactly what they were; only which texel a pixel reads
+       moves. The lerp fractions stay with the world axis being stepped, so they do not move with qS. */
+    const qu = csk[cIdx];
+    const qS = SOFFRIB_AXIS && (qu & 10) ? 1 : 0;
+    const qP = SOFFRIB_AXIS && (qu & (qS ? 8 : 16)) ? sPh : 0;   // second copy: same knob gates both terms
+    const qU = ((qS ? ty : tx) + qP) & sWm;
+    const qV = qS ? tx : ty, qA = qS ? 1 - sV : sV;
+    const s0 = sTd[qV * sW + qU];
+    const s1 = qA ? sTd[((qV + 1) & sMh) * sW + qU] : sTd[qV * sW + ((qU + 1) & sWm)];
     const sf = sV ? ufy : ufx;
     cr = (s0 & 255) + ((s1 & 255) - (s0 & 255)) * sf;
     cg = (s0 >> 8 & 255) + ((s1 >> 8 & 255) - (s0 >> 8 & 255)) * sf;
@@ -4125,14 +4192,15 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
        raster above it. Second copy. */
     if (SOFFAX) {
       if (axOn) {
-        const sA = sTd[((ty - oy) & sMh) * sW + ((tx - ox) & sWm)];
-        const sB = sTd[((ty + oy) & sMh) * sW + ((tx + ox) & sWm)];
+        const qX = qS ? oy : ox, qY = qS ? ox : oy;            // #421, second copy: same swap, same rule
+        const sA = sTd[((qV - qY) & sMh) * sW + ((qU - qX) & sWm)];
+        const sB = sTd[((qV + qY) & sMh) * sW + ((qU + qX) & sWm)];
         cr = cr * 0.5 + (sA & 255) * 0.25 + (sB & 255) * 0.25;
         cg = cg * 0.5 + (sA >> 8 & 255) * 0.25 + (sB >> 8 & 255) * 0.25;
         cb = cb * 0.5 + (sA >> 16 & 255) * 0.25 + (sB >> 16 & 255) * 0.25;
       } else if (GNDNB && GNDAX) {
-        const s2 = sV ? sTd[ty * sW + ((tx + 1) & sWm)] : sTd[((ty + 1) & sMh) * sW + tx];
-        const s3 = sTd[((ty + 1) & sMh) * sW + ((tx + 1) & sWm)];
+        const s2 = qA ? sTd[qV * sW + ((qU + 1) & sWm)] : sTd[((qV + 1) & sMh) * sW + qU];
+        const s3 = sTd[((qV + 1) & sMh) * sW + ((qU + 1) & sWm)];
         const sg = sV ? ufx : ufy;
         cr += (((s2 & 255) - (s0 & 255)) + (((s3 & 255) - (s2 & 255)) - ((s1 & 255) - (s0 & 255))) * sf) * sg;
         cg += (((s2 >> 8 & 255) - (s0 >> 8 & 255)) + (((s3 >> 8 & 255) - (s2 >> 8 & 255)) - ((s1 >> 8 & 255) - (s0 >> 8 & 255))) * sf) * sg;
@@ -4710,6 +4778,8 @@ function castWalls(flash, fcR, fcG, fcB) {
      compares on a column whose face bodies already cost hundreds of rows, and no threshold reads them. */
   MAP.faceMulti = 0; MAP.faceCap = 0; MAP.faceMax = 0; MAP.faceSkip = 0;
   const stepBase = 2 / BW;
+  /* #989: the per-frame half of the along-face footprint ratio - see WTAX. g = |rdir . normal| * wK. */
+  const wK = BW / (2 * (planeLen || 1e-9) * BH);
   const flR = S.flashCol[0] / 255, flG = S.flashCol[1] / 255, flB = S.flashCol[2] / 255;
   const flashK0 = flash;
   const dmax = GQ ? GQ.dmax : 13, dMask = DECAL_MASK, dGrid = DECAL_GRID;
@@ -4974,7 +5044,26 @@ function castWalls(flash, fcR, fcG, fcB) {
       wallX -= Math.floor(wallX);
       const fog = fogAt(perp), inv = 1 - fog, fR = fcR * fog, fG = fcG * fog, fB = fcB * fog;
       const hpx = BH / perp;                                    // screen px per world unit at this depth
-      const spanPx = hpx;
+      /* #989: the footprint ALONG THE FACE, in the same units as the one `hpx` gives.
+         A face's own axes are metres per screen ROW (that is `hpx`) and metres per screen COLUMN walked
+         along the sheet. For an axis-aligned grid the second one solves in closed form: the hit is
+         `cam + rdir*perp` with `rdir = dir + plane*cam`, `perp` is the distance ALONG `dir` (because
+         `dir . rdir = 1`), and the face coordinate is `cam.(normal axis) + perp * rdir.(tangent axis)`, so
+            ds/dcam = perp * |plane| / |rdir . normal|
+         and one screen column is `dcam = stepBase`. Dividing that by the metres-per-ROW the same pixel
+         covers cancels `perp` and the sheet's own texel density, leaving the ONE dimensionless number
+            g = |rdir . normal| * BW / (2 * |plane| * BH)
+         - g >= 1 says the row axis is the long one, which is what the old selection already priced, so
+         the face is untouched; g < 1 says the fetch oversamples along the sheet by 1/g and must go deeper
+         by that much. Note what is NOT in it: distance, cell, texture, mirroring. It is an angle.
+         The two terms share `g` on purpose - the level choice and the fetch have to agree about how wide
+         the pixel is, or the pair filters a footprint the selection did not pay for. */
+      let spanPx = hpx, wG = 1;
+      if (WTAX) {
+        const wdn = side === 0 ? rdx : rdy;                     // rdir's component along the face NORMAL
+        wG = (wdn < 0 ? -wdn : wdn) * wK;
+        if (wG < 1) { const wg = wG < WTAXMIN ? WTAXMIN : wG; spanPx = hpx * wg; }
+      }
       const mk = spanPx < tex.h * 0.6 ? (spanPx < tex.h * 0.3 ? (spanPx < tex.h * 0.15 ? 3 : 2) : 1) : 0;
       const m = tex.mips[Math.min(mk, tex.mips.length - 1)];
       /* Crossfade into the next mip instead of switching at a threshold, so the mip
@@ -4995,12 +5084,44 @@ function castWalls(flash, fcR, fcG, fcB) {
          per ray: that is the part a per-pixel fetch was recomputing. The neighbour wraps with &mask
          instead of comparing to the width, which is the same answer only while every mip width is a
          power of two (T2 = 128 halved to 8). The BASE index is left unmasked so an exact texel
-         boundary still reads the texel it always read. */
-      const ux = u | 0, fx = u - ux, rfx = 1 - fx, ux1 = (ux + 1) & maskX;
+         boundary still reads the texel it always read.
+         #989: THE SEPARATION IS THE FOOTPRINT. A pixel on a face seen at a grazing angle covers `T`
+         texels ALONG the sheet, where T is the row footprint the mip was chosen on divided by `g`, the
+         same number that deepened the mip. The shipped pair sits one texel apart whatever T is, so on
+         those pixels the fetch averages a span a fraction of the pixel and the rest of the strip is
+         read by whichever of the two taps fell in it - the comb, one bright string per texel the column
+         walks. Now the two taps straddle the sample point by T texels and the weight is the fractional
+         place the point holds between them, which is the ground pass's axial pair (GNDAX, #19 take
+         fourteen) in the only axis a wall face has. It costs NO extra load: the pair is the same two
+         texels the fetch already took, further apart, and the row axis is unchanged. With T <= 1 the
+         separation is 1 and the three expressions below are the shipped ones bit for bit, so every
+         face-on wall of every level - and every wall of a flat level - draws identical bytes.
+         ROUNDS, does not truncate (the ground's lesson: a truncated start is the offset for the whole
+         row, and a pair that reads the same texel twice filters nothing), and is capped at half the
+         sheet: past that the two taps read the same strip from opposite sides. */
+      let ux = u | 0, fx = u - ux, ux1 = (ux + 1) & maskX, wsep = 1;
+      if (WTAX) {
+        const wT = mh / (hpx * wG);                            // texels of THIS mip per screen column
+        let ws = wT > mw * 0.5 ? mw >> 1 : (wT + 0.5) | 0;
+        if (ws > 1) {
+          wsep = ws; if (wsep > mw >> 1) wsep = mw >> 1;
+          const ib = Math.floor(u - (wsep - 1) * 0.5);
+          ux = ib & maskX; ux1 = (ib + wsep) & maskX;
+          fx = (u - ib) / wsep; if (fx > 1) fx = 1; else if (fx < 0) fx = 0;
+        }
+      }
+      const rfx = 1 - fx;
       let mw2 = 0, maskY2 = 0, td2 = null, s2 = 0, ux2 = 0, ux2b = 0, fx2 = 0, rfx2 = 0;
       if (m2) {
         s2 = m2.w / mw; mw2 = m2.w; maskY2 = m2.h - 1; td2 = m2.data;
-        const u2 = u * s2; ux2 = u2 | 0; fx2 = u2 - ux2; rfx2 = 1 - fx2; ux2b = (ux2 + 1) & (mw2 - 1);
+        /* #989: the crossfade's copy of the same pair, in the coarser sheet's texels. */
+        const u2 = u * s2;
+        if (wsep > 1) {
+          let ws2 = (wsep * s2 + 0.5) | 0; if (ws2 < 1) ws2 = 1; else if (ws2 > mw2 >> 1) ws2 = mw2 >> 1;
+          const ib2 = Math.floor(u2 - (ws2 - 1) * 0.5);
+          ux2 = ib2 & (mw2 - 1); ux2b = (ib2 + ws2) & (mw2 - 1);
+          fx2 = (u2 - ib2) / ws2; if (fx2 > 1) fx2 = 1; else if (fx2 < 0) fx2 = 0; rfx2 = 1 - fx2;
+        } else { ux2 = u2 | 0; fx2 = u2 - ux2; rfx2 = 1 - fx2; ux2b = (ux2 + 1) & (mw2 - 1); }
       }
 
       /* light on the face: lightmap in the wall cell + lightmap one step out along the normal */
