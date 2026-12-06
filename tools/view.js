@@ -24345,21 +24345,34 @@ if (MODE === 'stats') {
       `of ${TOP * BW} (${(dark / (TOP * BW) * 100).toFixed(2)} %) -- the AREA that pairs with the edge ` +
       `count, so an arm that deletes the band cannot read as one that straightened it`);
     /* #1006 WHOSE EDGE IS IT, ASKED OF THE RENDERER AND NOT OF THE PALETTE. The census above calls a
-       column's far edge its deepest row under luma 25. At RING TRANSPORT's arrival seat that proxy is owned
-       by TWO paths, which is why the arms on `CEILS.PANEL` recorded under #987 could not move the count.
-       15 of the 24 stepped columns have their edge pixel written LAST by a FACE - a surface about 6 m out
-       at the LEFT edge of the frame, that pixel's own solve 5.7-6.5 m, so it is a near wall/riser/prop and
-       not the roof at all; the other 9 are CEILING pixels whose own solve jumps between adjacent columns
-       (1.1 m beside 6.8 m at x587, 2.5 beside 8.5 at x571), which is the roof plane stepping across a slab
-       edge - the sector's heights doing what they were authored to do. THE OWNER IS NAMED, THE PRODUCER OF
-       THE DARK VALUE IS NOT, and this row says so rather than rounding the claim up: an arm that floors the
-       face body's delivered luma at 25 (`{ const _f = 25 - (...) }` before the face `px[idx]` write in a
-       JSDIR copy of js/40_render.js) leaves the census at 25 of 601 with the worst step STILL 139 px, so
-       those face-owned pixels get their dark value from a path that write does not own - the next probe to
-       chase this arms the face path's OTHER writes, not the ceiling's paint, which #987 already priced at
-       one column of 24. Nothing here gates: same census over the same buffer, one extra line, and `SURF` is
-       a guarded store the shipped frame never allocates, so `OUT=` is byte-identical with and without the
-       arming line above (md5 both sides of it, this tree). */
+       column's far edge its deepest row under luma 25 - a PROXY, and at RING TRANSPORT's arrival seat two
+       different things cross it, which is why every arm on `CEILS.PANEL` recorded under #987 left the count
+       where it was. The only store that can tell them apart is the renderer's own last-writer stamp, so the
+       block below reads `SURF` (js/00_core.js:43, opt-in, null in play, every write site guarded) at each
+       stepped column's edge pixel and splits the count by who painted it last:
+       - 15 of the 24 have their edge pixel written last by a FACE. They are the columns x45..x75, the left
+         of the frame, and every one of those pixels' OWN solve is 5.7-6.5 m: a near wall/rack face, not the
+         roof. The band's luma at the face body is 23.4 against this census's own threshold of 25 - 1.6 of
+         luma - so the proxy is deciding, column by column, whether the near face or the far roof owns the
+         darkest row, and the "139 px step" is that decision flipping (at x45 NOTHING below row 0 is under
+         luma 25; at x44 the deepest one is row 139). ARMBED, not argued: in a JSDIR copy of js/40_render.js
+         that skips the wall-face body write outright (`continue` before its `zbuf`/`SURF`/`px` writes, so it
+         paints nothing and claims nothing) the census reads 19 of 601 with worst 110 px, and skipping only
+         its paint while leaving its depth claim reads 15 of 601 with worst 109 px and 55 band ends. Both
+         arms also grow the band's dark AREA (2396 -> 4267 and 4365 px), which is the tell that an arm which
+         deletes a surface is not an arm that straightened an edge. AN ARM THAT FLOORED THE FACE BODY'S LUMA
+         AT 25 - the one this block first recorded - was INERT: its own expression evaluated to the shipped
+         value, so it read unchanged forever. It is named here so nobody re-runs it as evidence.
+       - The other 9 are CEILING pixels whose OWN solve jumps between adjacent columns (1.1 m beside 6.8 m at
+         x587, 2.5 m beside 8.5 m at x571): the roof plane stepping across a slab edge, which is the sector's
+         authored heights doing what they were authored to do - the same reading ARCHIVE SUBLEVEL already
+         prints 4 of. That is #941's seat figure restated for this seat: the roof's own edge steps in 9 of
+         601 columns here, not 24, and 23 of those 24 columns were never the roof's far edge.
+       The `restated` row below is that split as a number, and the invariant clause beside it is what keeps
+       the split from being vacuous: the three owners must sum to `stepped` or the row says SPLIT INERT.
+       Nothing here gates: same census over the same buffer, two extra lines, and `SURF` is a guarded store
+       the shipped frame never allocates, so `OUT=` is byte-identical with and without the arming line above
+       - proven by rendering the same `js/` through a clean worktree of `main` and md5-ing the two PNGs. */
     const surf = run(`(()=>{if(typeof SURF==="undefined"||!SURF)return null;` +
       `const e=[${Array.from(edge).join(',')}];return e.map((y,i)=>y<0?-1:SURF[y*BW+i])})()`);
     if (surf) {
@@ -24379,11 +24392,31 @@ if (MODE === 'stats') {
       console.log('  far edge owner: ' + [0, 1, 2].map(c => cnt[c] + ' ' + NAME[c] +
         (wcol[c] < 0 ? '' : ` (worst ${worst[c]} px at x${wcol[c]}, that pixel's own solve ` +
           `${dst[c] === null || !isFinite(dst[c]) ? 'off-grid' : dst[c].toFixed(1) + ' m'})`)).join(', ') +
-        ` -- the last WRITER of each stepped column's edge pixel, read off SURF. A FACE-owned step is not`+
-        ` the roof at all (that pixel's solve is the near surface's); which face-path write delivers its dark`+
-        ` value is open, and an arm that floors the face body's luma at 25 leaves both the count and the`+
-        ` worst step unchanged. A CEILING-owned step whose solve jumps between its two columns is the roof`+
-        ` plane stepping, which is geometry.`);
+        ` -- the last WRITER of each stepped column's edge pixel, read off SURF. A FACE-owned step is a`+
+        ` NEAR surface's own coverage boundary crossing the census's luma-25 proxy, not the roof: skipping`+
+        ` the wall-face body write in a JSDIR copy moves this count (24 -> 19 at RING TRANSPORT's arrival`+
+        ` seat), and that arm also GROWS the dark area below, which is the tell that deleting a surface is`+
+        ` not straightening an edge. A CEILING-owned step whose solve jumps between its two columns is the`+
+        ` roof plane stepping across a slab edge, which is geometry, and it is the part the row below counts.`);
+      /* #1006 THE FIGURE RESTATED: count a step only where the BAND ITSELF is the surface on BOTH sides of
+         it. A step with a nearer surface on either side is that surface's coverage boundary crossing the
+         luma-25 proxy, and it belongs in the owner row above, not in the roof's edge count. */
+      let roofN = 0, roofWorst = 0, nearN = 0, sum = 0;
+      for (let x = 1; x < BW; x++) {
+        if ((edge[x] < 0) !== (edge[x - 1] < 0) || edge[x] < 0) continue;
+        const d = Math.abs(edge[x] - edge[x - 1]);
+        if (d <= 2) continue;
+        sum++;
+        if (surf[x] === 0 || surf[x - 1] === 0) { nearN++; continue; }
+        roofN++;
+        if (d > roofWorst) roofWorst = d;
+      }
+      console.log(`  far edge, restated: ${roofN} of ${BW} columns step where the underside band IS the`
+        + ` surface on both sides (worst ${roofWorst} px); ${nearN} of the ${sum} steps have a NEARER surface`
+        + ` on one side, which is that surface's own coverage boundary crossing this census's luma-25 proxy`
+        + ` and not the roof's far edge -- the roof's own figure at THIS seat is ${roofN}, not ${stepped}.`
+        + ` ${sum === stepped ? `split ok: ${sum} stepped columns attributed, none lost`
+            : `SPLIT INERT: ${sum} attributed against ${stepped} stepped`}.`);
     } else console.log('  far edge owner: this build defines no SURF, so the census cannot name an owner');
     run('if (typeof SURF === "undefined") 0; else SURF = null;');            // disarm: this frame only
   }
