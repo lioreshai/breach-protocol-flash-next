@@ -107,11 +107,10 @@ a storey's far edge that stops arriving as a torn black staircase (#941, `js/40_
 keeps the surface he has at 8 m (#922, `js/13_mesh.js`). The seven carried poses came back on the same
 two seeded signatures the replaced rows name — ARCHIVE 4083630493, ABATOIR 2343219222 — so their deltas are a statement
 about paint, not about the dice; the eighth moved with the plan it is drawn from. The pass supersedes the frames this page carries
-(`f42f5ce`, re-taken by #914 — the bytes at `b5b8b74` and `d7a0196` are those same bytes), and the re-key proved its
-build off the wire before the record moved to it: `index.html` and
-every script that page loads — twelve blobs — sha256-match `git show ce6b539:<file>` twelve for twelve, so every frame
-below is the picture that build's page drew, and the record now carries all twelve digests for it, read from the build
-itself. Whether that is still today's picture is no longer a sentence
+(`f42f5ce`, re-taken by #914 — the bytes at `b5b8b74` and `d7a0196` are those same bytes), and the shutter proved the
+page it looked at off the wire first: `index.html` and
+every script that page loads — twelve blobs — sha256-match `git show de424ff:<file>` twelve for twelve, so every frame
+below is that build's picture, and the record keeps all twelve of its digests as history. Whether that is still today's picture is no longer a sentence
 that ages: `node tools/recap.js check` hashes every blob the page serves — `index.html` and every script that build's own
 `index.html` loads, twelve for `709c934`, so no file that paints can be left out of the bind (#555) — against the digests
 recorded for the bound build in
@@ -123,13 +122,17 @@ from both trees — that build's scripts out of git, this checkout's own, one ha
 pixels cannot be asked — a shallow CI checkout has no history to read the other tree from — it prints `FRAME-STALE`
 naming the blobs and says the render did not run. A pass aged badly once, binding `bd2441a` while two
 render commits landed while a pass was in review, and the tool exists so it cannot age quietly again. On the tree that
-carries these frames that row reads `SHIP-BIND` for `de424ff`, the deployed page at build `de424ff` these eight frames are
-the picture of: all twelve blobs the page serves are byte-identical here, so these eight are this checkout's own picture
-and no re-take is owed. The pixels were photographed off that same deploy - proved blob by blob against
-`git show de424ff:<file>` twelve for twelve before the shutter - because the verdict inherited with the previous record
-was `FRAME-MOVED`, not `FRAME-EQUIV`: two shipped merges (`js/10_assets.js` #987, `js/40_render.js` #989 and #988) moved
-since `b10dd11`, and all three of the arbiter's seats painted differently, which is the
-verdict that asks for a camera rather than a re-key (#910). That debt has come due five times, and three times
+carries these frames that row reads `SHIP-BIND` for `5de3041`, the deployed page at build `5de3041` these eight frames
+are the picture of: all twelve blobs the page serves are byte-identical here — and the live page serves those same
+twelve bytes today — so these eight are this checkout's own picture and no re-take is owed. The pixels themselves were
+photographed one build earlier, at `de424ff`, proved blob by blob against `git show de424ff:<file>` twelve for twelve
+before the shutter, because the verdict that pass inherited was `FRAME-MOVED`, not `FRAME-EQUIV`: two shipped merges
+(`js/10_assets.js` #987, `js/40_render.js` #989 and #988) had moved since `b10dd11` and all three of the arbiter's seats
+painted differently, which is the verdict that asks for a camera rather than a re-key (#910). One shipped blob has moved
+under those pixels since — `js/20_level.js`, #959's rule that a body stops being placed in a column shorter than
+itself — and `recap` answered that byte by painting its three dealt seats out of both trees in one harness and getting
+back frames that are byte-identical. That is `FRAME-EQUIV`: the record moved to `5de3041` and no second shutter was
+owed, and the `de424ff` digests stay in the file as the record of what the camera actually looked at. That debt has come due five times, and three times
 in a row a shipped renderer byte opened it, once in a file the front page had never hashed: #910 settled it for `f42f5ce` after #908 parted the bind without repainting a
 seat, #517 parted it over a row that does paint, #918 parted it again one commit later — the same blob, the crease at
 that same row — and #930 parted it once more from `js/13_mesh.js`, the character ramp this pass now shows. The arbiter is what tells those cases apart, and its two verdicts are two different
