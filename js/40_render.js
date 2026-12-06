@@ -1468,6 +1468,45 @@ const GJITPX = 48;      // GJIT 1 keeps the mirror only where a cell is this man
 let GWALK = 1;
 const GWN = 4;                                   // hard cap on levels walked (mips are 5 deep)
 
+/* #19, TAKE TWENTY-TWO - THE CROSSING BLEND, and why the walk's own grading is not enough.
+   `mipSel` picks a level by a FLOOR: the answer is continuous in the pixel's footprint right up to the
+   moment the footprint reaches two texels of the level it chose, and at that instant the selection jumps
+   a whole octave. The walk hands (1 - 1/F) of a minified pixel up the chain, so just BEFORE the jump the
+   pixel is half its own level and half the next one, and just AFTER it the pixel is one hundred per cent
+   of that same next level - a step of half the pixel's colour from one 5 cm of walking to the next. That
+   is the part of #19 a player feels as movement rather than as a streak: walk forward and the roof a
+   metre ahead re-paints itself.
+   So the share the selected level carries is FADED OUT just before its own flip:
+
+     s = 0                       for F <= sqrt(2)
+     s = (F - sqrt(2)) * XBS     for sqrt(2) < F < sqrt(2) + 1/XBS = 2*sqrt(2) - 1 = 1.828...
+     s = 1                       for F >= 2*sqrt(2) - 1    (the fade is DONE here)
+
+   WHERE THE RAMP SATURATES, SETTLED BY MEASUREMENT (#19 review). `XBS` is 1/(sqrt(2) - 1) = 1 + sqrt(2)
+   = 2.4142, so the fade completes at F = 2*sqrt(2) - 1 = 1.828 - a third of an octave before the flip at
+   F = 2 - and the note here previously read "1 / (2 - sqrt(2))", which is 1.7071 and would instead put
+   the saturation AT the flip. The two arms differ only over that last 0.13 octave, where the wider ramp
+   still hands part of the share to the finer level. Both are continuous, because all continuity needs is
+   s = 1 by the time the selector flips. They were A/B'd in `mip` (the shipped constant against the same
+   tree with XBS = 1.7071, `JSDIR=`): `MIP ok` either way, and every streak digit moves by AT MOST ONE
+   pixel and only on two levels - L1 ceil 62 -> 61 (its control 73 -> 72) and its floor control 37 -> 38,
+   L0's floor control 35 -> 34 - with all eight detail digits and both remaining levels byte-for-byte the
+   same. So the wider ramp buys nothing this census can see and would cost a second pass over every
+   ground-pixel digest for no visible change. Shipped constant kept; the frame digests in `flatparity`,
+   `bands` and `cull`'s CZBAND lane are recorded against THIS ramp.
+
+   and `s` times the selected level's share is handed to the level the selection is about to pick. The
+   shares still add to ONE, so no pixel brightens or darkens from WHERE it is read; at the flip the
+   pixel is already entirely that next level, which is what the flip then makes it officially - the
+   crossing is continuous BY CONSTRUCTION, the same shape VOIDK uses at the FARB radius. Cost is three
+   flops and NO extra texel load, because the level `s` hands the share to is the one the walk above
+   already fetched. The ramp starts at sqrt(2), not at 1, on purpose: a pixel whose footprint is under a
+   texel and a half is well-sampled and must keep its own detail (`mip`'s detail-vs-mush row is the
+   census that says it does). Second copy: groundPixel. `DEV.set('gndcross', 0)` is the A/B. */
+let GNDXB = 1;
+const XBH = 1.41421356, XBS = 2.41421356;        // sqrt(2), and 1 / (sqrt(2) - 1) = 1 + sqrt(2):
+                                                   // width 1/XBS = 0.414 in F, so s = 1 at F = 2*sqrt(2)-1
+
 /* #952, TAKE TWENTY-ONE - THE COARSE BOX INTERPOLATED, and the falsification it carries. Issue #952
    reports a dark deck seen edge-on combing into 1-2 px dark strings, and PR #969 established that the term
    which owns them is the graded blend's coarse SHARE (take six / take eight), not the walk's depth. The
@@ -2082,7 +2121,10 @@ function planeAlong(rx, ry, pl, isF, absP, farOK) {
               cap = capFar;
               if (gFar > gMax) gMax = gFar;           // never end short of the reach this march declares
               goOn = 1;
-              gndFloorFar++;
+              /* #960: the two halves are counted separately. `gndFloorFar` was the shared bump, so the
+                 ceiling half of this decision — the one this line now carries — was invisible in every
+                 census while its own counter sat declared and dead. A counter write moves no pixel. */
+              if (isF) gndFloorFar++; else gndCeilFar++;
             }
           }
         }
@@ -2788,6 +2830,21 @@ function castGround(flash, fcR, fcG, fcB) {
           if (c >= 1) break;
         }
         gW0 = 1 - sum - gMw;                  // the selected level keeps the share its texel carries
+        /* #19 THE CROSSING BLEND, ROW copy - a ROW constant here because F is one. The share the SELECTED
+           level carries is faded out over the last half-octave before the selector flips a whole octave up,
+           and handed to the level the walk above already fetched, so the pixel does not re-paint itself at
+           the flip. It sits on `gW0` alone and moves share between two levels that are already in the fetch,
+           so the weights still add to one and no texel load is added - which is why it composes with main's
+           reach split above in either order and why, with `GNDMM = 0` shipped (so `gMw` is 0 and this
+           `gW0` is main's `1 - sum` to the bit), it changes nothing else in either arm. */
+        if (GNDXB && fLong > XBH && gW0 > 0) {
+          let s = (fLong - XBH) * XBS; if (s > 1) s = 1;
+          const x = gW0 * s; gW0 -= x; gww[0] += x;
+        }
+        /* #19 take twenty / #952 take twenty-two, ROW copy: the share no tap stands for goes to the
+           material's mean and the weights still add to one. Ships off (GNDMM = 0): see the measurement
+           above. meanALL, not the wash's meanNE, because this share is folded in BEFORE the emissive
+           return and a far lamp must not darken by the share this term moves. */
         if (GNDMM && gMw > 0) {
           const mmW = tex.mips[tex.mips.length - 1];
           texAvg(mmW);
@@ -4042,6 +4099,14 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
         if (c >= 1) break;
       }
       gW0 = 1 - sum - gMw;
+      /* #19 THE CROSSING BLEND, DEFERRED copy: same fade from THIS pixel's OWN F, second copy (AGENTS.md
+         counts the duplication as the price of the row loop's registers). Same reason it composes here:
+         it moves share between two levels already in the fetch, so the weights still sum to one and the
+         shipped `GNDMM = 0` leaves this `gW0` equal to main's `1 - sum` to the bit. */
+      if (GNDXB && fLong > XBH && gW0 > 0) {
+        let s = (fLong - XBH) * XBS; if (s > 1) s = 1;
+        const x = gW0 * s; gW0 -= x; gww[0] += x;
+      }
       if (GNDMM && gMw > 0) {
         const mmW = tex.mips[gMN - 1];
         texAvg(mmW);

@@ -307,6 +307,15 @@
        chain's mean instead of to one coarser texel: w = 1 - min(1, 1/F) on the pixel's own F, so a pixel
        whose footprint is one texel or less keeps main's fetch exactly. 0 = main's ceiling, walk included. */
     if (name === 'gndwash') { CGW = value === undefined ? 1 : (value ? 1 : 0); return { gndwash: CGW, farM: GQ.far }; }
+    /* #19 take twenty-two's A/B. 1 (shipped) = the share a minified pixel's OWN mip carries is faded into
+       the level the selector is about to pick, over the last half-octave before that flip, so the mip
+       crossing is a fade rather than a step - the roof stops re-painting itself as you walk. 0 = main,
+       where the selection jumps a whole octave in one 5 cm of travel (js/40_render.js, take twenty-two). */
+    if (name === 'gndcross') {
+      if (value === undefined) return { gndcross: GNDXB };
+      GNDXB = value ? 1 : 0;
+      return { gndcross: GNDXB };
+    }
     /* #19 take eighteen's A/B. 1 = a MAGNIFIED ceiling pixel (footprint under one texel) pays share
        1 - F of its material's chain mean instead of one hard-edged texel - the hairline radial comb over
        the upper half of the frame. 0 (shipped) = main's near ceiling, comb and all: measured, the term
