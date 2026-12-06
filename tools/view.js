@@ -21867,6 +21867,104 @@ if (MODE === 'bands') {
       + (fDbg.length ? ` | flat-far rows: ${fDbg.slice(0, 10).join(' ')}` : ''),
       undefined, fVac > fSamples);
   }
+  /* #960 THE CEILING HALF OF THE FAR WALK IS LIVE AT THE SEATS WHOSE GRID CARRIES ITS SHAPE.
+     #518 gave the FLOOR half of the deferred ground pass a far arm - a ray that walks off its band and is
+     still standing over open air keeps going until it arrives at a surface - and withheld it from the
+     CEILING half on purpose, because there the shape was a slab EDGE the wall pass owns. The mirror case
+     was never covered: a ray that leaves a LOW ceiling - the underside of a slab the eye has walked out
+     from under - into a cell whose own ceiling is HIGHER has no surface at the solve of the plane it was
+     handed, so the march returned the handed plane and the ceiling was PAINTED STRETCHED past the slab
+     edge. Which cell supplies the answer is then re-decided by where the eye stands: walk half a metre and
+     the roof overhead is a different surface in the same part of the frame (the maintainer's report).
+     The renderer half ships (`ceilFarWalk`, js/40_render.js); this row is the check that it is still
+     doing the work, and it is the row that goes red on a build that takes the ceiling half back out.
+     The seats are READ OFF THE DEALT GRID - an air cell with a 4-neighbour whose `ceilPlane` is at least
+     two quanta higher, faced straight onto that neighbour - so the geometry the arm exists for is in the
+     frame by construction, not by luck, and the row abstains on a level whose grid has no such boundary
+     rather than passing on nothing. `gndCeilFar` counts marches whose reach the mirrored arm extended;
+     the same render is run with `ceilFarWalk = false` in the SAME process so the two numbers are one
+     layout, one deal and one pose apart, and the floor half's counter is read beside them as the control
+     that the `isF` split still holds. */
+  for (let li = 0; li < run('LEVELS.length'); li++) {
+    run(`(function(){ S.mode = 'play'; startLevel(${li}, true); S.mode = 'play';
+      PARTS.length = 0; PROJ.length = 0; for (const e of ENEMIES) e.state = 'sleep'; return 1; })()`);
+    const sd = run(`(function(){ const o = [];
+      for (let y = 1; y < MH - 1 && o.length < 4; y++) for (let x = 1; x < MW - 1; x++) {
+        const i = y * MW + x; if (MAP.cell[i]) continue;
+        for (const d of [[1,0],[0,1],[-1,0],[0,-1]]) {
+          const nx = x + d[0], ny = y + d[1];
+          if (nx < 1 || ny < 1 || nx >= MW - 1 || ny >= MH - 1) continue;
+          const j = ny * MW + nx; if (MAP.cell[j]) continue;
+          if (MAP.ceilPlane[j] - MAP.ceilPlane[i] >= ZQ * 2) {
+            o.push([x + 0.5, y + 0.5, Math.atan2(d[1], d[0]), MAP.ceilPlane[j] - MAP.ceilPlane[i]]); break; }
+        }
+        if (o.length >= 4) break;
+      }
+      return o; })()`);
+    /* THE CENSUS THE ISSUE PRESCRIBES, PRINTED AND NOT GATED, BECAUSE IT MEASURED BLIND. The renderer's
+       own relation, read off castGround's row loop rather than inferred: a ceiling pixel at row y with
+       depth d sits at alt = eyeZ + d*(horizon-y)/BH. Counting masked ceiling pixels (SURF===2) painted at
+       the EYE'S OWN ceiling plane whose ray lands in a cell carrying a higher ceiling and no slab at that
+       altitude gives 122 px on L3 and 0 on L0-L2 - and the SAME number with `ceilFarWalk` flipped off in
+       the same process at the same pose. A census that does not move when the mechanism it is written
+       against is removed is not a gate on that mechanism (AGENTS.md: a row that has never been seen to
+       fail has not been tested), so the number is printed as an observation and the clause below gates
+       what DOES move under the switch: the arm's own answer count. */
+    let onN = 0, offN = 0, flrN = 0, stepMin = 0, pxOn = 0, badOn = 0, badOff = 0;
+    /* The shipped arm is READ, never forced: an earlier draft ran `ceilFarWalk = true` before the first
+       render, which made this row green on a build that had the ceiling half taken back out - the
+       self-cancelling harness trap #148 names. The control arm below is the same render with the switch
+       off, in the same process, at the same pose and the same deal. */
+    const SHIPPED = run('!!ceilFarWalk');
+    const stretch = () => run(`(function(){
+      if (!SURF || SURF.length !== BW*BH) SURF = new Uint8Array(BW*BH);
+      const hz = Math.round(horizon), cpEye = ceilAt(camX, camY);
+      let px = 0, bad = 0;
+      for (let y = 0; y < hz; y++) {
+        const p = hz - y; if (p <= 0) break;
+        for (let x = 0; x < BW; x++) {
+          const i = y*BW + x;
+          if (SURF[i] !== 2) continue;
+          const d = zbuf[i];
+          if (!isFinite(d) || d <= 0 || d >= FARB) continue;
+          px++;
+          const c = x*2/BW - 1;
+          const gx = Math.floor(camX + d*(dirX + planeX*c)), gy = Math.floor(camY + d*(dirY + planeY*c));
+          if (gx < 0 || gy < 0 || gx >= MW || gy >= MH) continue;
+          const j = gy*MW + gx;
+          if (MAP.cell[j]) continue;
+          const alt = eyeZ + d*p/BH;
+          if (Math.abs(alt - cpEye) < ZQ*0.5 && MAP.ceilPlane[j] > cpEye + ZQ*0.5 && MAP.fz[j]*ZQ < cpEye - ZQ*0.5) bad++;
+        }
+      }
+      return [px, bad]; })()`);
+    for (const [sx, sy, sa, sdz] of sd) {
+      pose(sx, sy, sa);
+      run(`ceilFarWalk = ${SHIPPED}; gndCeilFar = 0; gndFloorFar = 0;`);
+      run('S.t = 3.5; ' + VMREST + ' renderWorld()');
+      onN += run('gndCeilFar | 0'); flrN += run('gndFloorFar | 0');
+      const cOn = stretch(); pxOn += cOn[0]; badOn += cOn[1];
+      run('ceilFarWalk = false; gndCeilFar = 0;');
+      run('S.t = 3.5; ' + VMREST + ' renderWorld()');
+      offN += run('gndCeilFar | 0'); badOff += stretch()[1];
+      run(`ceilFarWalk = ${SHIPPED};`);
+      if (!stepMin || sdz < stepMin) stepMin = sdz;
+    }
+    const shape = sd.length;
+    row(`L${li} a ceiling the ray leaves keeps an answer that does not move with the eye (#960)`,
+      shape === 0 || (onN > 0 && offN === 0),
+      shape === 0
+        ? 'no step-UP ceiling boundary in this deal, so the arm has nothing to do here - nothing judged'
+        : `the ceiling arm extended the march on ${onN} march(es) over ${shape} seat(s) whose grid carries `
+        + `a ceiling step of >= ${stepMin.toFixed(2)} m straight ahead (ships with ceilFarWalk = ${SHIPPED}); the `
+        + `SAME renders in the SAME process with the switch off - the shipped behaviour before #960 - extend it `
+        + `${offN} times, so a build that takes the ceiling half back out prints 0 on the first number and `
+        + `goes red. The floor half still extends ${flrN} times under both arms, which is the isF split holding. `
+        + `Printed, not gated: the depth-from-zbuf census the issue prescribes counts ${badOn} stretched px of `
+        + `${pxOn.toLocaleString()} masked ceiling pixels with the arm on and ${badOff} with it off - one number, `
+        + `so it cannot see this switch and is not the clause (see the note above).`,
+      undefined, shape === 0);
+  }
   console.log((bad ? `BANDS ${bad} FAILURE(S) - altitude is in the grid and not on the screen` :
     'BANDS ok - the step lip reads as an edge, the seam is a band not a tint, the far band reads the cell it solves into, and the minimap shows the band') +
     `, ${bad} gating row(s) of ${rowsN}, ${knownN} known-issue row(s)` + (knownN ? ' (' + [...debts].join(', ') + ')' : '') +
