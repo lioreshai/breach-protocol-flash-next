@@ -24380,7 +24380,7 @@ if (MODE === 'stats') {
         (wcol[c] < 0 ? '' : ` (worst ${worst[c]} px at x${wcol[c]}, that pixel's own solve ` +
           `${dst[c] === null || !isFinite(dst[c]) ? 'off-grid' : dst[c].toFixed(1) + ' m'})`)).join(', ') +
         ` -- the last WRITER of each stepped column's edge pixel, read off SURF. A FACE-owned step is not`+
-        ` the roof at all (that pixel's solve is the near surface's); which face-path write delivers its dark`
+        ` the roof at all (that pixel's solve is the near surface's); which face-path write delivers its dark`+
         ` value is open, and an arm that floors the face body's luma at 25 leaves both the count and the`+
         ` worst step unchanged. A CEILING-owned step whose solve jumps between its two columns is the roof`+
         ` plane stepping, which is geometry.`);
