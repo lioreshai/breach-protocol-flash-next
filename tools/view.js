@@ -22519,6 +22519,11 @@ if (MODE === 'surface') {
   })()`);
   /* The underside mask, from the shipped A/B. Byte inequality, not a luma delta: the term is a texel
      multiplier, so a pixel it paints cannot come back identical unless the texel was already black. */
+  /* The A/B's OFF frame is parked here for the IDENTITY row: `SLABUND = 0` is the build whose underside
+     fetches the LEVEL's ceiling sheet, so its pixels are the ceiling sheet at the very same addresses,
+     which is the reference the identity statistic needs and not a paraphrase of it. Read it only in the
+     pose loop, immediately after the `slabMask` call that set it. */
+  let slabOff = null;
   function slabMask(a) {
     const prev = run('typeof SLABUND === "number" ? SLABUND : -1');
     if (prev !== 1) return null;                     // no A/B in js/: the census has no oracle here
@@ -22527,6 +22532,7 @@ if (MODE === 'surface') {
     run('SLABUND = ' + prev);
     const n = BW * BH, m = new Uint8Array(n);
     for (let i = 0; i < n; i++) if (a[i] !== b[i]) m[i] = 1;
+    slabOff = b;
     return m;
   }
   /* Underside band, ceiling-sheet band, and the step across the lip. The underside is the NEAR plane, so
@@ -22563,6 +22569,51 @@ if (MODE === 'surface') {
     return { und: un ? us / un : NaN, sheet: sn ? ss / sn : NaN, un, sn,
       pct: 100 * un / n, steps: steps.length, med: med(steps),
       p10: steps.length ? steps[Math.floor(steps.length * 0.1)] : NaN };
+  }
+  /* #421 THE IDENTITY CLAUSE - the STRUCTURE test the mean gap cannot be.
+     The `UNDERSIDE` row above scores the underside's MEAN luma against the level sheet's, and the product
+     ruling on this issue closed that channel: measured at `2ce8e28` the six look-up poses read 11.9 / 7.2 /
+     12.6 (L0 cam0/cam1/camU) and 8.6 / 13.1 / 2.7 (L1 cam0/cam3/camU) against a 15-luma bar and the SIGN
+     flips between poses of one sector, because a band mean is set by the light of the room below, not by
+     what the surface is made of. No scalar on that plane can express a material difference. So this row
+     asks the structural question instead, and it asks it at the SAME PIXELS in two arms of one deal: the
+     shipped frame `a`, and `slabOff` - the render of the identical state with `SLABUND = 0`, which is
+     exactly "a build whose underside fetches the level's ceiling sheet" (js/40_render.js: the underside
+     term is skipped and the plane is painted by the ceiling body at the same address, on the same mip
+     grid `soffAt` matches). Both bands are the same geometry at the same range, so distance, light and
+     viewpoint cancel inside the statistic and what is left is the pattern.
+     The statistic is the Pearson correlation of the two bands' luma fields, printed as 1 - r:
+       r = 1  the two surfaces are the same pattern up to a per-channel gain - a slab underside that is the
+                  level's ceiling sheet, INCLUDING any build that only re-lighted or re-albedoed it. A lift
+                  multiplies every pixel by the same factor, deviations scale with it, and a correlation is
+                  scale-free: brightness buys nothing here. That is the clause #369/#410's mean cap teaches.
+       r < 1  the underside's texels are arranged differently from the ceiling sheet's at the same address -
+                  a different material. `CEILS.SOFFIT` is plate over joists; the five ceiling sheets are
+                  mottle, so a real underside moves r by a lot.
+     Zero is therefore not a vacuity case, it is the FAILURE case: a build that ships the classification and
+     paints the level sheet scores 0.000 and goes RED, which is the falsifier the ruling asked for and the
+     reason this row, unlike the mean gap, is capable of failing on the defect it names. Pixels whose ray
+     solved nothing or went past FARB are excluded: past FARB both arms answer with the mip mean, a flat
+     field whose correlation is undefined arithmetic rather than a material read. `IDENTFLOOR` is the bar;
+     `IDENTPX` the pixels needed to vote. Nothing else in this census moved, and no js/ byte did - the frame
+     records are untouched by this row, which only READS two renders the A/B already made. */
+  const IDENTFLOOR = process.env.IDENTFLOOR !== undefined ? +process.env.IDENTFLOOR : 0.05;
+  const IDENTPX = process.env.IDENTPX !== undefined ? +process.env.IDENTPX : 400;
+  function undIdent(a, b, so, zb) {
+    if (!b || !so) return { n: 0, r: NaN };
+    const n = BW * BH;
+    let k = 0, sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
+    for (let i = 0; i < n; i++) {
+      if (!so[i]) continue;
+      const d = zb[i];
+      if (!isFinite(d) || d > FARBv) continue;
+      const x = LUM(a, i), y = LUM(b, i);
+      k++; sa += x; sb += y; saa += x * x; sbb += y * y; sab += x * y;
+    }
+    if (k < 2) return { n: k, r: NaN };
+    const ca = saa - sa * sa / k, cb = sbb - sb * sb / k, cc = sab - sa * sb / k;
+    const r = ca > 0 && cb > 0 ? cc / Math.sqrt(ca * cb) : NaN;
+    return { n: k, r };
   }
   console.log('surface value order - ceiling must sit under the surface its edge meets by >= ' + TARGET +
     ' luma (Rec.709), and under the floor it covers');
@@ -23002,6 +23053,7 @@ if (MODE === 'surface') {
        selects, and the row after the loop judges the level. */
     const uBand = [];
     let uSheetS = 0, uSheetN = 0, uDeckS = 0, uDeckN = 0;
+    const uIdent = [];      // #421: the poses whose underside band was wide enough to score the identity
     for (const cam of CAMS) {
       const isU = cam === 'U';
       if (isU) seatU(); else aim(cam);
@@ -23024,6 +23076,9 @@ if (MODE === 'surface') {
          `a` is graded and the control arm is the pre-#461 build, not a paraphrase of it. */
       const sm = slabMask(a);
       const u = sm ? undStats(a, c.clMask, sm) : null;
+      // #421 IDENTITY: `slabOff` is the frame this same pose renders with the underside term OFF, which
+      // is the build whose underside fetches the level's own ceiling sheet, at the same addresses.
+      const idt = sm ? undIdent(a, slabOff, sm, zb) : null;
       if (cam === CAMS[0]) firstHash = fhash(a);
       poseCols.push(c.cols);
       dropCols.push(c.drop);
@@ -23062,6 +23117,26 @@ if (MODE === 'surface') {
           `band mean ${u.und.toFixed(1)} against a ${floor}-luma floor (${litRoom ? 'deck reads ' + c.floor.toFixed(1) + ', at or over ' + UlitDeck : 'deck ' + c.floor.toFixed(1) + ', under ' + UlitDeck})` +
           (bandOk ? '' : ' - NOT MEASURED: no band to average'), undefined, !bandOk);
         if (bandOk) uBand.push({ cam, und: u.und, floor, pct: u.pct, litRoom });
+        /* #421 THE IDENTITY ROW. Where the mean gap above cannot separate "different material" from
+           "different light", this can: it asks how much of the underside band's pattern survives being
+           divided out of the ceiling sheet's pattern AT THE SAME PIXELS of the same deal, so a whole-band
+           gain - the only thing the five-constant sweep could move - leaves 1 - r exactly where it was.
+           The zero case is the defect, not a gap in the print: an underside that fetches the level's
+           ceiling sheet differs from the A/B arm by a per-channel gain only, a correlation is blind to
+           that, the statistic is 0 and the row is RED. `UNDERSIDE` above stays as the light figure the
+           issue's old criterion quoted; it is this row that decides the material half now. */
+        const idMeas = bandOk && idt && idt.n >= IDENTPX;
+        const iSep = idMeas ? 1 - idt.r : NaN;
+        if (idMeas) uIdent.push({ cam, sep: iSep });
+        row(`L${li} cam${cam} IDENTITY the underside is not the level sheet at any brightness`,
+          idMeas && iSep >= IDENTFLOOR,
+          `1 - r = ${isFinite(iSep) ? iSep.toFixed(3) : 'n/a'} over ${idt ? idt.n : 0} underside px (r = `
+          + `${isFinite(idt ? idt.r : NaN) ? idt.r.toFixed(3) : 'n/a'}) against the SLABUND=0 arm of this pose `
+          + `- the same deal, same seat, the underside fetched from the level's ceiling sheet - ` +
+          `scale-free, so a lift on the plane buys 0.000 of it` +
+          (idMeas ? '' : ` - NOT MEASURED: ${idt ? idt.n : 0} underside px inside FARB (< ${IDENTPX})` +
+            (bandOk ? '' : ` or the band is under ${UBAND}% of the frame`) + `; this pose judges nothing`),
+          idMeas && iSep < IDENTFLOOR ? '#421' : undefined, !idMeas);
         const uMeas = u.steps >= UMIN;
         if (uMeas) uPoses.push(cam);
         row(`L${li} cam${cam} LIP the slab's near edge steps >= ${UEDGE} luma`,
@@ -23372,6 +23447,24 @@ if (MODE === 'surface') {
        pose. Vacuity is charged HERE rather than to a pose that printed n/a: a deal with slab columns
        overhead that never once put its lip in a frame is the defect the issue was filed for, and five
        n/a poses must not average into a pass. */
+    /* #421 THE IDENTITY SWEEP. The per-pose rows print n/a wherever the band is a sliver, and five n/a
+       rows must not average into a pass: a deal with slab columns overhead whose underside is never wide
+       enough in any pose to be correlated has NOT been tested for material identity, which is a FAILURE
+       (AGENTS.md: vacuity is never a debt) and not a green. Where poses WERE scored, the level is judged on
+       its weakest one, because "the underside is a different material" is a claim about the term, not
+       about the best frame the sweep happened to find. */
+    if (uSlabCells > 0) {
+      const worstId = uIdent.length ? uIdent.reduce((w, b) => (b.sep < w.sep ? b : w), uIdent[0]) : null;
+      row(`L${li} IDENTITY-SWEEP the material clause was scored and holds somewhere in the sweep`,
+        uIdent.length > 0 && worstId.sep >= IDENTFLOOR,
+        uIdent.length
+          ? `${uIdent.length} of ${CAMS.length} pose(s) left an underside band wide enough to correlate; the `
+            + `weakest is cam${worstId.cam} at 1 - r = ${worstId.sep.toFixed(3)} against the ${IDENTFLOOR} `
+            + `floor, and the bar a sheet-under-the-ceiling fetch would print is 0.000`
+          : `no pose left ${IDENTPX}+ underside px inside FARB, yet ${uSlabCells} column(s) of this deal `
+            + `have somebody's floor over their head - the material clause was never measured here`,
+        undefined);
+    }
     if (uSlabCells > 0) {
       row(`L${li} UNDERSIDE-SWEEP a deck overhead is legible in more than one pose`,
         uPoses.length > 1,
