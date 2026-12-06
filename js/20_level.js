@@ -934,6 +934,69 @@ let feetZEnabled = true;
    at js/20_level.js, the bot AI, and a player who is standing on something - is answered exactly as
    this function answered before it existed, because the altitude clause below is not reached. That is
    what keeps a walker's answers byte-identical while an arc is obeyed (#893.4). */
+/* #959 A BODY FITS THE COLUMN IT STANDS IN, OR IT IS NOT PUT IN IT.
+   A hostile draws the span [z, z + scale] (js/40_render.js centres the body at z + scale * 0.5) and its
+   head is the top of that span (`hitObj.head` at scale * 0.78, js/30_entities.js:205). `ceilAt` is the
+   governing ceiling of the column, so `floorAt + scale > ceilAt` is not a rendering fault - the ceiling
+   is drawn correctly - it is a BODY IN A COLUMN SHORTER THAN ITSELF, and the frame shears the top off
+   along the ceiling line while the body keeps walking. The player has a fit rule (`eyeH` clamps the eye
+   to `ceilAt - 0.06`, js/40_render.js:937) and `canEnter` has one for the feet it is handed
+   (`df + cfg.eye <= ceilAt(tx, ty)`, below); NOTHING asked the same question of a body being placed.
+   BODY_FIT is the same 2 cm slack the hitscan window already keeps at a body's top
+   (`hi = Math.min(ez + e.scale, ceilAt(...))`, js/30_entities.js:195) - it is not a tolerance, and no
+   placement candidate is refused for less.
+   The rule is applied WHERE BODIES ARE PUT (the deal's spawn loop, and the extra body difficulty adds to
+   an authored plan), by the shipped no-draw ring walk, so a moved body costs one more comparison and no
+   extra `Math.random` draw (#96: a rejected candidate inside `takeNear` re-rolls every world downstream
+   of the same SEED). It is deliberately NOT a movement rule: measured at SEED 12345 only 345 of 885 open
+   cells on level 1 stand 1.04 m or taller, so refusing a walk into every `CZ_DEF` column would wall the
+   tallest hostile out of most of the map it is meant to patrol - see issue #959.
+   `bodyFitEnabled` is the anti-knob `view.js vert` flips IN ONE TREE to print the numbers this rule
+   prevents, exactly as `view.js jump` runs `feetZEnabled` both ways. Shipped behaviour is true. */
+const BODY_FIT = 0.02;
+let bodyFitEnabled = true;
+function bodyFits(x, y, h) {
+  return !bodyFitEnabled || ceilAt(x, y) - floorAt(x, y) >= h + BODY_FIT;
+}
+/* The walk: the pick when it fits, else the nearest open cell that does, Chebyshev rings first and scan
+   order inside a ring - `ringSpot`'s shape, at module scope because the two placement paths that need it
+   are not in the same scope as that one. `reach` is the CALLER's reachability fact, never a new one: the
+   deal passes its own BFS field, the authored path passes none (a plan's cells are connected by plan). */
+/* THE FINAL PLACEMENT CLAUSE, run after the LAST height write. The deal's spawn loop asks the fit
+   question when the body is put down, and `authorOverlooked`, the overlook-deck pass and the plateau
+   grows all write `fz`/`cz` AFTER it - so a body can be right at its own placement and wrong by the
+   finished level. This is `PROPSCLIMB`'s shape for a body: one pass at the end, the same walk, and a
+   count of what it moved and what it could not. A move costs four field writes and NO RNG draw, so the
+   world downstream of a moved body is the world main built from the same SEED (#96). */
+function seatHostilesToGrid(reach) {
+  const r = { cand: 0, moved: 0, stuck: 0, at: null };
+  if (!bodyFitEnabled) return r;
+  for (const e of ENEMIES) {
+    if (e.state === 'dead' || bodyFits(e.x, e.y, e.scale)) continue;
+    r.cand++;
+    const cx = e.x | 0, cy = e.y | 0;
+    const s = bodySeat([cx, cy], e.scale, reach);
+    if (s[0] === cx && s[1] === cy) { r.stuck++; r.at = r.at || [cx, cy]; continue; }
+    e.x = s[0] + 0.5; e.y = s[1] + 0.5; e.z = floorAt(e.x, e.y); e.lx = e.x; e.ly = e.y;
+    r.moved++;
+  }
+  return r;
+}
+function bodySeat(c, h, reach) {
+  if (!bodyFitEnabled || bodyFits(c[0] + 0.5, c[1] + 0.5, h)) return c;
+  // One pass over the grid, nearest-first by Chebyshev distance with scan order breaking a tie: the
+  // same shape as the ring walk, but it cannot run out of rings. A raised ROOM whose whole deck is
+  // authored at CZ_DEF has no fitting cell within six squares of the pick, and the ring walk kept the
+  // pick there - the body stayed sheared. One scan of at most MW*MH comparisons runs on a body that
+  // had to move and on no body that did not.
+  let bx = -1, by = -1, bd = 1e9;
+  for (let ny = 1; ny < MH - 1; ny++) for (let nx = 1; nx < MW - 1; nx++) {
+    if (isSolid(nx + 0.5, ny + 0.5) || (reach && !reach(nx, ny)) || !bodyFits(nx + 0.5, ny + 0.5, h)) continue;
+    const d = Math.max(Math.abs(nx - c[0]), Math.abs(ny - c[1]));
+    if (d < bd) { bd = d; bx = nx; by = ny; }
+  }
+  return bx < 0 ? c : [bx, by];        // nowhere in the level fits this body: keep the deal's pick
+}
 function canEnter(fx, fy, tx, ty, fz) {
   if (isSolid(tx, ty)) return false;
   if (isSolid(fx, fy)) return true;
@@ -3997,7 +4060,12 @@ function buildAuthored(li) {
     else if (s[2] === 'A' || s[2] === 'H') PICKUPS.push({ type: s[2] === 'A' ? 'ammo' : 'health', x: px, y: py, bob: 0, dead: false });
     else if (s[2] === 'g' || s[2] === 'h' || s[2] === 'b') {
       const ak = s[2] === 'g' ? 'grunt' : s[2] === 'h' ? 'hound' : 'brute';
-      ENEMIES.push(makeEnemy(ak, px, py));
+      /* #959: a plan's seat is a DESIGN decision, and on the one authored level in the game it already
+         fits (every seat on THE STACK stands in 4.00-5.00 m of air, so this walk returns the seat). It
+         is here because a future plan can author a brute under a 1.00 m duct and nothing else would say
+         so before the frame shears its head off. */
+      const sc = bodySeat([s[0], s[1]], ETYPE[ak].scale);
+      ENEMIES.push(makeEnemy(ak, sc[0] + 0.5, sc[1] + 0.5));
       (authSeats[ak] = authSeats[ak] || []).push([px, py]);
     }
   }
@@ -4069,6 +4137,9 @@ function buildAuthored(li) {
       }
     }
   }
+  /* #959: the final placement clause for an AUTHORED plan, same pass the deal runs, with no reach
+     predicate - a plan's rooms are connected by plan, not by a BFS field the generator never sets. */
+  globalThis.BODYFIT = seatHostilesToGrid(null);
   // The exit pad is a static, Z-LESS light in the generator path (:1352); an authored level that
   // skips it ships a pad with no glow and leaves alt's wrong-band census with no population at all.
   // It has to be pushed BEFORE the splat loop below to be baked into MAP.light like the lamps.
@@ -4533,25 +4604,55 @@ function lightOverlookDecks(cfgL) {
    relocates are chosen by descending distance from the arrival seat, so the first move is a body the
    arrival camera cannot contain, and the second is further out still; the frame `flatparity` hashes and
    the seats `exposure` samples are painted by what is NEAR the seat. No RNG is drawn here, so the dice
-   downstream - props, lamps, fixtures, every height write - land where they landed before. */
+   downstream - props, lamps, fixtures, every height write - land where they landed before.
+   #959 ADDS THE OTHER HALF OF THAT SENTENCE: A DECK YOU GARRISON IS NOT A CRAWLSPACE. This pass puts a
+   body on a mezzanine and stops asking whether the body fits the air it was just put in, and the deck's
+   OWN clearance is whatever the volume pass left it - measured CZ_DEF (1.00 m) on the CI deal's pairs,
+   against a 1.02 m grunt. `seatHostilesToGrid`, which runs after the last height write for exactly that
+   reason, then obligingly walks that body off the deck it is the garrison of: the deck stays lit and
+   reachable with nobody on it, which is #353's defect re-opened by the row at `alt`. So the pass that
+   stands a body on a deck now authors the air above it, ONE `cz` write on the deck cell itself, sized by
+   the body's own height. That is the same claim `CZ_AUTH_TALL` makes for the LOW cell of the pair, in the
+   deck's own dialect, and `heights`' CZ_PUNCH census is the bound: what is authored here is the tallest
+   hostile plus the fit slack (a brute is 7 quanta, 1.75 m, under the 12-quanta punch), never a vault.
+   No RNG is drawn and no body is picked differently: WHICH body goes on WHICH deck is unchanged from
+   main, and a deck the deal already garrisons needs no write because `bodySeat` already put a fitting
+   body there. */
 function authorOverlooked(dist) {
+  globalThis.BODYDECK = { seats: overlookPairs.length, raised: 0, at: null };
   if (!overlookPairs.length || !ENEMIES.length) return;
   const N = MAP.w;
   const seats = overlookPairs.map(p => [p[1] % N, (p[1] / N) | 0]);
   const onADeck = e => seats.some(s => (e.x | 0) === s[0] && (e.y | 0) === s[1]);
   const posted = new Set();
-  for (const s of seats) {
-    if (ENEMIES.some(e => (e.x | 0) === s[0] && (e.y | 0) === s[1])) continue;   // the deal garrisons it
-    let pick = null, best = -1;
-    for (const e of ENEMIES) {
-      if (posted.has(e) || onADeck(e)) continue;      // never strip one deck to fill another
-      const d = dist[(e.y | 0) * N + (e.x | 0)];
-      if (d > best) { best = d; pick = e; }           // furthest from the seat: outside the dealt frame
+  for (let k = 0; k < seats.length; k++) {
+    const s = seats[k];
+    let who = ENEMIES.find(e => (e.x | 0) === s[0] && (e.y | 0) === s[1]);      // the deal garrisons it
+    if (!who) {
+      let pick = null, best = -1;
+      for (const e of ENEMIES) {
+        if (posted.has(e) || onADeck(e)) continue;    // never strip one deck to fill another
+        const d = dist[(e.y | 0) * N + (e.x | 0)];
+        if (d > best) { best = d; pick = e; }         // furthest from the seat: outside the dealt frame
+      }
+      if (!pick) break;
+      posted.add(pick);
+      pick.x = s[0] + 0.5; pick.y = s[1] + 0.5; pick.lx = pick.x; pick.ly = pick.y;
+      who = pick;
     }
-    if (!pick) break;
-    posted.add(pick);
-    pick.x = s[0] + 0.5; pick.y = s[1] + 0.5; pick.lx = pick.x; pick.ly = pick.y;
+    // #959: the deck holds the body this pass stood on it. `cz` is the whole write - the tallest hostile
+    // plus the fit slack, rounded up to a quantum, and NOTHING rewinds it: the authored pass's undo log
+    // is long closed here. A `cz` write without the relink below ships last frame's ceilings (AGENTS).
+    if (!bodyFits(s[0] + 0.5, s[1] + 0.5, who.scale)) {
+      const i = s[1] * N + s[0];
+      const need = Math.ceil((who.scale + BODY_FIT) / ZQ);
+      if (MAP.cz[i] < need) {
+        MAP.cz[i] = need;
+        const L = globalThis.BODYDECK; L.raised++; L.at = L.at || [s[0], s[1], need];
+      }
+    }
   }
+  if (globalThis.BODYDECK.raised) linkBoundaries();
 }
 
 /* #695 take two: the arrival sight line, applied. Called once per level from BOTH placement paths,
@@ -5278,9 +5379,14 @@ function genLevel(li) {
     for (const kind in cfgL.spawn) {
       const n = Math.round(cfgL.spawn[kind] * DIFFS[S.diff].cnt);
       for (let i = 0; i < n; i++) {
-        const c = takeNear(7 + (si % 4) * 2);
-        let ex = c[0] + 0.5, ey = c[1] + 0.5;
-        if (dist[c[1] * N + c[0]] < 0) { ex = rooms[1].cx + 0.5; ey = rooms[1].cy + 0.5; }   // never seal an enemy away
+        const c0 = takeNear(7 + (si % 4) * 2);
+        let ex = c0[0] + 0.5, ey = c0[1] + 0.5;
+        if (dist[c0[1] * N + c0[0]] < 0) { ex = rooms[1].cx + 0.5; ey = rooms[1].cy + 0.5; }   // never seal an enemy away
+        // #959: a body is put in a column it fits. The pick stands when it fits, and only a pick that
+        // does not walks - by the ring walk, drawing nothing, so the world downstream of this draw is
+        // still the world main built from the same SEED.
+        const c = bodySeat([ex | 0, ey | 0], ETYPE[kind].scale, (x, y) => dist[y * N + x] >= 0);
+        ex = c[0] + 0.5; ey = c[1] + 0.5;
         ENEMIES.push(makeEnemy(kind, ex, ey));
         si++;
       }
@@ -5374,6 +5480,12 @@ function genLevel(li) {
        splat bakes it - see lightUnauthoredDecks. Order is the whole design: running it before the
        give-back would make a lamp change the deal's geometry. */
     lightUnauthoredDecks(cfgL, seat);
+    /* #959: THE BODIES FIT THE GRID AS FINISHED. Run HERE, after the overlook pairing and the deck
+       light pass and before the splat bakes the lightmap: those two passes are the last writers of
+       `fz`/`cz` on a dealt level, so asking the fit question at the spawn loop alone leaves a body
+       standing under a clearance a later pass authored. A move writes four fields and draws nothing
+       (#96), so a level downstream of a moved body is the level main built from the same SEED. */
+    globalThis.BODYFIT = seatHostilesToGrid((x, y) => dist[y * N + x] >= 0);
     // lightmap splat, then a smoothing pass and the per-cell tint
     for (const L of LIGHTS) splatLight(L, L.str);
     blurLight(); floorLampField(); buildTint();   // #199: the floor AFTER the blur, which replaces the array
