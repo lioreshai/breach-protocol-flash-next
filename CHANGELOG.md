@@ -1,5 +1,75 @@
 # Changelog
 
+## [v1.4.42] - 2026-12-06
+
+### Changed
+
+- **The roof reads as one vault carrying joints, not mismatched panels** (#987, PR #997). Every ceiling
+  slab used to carry its own brightness, so the vault looked like panels swapped in at different times —
+  and a dark slab next to a pale one drew a boundary with no geometry behind it. Every slab is now
+  identical and the same three tones have moved onto the line between them: a recessed dark joint with a
+  lit chamfer either side, and both edges ramp instead of stepping so a far ceiling pixel averages the
+  joint instead of landing half on one tone and half on the other. The tone mix cancels inside every slab,
+  so no room is brighter or darker than it was. At ARCHIVE SUBLEVEL's arrival seat the stepped ceiling
+  columns fall from 62 to 4 of 601. The ceiling's own alias census reads 31 / 60 / 31 / 18 against that
+  build's 33 / 62 / 30 / 23 — down on three sectors, one count up on ABATOIR CORE, which comes back inside
+  its accepted bound either way. RING TRANSPORT still steps at 24 of 601 at its arrival seat: that is the
+  level's own ceiling sheet, still open on #987.
+- **A wall you look along stops combing into a fence of bright strings** (#989, PR #998). A wall's texture
+  level was chosen from how far away the hit was and nothing about the direction you arrived from, so on a
+  face nearly parallel to your view one screen column walked many texels along the sheet and the fetch
+  answered with whichever texel it happened to land on. The fetch now prices the footprint along the face
+  too: it picks a deeper level and spaces its two taps by that footprint, which is the same two texels it
+  already read, further apart. Walls you face head-on — and every wall on a flat level — draw the exact
+  bytes they drew before; the frame's mean is unchanged to a tenth.
+- **A floor above you reads as a floor seen from below** (#421, PR #988). A slab's underside has always had
+  its own material, but its joists were read on the level's world-aligned grid, so they ran the same way at
+  the same phase as the roof's structure everywhere — a mezzanine overhead still looked like "the ceiling's
+  pattern, somewhere else". The joists now run at the deck above, and a slab whose deck lies on the far
+  side of that axis is lined half a joist out of phase with its neighbour, which is the cue that says
+  *where* the second storey is rather than that there is grey geometry overhead. It is a re-reading of the
+  same texels, so no surface changes brightness and nothing changes on a flat level.
+- **Walking no longer re-paints the ceiling** (#19, PR #982). Past a certain distance a pixel covers more
+  than one texel, and the renderer moves to the next coarser level of the texture. That move used to be a
+  whole octave at once, so one 5 cm of travel flipped half the pixel's colour — the roof a metre ahead
+  re-painted itself as you walked. It is now a fade across the last half-octave before the flip, handing
+  the share to the level the fetch already read. The shares still add to one, so nothing brightens or
+  darkens from *where* it is read, and the fade costs no extra texture reads.
+
+### Fixed
+
+- **A hostile stops being placed in a column shorter than itself** (#959, PR #977). The tallest bodies were
+  being put into 1.00 m columns: the ceiling itself was drawn correctly, but the frame sheared the top off
+  the brute walking beneath it along the ceiling line. Nothing had ever asked a placed body whether it fit
+  the air it was put in, though the player's eye and a hitscan window both do. Placement now walks a body
+  that does not fit to the nearest cell that does — no extra dice rolled, so the rest of the level is
+  unchanged — and a deck the generator garrisons authors enough air above itself for the body standing on
+  it, instead of leaving a lit, reachable overlook with nobody in it. Across all four levels no placed body
+  now exceeds its cell's ceiling, where the same build with the rule off still puts 14 under one. THE
+  STACK's hand-authored seats already fit and are untouched, cell for cell.
+
+### What else is in this release
+
+Six PRs merged since v1.4.41 and five of them moved a shipped pixel — the five above. #1002 changed only
+what the diagnostic renderer can say: the underside census now grades that surface by how far its texture
+pattern departs from the level's own ceiling sheet at the same pixels, instead of by how bright it is. A
+brightness number could not tell a second storey from a plain ceiling at all; on the pose the complaint was
+stated from, a plate still wearing the roof's material now scores 0.03 against the shipped 0.84. On two
+other sectors the swap alone does not separate yet, because that plane's own lip and albedo terms still
+run over it, so the new row reports beside the brightness row rather than replacing it. Every required
+check in CI is green at the exact head this release is prepared from.
+
+### Still open
+
+Two of the three picture fixes keep their issues open on purpose. #987 keeps the ceiling tear at RING
+TRANSPORT's arrival seat, which lives in that level's own sheet rather than in the shared joint term
+fixed here. #19 keeps the radial fan that meets at the vanishing point: this release removes the flip a
+player felt as *movement*, not the streak a player sees as a pattern, and the remaining owners of that
+streak are named on the issue. #959 keeps the walking half — refusing a walk into a column a body does not
+fit would wall the tallest hostile out of most of the map it patrols, and measured 345 of 885 open cells on
+level 1 stand 1.04 m or taller, so that half is a product call rather than a patch. And the front page's
+frames are older than this build — the re-take off the deployed page is #986, in review as PR #994.
+
 ## [v1.4.41] - 2026-12-05
 
 ### Changed
