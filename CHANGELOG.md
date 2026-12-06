@@ -11,9 +11,10 @@
   lit chamfer either side, and both edges ramp instead of stepping so a far ceiling pixel averages the
   joint instead of landing half on one tone and half on the other. The tone mix cancels inside every slab,
   so no room is brighter or darker than it was. At ARCHIVE SUBLEVEL's arrival seat the stepped ceiling
-  columns fall from 62 to 4 of 601, and the ceiling's alias census came down on all four sectors. RING
-  TRANSPORT still steps at 24 of 601 at its arrival seat: that is the level's own ceiling sheet, still
-  open on #987.
+  columns fall from 62 to 4 of 601. The ceiling's own alias census reads 31 / 60 / 31 / 18 against that
+  build's 33 / 62 / 30 / 23 — down on three sectors, one count up on ABATOIR CORE, which comes back inside
+  its accepted bound either way. RING TRANSPORT still steps at 24 of 601 at its arrival seat: that is the
+  level's own ceiling sheet, still open on #987.
 - **A wall you look along stops combing into a fence of bright strings** (#989, PR #998). A wall's texture
   level was chosen from how far away the hit was and nothing about the direction you arrived from, so on a
   face nearly parallel to your view one screen column walked many texels along the sheet and the fetch
@@ -50,10 +51,13 @@
 ### What else is in this release
 
 Six PRs merged since v1.4.41 and five of them moved a shipped pixel — the five above. #1002 changed only
-what the diagnostic renderer can say: the underside census now grades that surface by whether its texture
-pattern differs from the level's own ceiling sheet at the same pixels, instead of by how bright it is, and
-a plate still wearing the roof's material now scores zero there instead of passing. Every required check in
-CI is green at the exact head this release is prepared from.
+what the diagnostic renderer can say: the underside census now grades that surface by how far its texture
+pattern departs from the level's own ceiling sheet at the same pixels, instead of by how bright it is. A
+brightness number could not tell a second storey from a plain ceiling at all; on the pose the complaint was
+stated from, a plate still wearing the roof's material now scores 0.03 against the shipped 0.84. On two
+other sectors the swap alone does not separate yet, because that plane's own lip and albedo terms still
+run over it, so the new row reports beside the brightness row rather than replacing it. Every required
+check in CI is green at the exact head this release is prepared from.
 
 ### Still open
 
