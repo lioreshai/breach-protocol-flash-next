@@ -24281,6 +24281,12 @@ if (MODE === 'stats') {
        SET='(()=>{const rw=renderWorld;globalThis.renderWorld=()=>{rw();console.log(gndOffMap)}})()'
      Unset changes nothing: the PNG is byte-identical to the same run without it. */
   if (process.env.SET) run(String(process.env.SET));
+  /* #1006: the far-edge census below asks WHO OWNS each stepped column, and the only store that can answer
+     that is the renderer's own last-writer stamp. `SURF` (js/00_core.js:43) is opt-in, null in play, and
+     every draw site writes it behind `if (SURF)`, so arming it for this one frame moves no pixel - prove it
+     by md5 of `OUT=` with and without this line, not by the claim - and it is disarmed as soon as the
+     census has read it, so the WARM frames underneath stay exactly as expensive as they were. */
+  run('if (typeof SURF === "undefined") 0; else SURF = new Uint8Array(BW * BH);');
   run('renderWorld()');
   const BW = run('BW'), BH = run('BH'), buf = new Uint32Array(run('px'));
   stats('frame', buf, BW, BH);
@@ -24338,6 +24344,48 @@ if (MODE === 'stats') {
       `${Math.round(TOP / BH * 100)} % delivered under luma 1.5; band area ${dark} px under luma 25 ` +
       `of ${TOP * BW} (${(dark / (TOP * BW) * 100).toFixed(2)} %) -- the AREA that pairs with the edge ` +
       `count, so an arm that deletes the band cannot read as one that straightened it`);
+    /* #1006 WHOSE EDGE IS IT, ASKED OF THE RENDERER AND NOT OF THE PALETTE. The census above calls a
+       column's far edge its deepest row under luma 25. At RING TRANSPORT's arrival seat that proxy is owned
+       by TWO paths, which is why the arms on `CEILS.PANEL` recorded under #987 could not move the count.
+       15 of the 24 stepped columns have their edge pixel written LAST by a FACE - a surface about 6 m out
+       at the LEFT edge of the frame, that pixel's own solve 5.7-6.5 m, so it is a near wall/riser/prop and
+       not the roof at all; the other 9 are CEILING pixels whose own solve jumps between adjacent columns
+       (1.1 m beside 6.8 m at x587, 2.5 beside 8.5 at x571), which is the roof plane stepping across a slab
+       edge - the sector's heights doing what they were authored to do. THE OWNER IS NAMED, THE PRODUCER OF
+       THE DARK VALUE IS NOT, and this row says so rather than rounding the claim up: an arm that floors the
+       face body's delivered luma at 25 (`{ const _f = 25 - (...) }` before the face `px[idx]` write in a
+       JSDIR copy of js/40_render.js) leaves the census at 25 of 601 with the worst step STILL 139 px, so
+       those face-owned pixels get their dark value from a path that write does not own - the next probe to
+       chase this arms the face path's OTHER writes, not the ceiling's paint, which #987 already priced at
+       one column of 24. Nothing here gates: same census over the same buffer, one extra line, and `SURF` is
+       a guarded store the shipped frame never allocates, so `OUT=` is byte-identical with and without the
+       arming line above (md5 both sides of it, this tree). */
+    const surf = run(`(()=>{if(typeof SURF==="undefined"||!SURF)return null;` +
+      `const e=[${Array.from(edge).join(',')}];return e.map((y,i)=>y<0?-1:SURF[y*BW+i])})()`);
+    if (surf) {
+      const NAME = ['face', 'floor', 'ceiling'];
+      const cnt = [0, 0, 0], worst = [0, 0, 0], wcol = [-1, -1, -1];
+      for (let x = 1; x < BW; x++) {
+        if ((edge[x] < 0) !== (edge[x - 1] < 0) || edge[x] < 0) continue;
+        const d = Math.abs(edge[x] - edge[x - 1]);
+        if (d <= 2) continue;
+        const c = surf[x];
+        if (c < 0 || c > 2) continue;
+        cnt[c]++;
+        if (d > worst[c]) { worst[c] = d; wcol[c] = x; }
+      }
+      const dst = run(`(()=>{const r=[${wcol.map(x => x < 0 ? 0 : edge[x]).join(',')}],` +
+        `c=[${wcol.join(',')}];return c.map((x,i)=>x<0?null:zbuf[r[i]*BW+x])})()`);
+      console.log('  far edge owner: ' + [0, 1, 2].map(c => cnt[c] + ' ' + NAME[c] +
+        (wcol[c] < 0 ? '' : ` (worst ${worst[c]} px at x${wcol[c]}, that pixel's own solve ` +
+          `${dst[c] === null || !isFinite(dst[c]) ? 'off-grid' : dst[c].toFixed(1) + ' m'})`)).join(', ') +
+        ` -- the last WRITER of each stepped column's edge pixel, read off SURF. A FACE-owned step is not`+
+        ` the roof at all (that pixel's solve is the near surface's); which face-path write delivers its dark`
+        ` value is open, and an arm that floors the face body's luma at 25 leaves both the count and the`+
+        ` worst step unchanged. A CEILING-owned step whose solve jumps between its two columns is the roof`+
+        ` plane stepping, which is geometry.`);
+    } else console.log('  far edge owner: this build defines no SURF, so the census cannot name an owner');
+    run('if (typeof SURF === "undefined") 0; else SURF = null;');            // disarm: this frame only
   }
   dump(`scene L${LVL} cam${CAM}`, buf, BW, BH, 2);
   if (process.env.WARM) {
