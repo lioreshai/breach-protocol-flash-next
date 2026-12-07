@@ -4,37 +4,48 @@
 
 ### Changed
 
+- **A hostile who has come round a corner stops painting a torn sheet down the side of your screen**
+  (#983, PR #1013). Once more than half of his own body is off the edge of the frame, what was left on
+  screen was not a silhouette but a grazing sliver of his near flank, magnified - at that bearing a metre
+  of front-to-back depth sweeps a vertex across the buffer about as far as a metre of true width does. He
+  now leaves the frame instead. At ABATOIR CORE's default viewpoint the two purple masses that hugged the
+  left and right borders are gone and the room behind them - orange masonry, the green column - comes back
+  unbroken, 13,876 of 812,552 pixels changed, and every body more than half in frame is byte for byte what
+  it was. The reject is conservative in both its terms, so it can only drop draws, never add one.
 - **A floor above you now reads as a floor seen from below, on every sector** (#421, PR #1009). On ARCHIVE
-  SUBLEVEL, the first level anyone loads, the plate over your head carried the same joist grid as the level's
-  roof everywhere else, because a deck standing on one side of its column resolved to an unshifted fetch and
-  the whole underside drew the world-aligned sheet. The deck-side phase now reads both sides, so the ribs
-  under a raised band are lined to that band: look up and you can tell where the storey is, rather than only
-  that there is grey geometry overhead. The other three sectors already carried the cue. It is a cyclic shift
-  of the same sheet's texels, so no surface changes brightness, nothing brightens or darkens from where it is
-  read, and a flat level draws the bytes it drew before.
-- **The front page's eight frames are photographs of the build that ships** (#986, #1010, PRs #994, #1012).
-  The screenshots, the figures quoted beside them and the prose describing the capture pass now read one pass
-  instead of three different ones. ABATOIR CORE's two frames are the visible move: the slab filling the top of
-  the room now carries ribs phased off that slab rather than the roof's grid.
+  SUBLEVEL, the first level anyone loads, the plate over your head carried the same joist grid as the
+  level's roof everywhere else, because a deck standing on one side of its column resolved to an unshifted
+  fetch and the whole underside drew the world-aligned sheet. The deck-side phase now reads both sides, so
+  the ribs under a raised band are lined to that band: look up and you can tell where the storey is rather
+  than only that there is grey geometry overhead. The other three sectors already carried the cue. It is a
+  cyclic shift of the same sheet's texels, so no surface changes brightness and a flat level draws the
+  bytes it drew before.
+- **The front page's eight frames are photographs of the build that ships** (#986, #1010, PRs #994, #1012,
+  #1013). The screenshots, the figures quoted beside them and the prose describing the capture pass now read
+  one pass instead of three different ones. The visible moves are ABATOIR CORE, where the slab filling the
+  top of the room carries ribs phased off that slab rather than the roof's grid, and ARCHIVE SUBLEVEL's lip
+  frame, which follows the frame-edge reject above.
 
 ### Fixed
 
-- Nothing else in this build moves a pixel. Five merged changes (#985, #993, #1003, #1007, #1011) are
-  instruments that stay inert in play: the body rasterizer can now report which way each of a body's faces is
-  pointing, the census that reads a roof's far edge can say who painted each column and whether a step is a
-  real storey or one surface read twice, the ceiling half of the renderer's far walk has its own counter at
-  last, and a probe seat now frames two differently-lined decks in one lens. They exist to end the arguments
-  about the two look defects below rather than to change the picture.
+- Five merged changes (#985, #993, #1003, #1007, #1011) move no pixel in play and stay inert there: the body
+  rasterizer can now report which way each of a body's faces is pointing, the census that reads a roof's far
+  edge can say who painted each column and whether a step is a real storey or one surface read twice, the
+  ceiling half of the renderer's far walk has its own counter at last, and a probe seat now frames two
+  differently-lined decks in one lens. They exist to end the arguments about the two look defects below
+  rather than to change the picture.
 
 ### Still open
 
-- A hostile standing at the edge of your vision still smears across the frame instead of leaving it as a body
-  (#983). This build settles, by measurement rather than argument, that culling a closed body's far side is
-  not the fix; the remaining lead is its near faces at grazing incidence.
+- The frame-edge smear is fixed at one viewpoint, not everywhere. A hostile at the very edge still smears at
+  the third seat of the same level, which is unchanged in this build, and no row in CI yet counts body
+  pixels lying outside a silhouette at a frame edge, so the seat that is fixed is not yet protected from
+  regressing (#983).
 - The roof's far edge still steps at RING TRANSPORT's arrival seat (#1006, and the ceiling half of #960). Its
-  re-measured figure is smaller and different in kind than the original headline: most of the stepped columns
-  turn out to be the census reading a nearer surface, or reading one roof twice, so what is left is a handful
-  of columns of shading rather than a torn vault.
+  re-measured figure is smaller and different in kind than the original headline: of the 24 stepped columns,
+  15 turn out to be the census reading a nearer surface's silhouette and 2 are a storey the roof genuinely
+  crosses, so what is left is a handful of columns of shading rather than a torn vault.
+
 
 ## [v1.4.42] - 2026-12-06
 
