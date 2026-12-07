@@ -20,11 +20,10 @@
   than only that there is grey geometry overhead. The other three sectors already carried the cue. It is a
   cyclic shift of the same sheet's texels, so no surface changes brightness and a flat level draws the
   bytes it drew before.
-- **The front page's eight frames are photographs of the build that ships** (#986, #1010, PRs #994, #1012,
-  #1013). The screenshots, the figures quoted beside them and the prose describing the capture pass now read
-  one pass instead of three different ones. The visible moves are ABATOIR CORE, where the slab filling the
-  top of the room carries ribs phased off that slab rather than the roof's grid, and ARCHIVE SUBLEVEL's lip
-  frame, which follows the frame-edge reject above.
+- **The front page's eight frames are photographs of the build that ships** (#986, #1010, PRs #994, #1012).
+  The screenshots, the figures quoted beside them and the prose describing the capture pass now read one pass
+  instead of three different ones, and ABATOIR CORE's two frames are the visible move: the slab filling the
+  top of the room carries ribs phased off that slab rather than the roof's grid.
 
 ### Fixed
 
@@ -41,6 +40,9 @@
   the third seat of the same level, which is unchanged in this build, and no row in CI yet counts body
   pixels lying outside a silhouette at a frame edge, so the seat that is fixed is not yet protected from
   regressing (#983).
+- The front page is one build behind the live game again. Its frames were shot before the frame-edge reject
+  above landed, and that moved a shipped render blob, so any frame with a hostile at its edge is a picture of
+  the previous build; the eight frames need re-taking off the deployed page.
 - The roof's far edge still steps at RING TRANSPORT's arrival seat (#1006, and the ceiling half of #960). Its
   re-measured figure is smaller and different in kind than the original headline: of the 24 stepped columns,
   15 turn out to be the census reading a nearer surface's silhouette and 2 are a storey the roof genuinely
