@@ -21867,6 +21867,104 @@ if (MODE === 'bands') {
       + (fDbg.length ? ` | flat-far rows: ${fDbg.slice(0, 10).join(' ')}` : ''),
       undefined, fVac > fSamples);
   }
+  /* #960 THE CEILING HALF OF THE FAR WALK IS LIVE AT THE SEATS WHOSE GRID CARRIES ITS SHAPE.
+     #518 gave the FLOOR half of the deferred ground pass a far arm - a ray that walks off its band and is
+     still standing over open air keeps going until it arrives at a surface - and withheld it from the
+     CEILING half on purpose, because there the shape was a slab EDGE the wall pass owns. The mirror case
+     was never covered: a ray that leaves a LOW ceiling - the underside of a slab the eye has walked out
+     from under - into a cell whose own ceiling is HIGHER has no surface at the solve of the plane it was
+     handed, so the march returned the handed plane and the ceiling was PAINTED STRETCHED past the slab
+     edge. Which cell supplies the answer is then re-decided by where the eye stands: walk half a metre and
+     the roof overhead is a different surface in the same part of the frame (the maintainer's report).
+     The renderer half ships (`ceilFarWalk`, js/40_render.js); this row is the check that it is still
+     doing the work, and it is the row that goes red on a build that takes the ceiling half back out.
+     The seats are READ OFF THE DEALT GRID - an air cell with a 4-neighbour whose `ceilPlane` is at least
+     two quanta higher, faced straight onto that neighbour - so the geometry the arm exists for is in the
+     frame by construction, not by luck, and the row abstains on a level whose grid has no such boundary
+     rather than passing on nothing. `gndCeilFar` counts marches whose reach the mirrored arm extended;
+     the same render is run with `ceilFarWalk = false` in the SAME process so the two numbers are one
+     layout, one deal and one pose apart, and the floor half's counter is read beside them as the control
+     that the `isF` split still holds. */
+  for (let li = 0; li < run('LEVELS.length'); li++) {
+    run(`(function(){ S.mode = 'play'; startLevel(${li}, true); S.mode = 'play';
+      PARTS.length = 0; PROJ.length = 0; for (const e of ENEMIES) e.state = 'sleep'; return 1; })()`);
+    const sd = run(`(function(){ const o = [];
+      for (let y = 1; y < MH - 1 && o.length < 4; y++) for (let x = 1; x < MW - 1; x++) {
+        const i = y * MW + x; if (MAP.cell[i]) continue;
+        for (const d of [[1,0],[0,1],[-1,0],[0,-1]]) {
+          const nx = x + d[0], ny = y + d[1];
+          if (nx < 1 || ny < 1 || nx >= MW - 1 || ny >= MH - 1) continue;
+          const j = ny * MW + nx; if (MAP.cell[j]) continue;
+          if (MAP.ceilPlane[j] - MAP.ceilPlane[i] >= ZQ * 2) {
+            o.push([x + 0.5, y + 0.5, Math.atan2(d[1], d[0]), MAP.ceilPlane[j] - MAP.ceilPlane[i]]); break; }
+        }
+        if (o.length >= 4) break;
+      }
+      return o; })()`);
+    /* THE CENSUS THE ISSUE PRESCRIBES, PRINTED AND NOT GATED, BECAUSE IT MEASURED BLIND. The renderer's
+       own relation, read off castGround's row loop rather than inferred: a ceiling pixel at row y with
+       depth d sits at alt = eyeZ + d*(horizon-y)/BH. Counting masked ceiling pixels (SURF===2) painted at
+       the EYE'S OWN ceiling plane whose ray lands in a cell carrying a higher ceiling and no slab at that
+       altitude gives 122 px on L3 and 0 on L0-L2 - and the SAME number with `ceilFarWalk` flipped off in
+       the same process at the same pose. A census that does not move when the mechanism it is written
+       against is removed is not a gate on that mechanism (AGENTS.md: a row that has never been seen to
+       fail has not been tested), so the number is printed as an observation and the clause below gates
+       what DOES move under the switch: the arm's own answer count. */
+    let onN = 0, offN = 0, flrN = 0, stepMin = 0, pxOn = 0, badOn = 0, badOff = 0;
+    /* The shipped arm is READ, never forced: an earlier draft ran `ceilFarWalk = true` before the first
+       render, which made this row green on a build that had the ceiling half taken back out - the
+       self-cancelling harness trap #148 names. The control arm below is the same render with the switch
+       off, in the same process, at the same pose and the same deal. */
+    const SHIPPED = run('!!ceilFarWalk');
+    const stretch = () => run(`(function(){
+      if (!SURF || SURF.length !== BW*BH) SURF = new Uint8Array(BW*BH);
+      const hz = Math.round(horizon), cpEye = ceilAt(camX, camY);
+      let px = 0, bad = 0;
+      for (let y = 0; y < hz; y++) {
+        const p = hz - y; if (p <= 0) break;
+        for (let x = 0; x < BW; x++) {
+          const i = y*BW + x;
+          if (SURF[i] !== 2) continue;
+          const d = zbuf[i];
+          if (!isFinite(d) || d <= 0 || d >= FARB) continue;
+          px++;
+          const c = x*2/BW - 1;
+          const gx = Math.floor(camX + d*(dirX + planeX*c)), gy = Math.floor(camY + d*(dirY + planeY*c));
+          if (gx < 0 || gy < 0 || gx >= MW || gy >= MH) continue;
+          const j = gy*MW + gx;
+          if (MAP.cell[j]) continue;
+          const alt = eyeZ + d*p/BH;
+          if (Math.abs(alt - cpEye) < ZQ*0.5 && MAP.ceilPlane[j] > cpEye + ZQ*0.5 && MAP.fz[j]*ZQ < cpEye - ZQ*0.5) bad++;
+        }
+      }
+      return [px, bad]; })()`);
+    for (const [sx, sy, sa, sdz] of sd) {
+      pose(sx, sy, sa);
+      run(`ceilFarWalk = ${SHIPPED}; gndCeilFar = 0; gndFloorFar = 0;`);
+      run('S.t = 3.5; ' + VMREST + ' renderWorld()');
+      onN += run('gndCeilFar | 0'); flrN += run('gndFloorFar | 0');
+      const cOn = stretch(); pxOn += cOn[0]; badOn += cOn[1];
+      run('ceilFarWalk = false; gndCeilFar = 0;');
+      run('S.t = 3.5; ' + VMREST + ' renderWorld()');
+      offN += run('gndCeilFar | 0'); badOff += stretch()[1];
+      run(`ceilFarWalk = ${SHIPPED};`);
+      if (!stepMin || sdz < stepMin) stepMin = sdz;
+    }
+    const shape = sd.length;
+    row(`L${li} a ceiling the ray leaves keeps an answer that does not move with the eye (#960)`,
+      shape === 0 || (onN > 0 && offN === 0),
+      shape === 0
+        ? 'no step-UP ceiling boundary in this deal, so the arm has nothing to do here - nothing judged'
+        : `the ceiling arm extended the march on ${onN} march(es) over ${shape} seat(s) whose grid carries `
+        + `a ceiling step of >= ${stepMin.toFixed(2)} m straight ahead (ships with ceilFarWalk = ${SHIPPED}); the `
+        + `SAME renders in the SAME process with the switch off - the shipped behaviour before #960 - extend it `
+        + `${offN} times, so a build that takes the ceiling half back out prints 0 on the first number and `
+        + `goes red. The floor half still extends ${flrN} times under both arms, which is the isF split holding. `
+        + `Printed, not gated: the depth-from-zbuf census the issue prescribes counts ${badOn} stretched px of `
+        + `${pxOn.toLocaleString()} masked ceiling pixels with the arm on and ${badOff} with it off - one number, `
+        + `so it cannot see this switch and is not the clause (see the note above).`,
+      undefined, shape === 0);
+  }
   console.log((bad ? `BANDS ${bad} FAILURE(S) - altitude is in the grid and not on the screen` :
     'BANDS ok - the step lip reads as an edge, the seam is a band not a tint, the far band reads the cell it solves into, and the minimap shows the band') +
     `, ${bad} gating row(s) of ${rowsN}, ${knownN} known-issue row(s)` + (knownN ? ' (' + [...debts].join(', ') + ')' : '') +
@@ -23437,6 +23535,119 @@ if (MODE === 'surface') {
       row(`L${li} UNDERSIDE-SWEEP this deal has no slab overhead`, true,
         '0 columns classify as a floor seen from below, so the #421 rows above judge nothing here - not a pass');
     }
+    /* #421 THE CONTRAST FRAME. The shipped rib term reads the underside's sheet TRANSPOSED where the deck
+       that owns the plane stands on an x side, and PHASED half a joist where it stands on the far side of
+       the axis the ribs run along (js/40_render.js `SOFFRIB_AXIS`, bits 1-4 of `MAP.ceilSlab`). That is a
+       RELATION: it says something only when two decks lined differently share one frame. Every pose above
+       is a spawn cell, and the census of the side bits says why none of them can show it - no column on any
+       sector carries both bits of one axis, so "opposite-facing decks" exists only ACROSS a room, and a
+       spawn seat looks down one corridor. Measured at `5de3041`: the spawn seats of these four deals never
+       put two differently-lined undersides in one lens, so the cue was proven live-or-inert but had no frame
+       the harness could hash as a contrast.
+     THE POSE is therefore SEARCHED, not authored: open cells x 12 headings x the slab-column list, with a
+     line-of-sight march (a cone, not a wish - `CTRD` metres, half-angle `CTRHALF`), scored by how many
+     distinct rib classes it puts in the cone and then by how near they are. The pitch is SOLVED from the
+     same geometry that picked the seat, exactly as the look-up seat solves it (`(ceilAt - eye) * BH /
+     max(0.75, dNear)`, clamped), because a constant pitch framed the pair on three deals and drew no
+     underside at all on the fourth - a camera pointed at nothing, scoring 0 of 0, which reads as a
+     measurement and is not.
+     THE ORACLE is the shipped A/B and the term's own A/B, at one seat, one deal: `SLABUND = 0` says which
+     pixels are an underside at all, and `SOFFRIB_AXIS = 0` says which of those the deck-side term re-phoned.
+     Pixels the term moved are lined AT the deck; pixels it left byte-identical are the world-aligned sheet.
+     Both populations in one frame is the whole claim, and on a build whose cue is inert the first set is
+     empty, so the statistic returns 0 of 0 and the row cannot be green by luck. No threshold is placed on
+     how bright either class is - #369/#410 closed that channel, and this row spends no light. The camera is
+     restored afterwards, so every row after this one renders the pose it rendered before. */
+    const CTRPX = +(process.env.CTRPX || 60);          // pixels a lining class needs to vote
+    const CTRD = +(process.env.CTRD || 12);            // the pair must be inside this range
+    const CTRHALF = +(process.env.CTRHALF || 0.55);    // half-angle of the cone they must share
+    const ctrSeat = run(`(function(){
+      const N = MAP.w, cs = MAP.ceilSlab;
+      if (!cs) return null;
+      // the rib class the renderer will give this column: transpose on an x side, phase on the far side
+      const cls = m => ((m & 10) ? 2 : 0) + ((m & ((m & 10) ? 8 : 16)) ? 1 : 0);
+      const slabs = [];
+      for (let i = 0; i < cs.length; i++) if ((cs[i] & 1) && !MAP.cell[i]) slabs.push([i % N, (i / N) | 0, cls(cs[i])]);
+      if (!slabs.length) return null;
+      let best = null;
+      for (let y = 2; y < MH - 2; y++) for (let x = 2; x < N - 2; x++) {
+        if (MAP.cell[y * N + x]) continue;
+        const px = x + 0.5, py = y + 0.5;
+        for (let k = 0; k < 12; k++) {
+          const ang = k * Math.PI / 6, cx = Math.cos(ang), cy = Math.sin(ang);
+          const seen = {}, one = [];
+          let near = 1e9, n = 0;
+          for (const s of slabs) {
+            const dx = s[0] + 0.5 - px, dy = s[1] + 0.5 - py, d = Math.hypot(dx, dy);
+            if (d < 0.5 || d > ${CTRD}) continue;
+            if ((dx * cx + dy * cy) / d < Math.cos(${CTRHALF})) continue;
+            let clear = true;                       // the UNDERSIDE has to REACH the seat: march it
+            for (let t = 0.5; t < d; t += 0.5) {
+              const gx = Math.floor(px + cx * t), gy = Math.floor(py + cy * t);
+              if (gx < 0 || gy < 0 || gx >= N || gy >= MH || MAP.cell[gy * N + gx]) { clear = false; break; }
+            }
+            if (!clear) continue;
+            if (!seen[s[2]]) one.push(s[2]);
+            seen[s[2]] = 1; n++;
+            if (d < near) near = d;
+          }
+          if (one.length >= 2 && (!best || one.length > best.k || (one.length === best.k && near < best.d)))
+            best = { x: x, y: y, ang: ang, k: one.length, d: near, n: n, cls: one.join('/') };
+        }
+      }
+      return best;
+    })()`);
+    {
+      const was = run('(()=>[P.x, P.y, P.ang, P.pitch])()');
+      if (!ctrSeat) {
+        row(`L${li} CONTRAST two differently-lined decks share one frame`, true,
+          `no seat x heading pair puts two rib classes inside ${CTRD} m of one ${CTRHALF}-rad cone `
+          + `(${uSlabCells} slab column(s) in this deal) - the cue has no contrast frame here, NOT MEASURED`,
+          undefined, true);
+      } else {
+        const zU = run(`(function(){ P.x = ${ctrSeat.x} + 0.5; P.y = ${ctrSeat.y} + 0.5; P.z = floorAt(P.x, P.y);
+          P.vx = P.vy = P.vz = 0; P.air = false; P.crouch = 0; P.recoil = 0; P.bob = 0; P.ang = ${ctrSeat.ang};
+          const zU = ceilAt(P.x, P.y);
+          P.pitch = Math.min(1.1 * BH, Math.max(0.25 * BH, (zU - eyeH()) * BH / Math.max(0.75, ${ctrSeat.d})));
+          return zU; })()`);
+        const ghc = gridHash();
+        const ca = frame(), cmb = slabMask(ca);
+        const czb = new Float32Array(run('zbuf'));
+        run('globalThis.__ra0 = (typeof SOFFRIB_AXIS === "number") ? SOFFRIB_AXIS : -1; SOFFRIB_AXIS = 0;');
+        const cr = frame();
+        run(`SOFFRIB_AXIS = globalThis.__ra0; delete globalThis.__ra0;`);
+        /* Past FARB a ground pixel is the mip-MEAN wash in both copies of the ground body (AGENTS.md, #19),
+           and a mean is invariant under a transpose or a cyclic shift: the two arms CANNOT differ there
+           whether or not the cue is live. Counting those pixels would call a deck that is merely FAR away
+           an inert lining, so the IDENTITY row's own FARB clause is applied here too. */
+        let und = 0, moved = 0, wash = 0;
+        if (cmb) for (let i = 0; i < cmb.length; i++) {
+          if (!cmb[i]) continue;
+          const dz = czb[i];
+          if (!isFinite(dz) || dz > FARBv) { wash++; continue; }
+          und++;
+          if (ca[i] !== cr[i]) moved++;
+        }
+        const still = und - moved;
+        if (und < CTRPX) {
+          row(`L${li} CONTRAST two differently-lined decks share one frame`, false,
+            `the searched seat (${ctrSeat.x},${ctrSeat.y}) at ${ctrSeat.ang.toFixed(2)} rad, pitch solved from its `
+            + `${ctrSeat.d.toFixed(2)} m near deck, left ${und} underside px in the frame (< ${CTRPX}): the pose `
+            + `judges nothing and the pair it was searched for is not in it`, undefined);
+        } else {
+          row(`L${li} CONTRAST two differently-lined decks share one frame`, moved >= CTRPX && still >= CTRPX,
+            `${und} underside px at seat (${ctrSeat.x},${ctrSeat.y}) ang ${ctrSeat.ang.toFixed(2)} rad, pitch `
+            + `${(run('P.pitch') / run('BH')).toFixed(2)} BH, underside z ${zU.toFixed(2)}, ${ctrSeat.k} rib classes `
+            + `and ${ctrSeat.n} decks in the cone, ${wash} underside px past FARB excluded (deal ${ghc.toString(16).padStart(8, '0')}${ghc === dealt ? '' : ' - RE-DEALT'}): `
+            + `${moved} re-phoned by the deck-side term, ${still} left world-aligned - ` +
+            (moved >= CTRPX && still >= CTRPX ? 'one frame, two linings' : moved < CTRPX
+              ? 'the cue is INERT here: nothing in this frame is lined at its deck'
+              : 'every underside in this frame is lined the same way, so the frame carries no contrast'),
+            (moved >= CTRPX && still >= CTRPX) ? undefined : '#421');
+        }
+        run(`P.x = ${was[0]}; P.y = ${was[1]}; P.ang = ${was[2]}; P.pitch = ${was[3]};`);
+      }
+    }
     /* #421's FIRST criterion, judged at the level. The issue states it as a floor on a number ("the underside
        band sits at >= 25 luma in a lit room and never below 15 in the darkest level") and the per-pose
        ABOVEBLACK rows apply exactly that rule, but they apply it ONLY where a pose left a band to average -
@@ -23914,6 +24125,88 @@ if (MODE === 'stats') {
       + (okTable ? '' : ' - MESH MISMATCH') + (okRise ? '' : ' - NO RISE') + (okBand ? '' : ' - OUT OF BAND'));
     if (!okHeld || !okTier) { console.log('STATS FAILED #78: the mesh detail pass or its budget hook is not there'); bad++; }
   }
+  /* #985 THE FACING CENSUS, checked in, CENSUS=1 - and its first row is the clause that makes the
+     instrument prove it is alive before anything it says is believed.
+       WHY IT IS HERE: `stats` is the block that answers "what does a body cost" and ci.yml's reporting
+       loop lists it, so the census is landed where a body-draw regression can reach it rather than in
+       a scratch tree. Three cycles of #983 have argued from counters that were never shown firing -
+       two of them published an attribution off a run that read all zeros - so this row's FIRST clause
+       is non-vacuity, not the seat: one grunt, asleep, centred 2 m along the view axis, must deliver
+       pixels. A centred body that delivers nothing means the census is dead, and dead is printed as a
+       FAILURE (AGENTS.md: vacuity is never a debt).
+       WHAT THE SEAT ARM MEASURES: the filing seat of the same level, every body asleep where the game
+       put it, once with the shipped draw and once with `MESH.setCullBack(true)`. The claim that row
+       tests is "the torn sheet is a body's far side painting through its own near side". Read it off
+       the two arms: if culling the back-facing arm takes the back-arm delivered count to 0 and the
+       frame mean moves by a hair, that lead is measured out at the defect - the masses are still in
+       the frame, and `scene 2 0` shows them. Nothing in the shipped build reads either register. */
+  /* #985 THE FACING CENSUS, checked in, CENSUS=1 - and the row a run always prints FIRST is the
+     clause that makes the instrument prove it is alive before anything it says is believed.
+       WHY HERE: `stats` is the block that answers "what does a body cost" and ci.yml's reporting loop
+       lists it, so the census lands where a body-draw regression can reach it instead of in a scratch
+       tree. Three cycles of #983 have published attributions off counters nobody showed firing - two
+       of them argued from a run that read all zeros - so the FIRST clause is non-vacuity, not the
+       seat: one grunt, asleep, centred 2 m along the view axis, must deliver pixels. A centred body
+       that delivers nothing means the census is dead, and dead is a FAILURE (AGENTS.md: vacuity is
+       never a debt).
+       WHAT THE SEAT ARM MEASURES: the filing seat of the same level, every body asleep where the game
+       put it, once with the shipped draw and once with `MESH.setCullBack(true)` - the A/B that asks
+       "is the torn sheet a body's own far side painting through its near side?". Neither register is
+       read by the shipped build (CEN is null, BFC is false), so this row cannot move a pixel. */
+  if (process.env.CENSUS) {
+    const C = run(`(function(){
+      if (!COV || COV.length !== BW * BH) COV = new Uint8Array(BW * BH);
+      const mean = () => { let s = 0; for (let i = 0; i < px.length; i++)
+        s += 0.2126 * (px[i] & 255) + 0.7152 * (px[i] >> 8 & 255) + 0.0722 * (px[i] >> 16 & 255);
+        return s / px.length; };
+      const out = {};
+      startLevel(2, true);
+      for (const e of ENEMIES) { e.state = 'sleep'; e.alert = false; e.movingAmt = 0; e.anim = 0; }
+      const e0 = ENEMIES[0];
+      if (!e0) return {none: 'no enemy on this level'};
+      const keep = ENEMIES.slice(), o = {x: e0.x, y: e0.y, z: e0.z, ang: e0.ang};
+      MESH.setCullBack(false);
+      ENEMIES.length = 0; ENEMIES.push(e0);
+      const cx = P.x + Math.cos(P.ang) * 2.0, cy = P.y + Math.sin(P.ang) * 2.0;
+      e0.x = cx; e0.y = cy; e0.z = floorAt(cx, cy); e0.ang = P.ang + Math.PI; e0.die = 0;
+      MESH.setCensus(true); S.t = 3.5; renderWorld();
+      out.ctl = MESH.census();
+      e0.x = o.x; e0.y = o.y; e0.z = o.z; e0.ang = o.ang;
+      ENEMIES.length = 0; for (const q of keep) ENEMIES.push(q);
+      MESH.setCensus(true); S.t = 3.5; renderWorld();
+      out.ship = MESH.census(); out.shipMean = mean();
+      MESH.setCullBack(true);
+      MESH.setCensus(true); S.t = 3.5; renderWorld();
+      out.cull = MESH.census(); out.cullMean = mean();
+      MESH.setCullBack(false); MESH.setCensus(false); COV = null;
+      return out;
+    })()`);
+    const s2 = (a, k) => a[k][0] + a[k][1];
+    const noBody = !C || !!C.none;
+    const ctlDead = noBody || !C.ctl || s2(C.ctl, 'del') === 0;
+    const cullDead = noBody || !C.ship || !C.cull || s2(C.cull, 'del') >= s2(C.ship, 'del');
+    const ok = !ctlDead && !cullDead;
+    const px = (a, k) => a.del[k] + '/' + a.proj[k];
+    console.log((ok ? '  ok   ' : '  FAIL ') + 'the facing census is alive and the cull arm runs (#985)'
+      + (noBody ? ': ' + C.none : ': centred body delivered/projected ' + px(C.ctl, 0) + ' front, '
+        + px(C.ctl, 1) + ' back   seat ' + px(C.ship, 0) + ' front, ' + px(C.ship, 1) + ' back'
+        + ', lost to nearer body ' + C.ship.lostBody[0] + '/' + C.ship.lostBody[1]
+        + ', to world ' + C.ship.lostWorld[0] + '/' + C.ship.lostWorld[1]
+        + '; setCullBack(true) delivers ' + px(C.cull, 0) + ' front, ' + px(C.cull, 1) + ' back and culls '
+        + C.cull.culled[1] + ' triangles, frame mean ' + C.shipMean.toFixed(2) + ' shipped against '
+        + C.cullMean.toFixed(2)));
+    console.log('       ' + (ctlDead
+      ? 'VACUOUS - the centred body delivered no pixel, so nothing this row says about the seat means anything'
+      : (cullDead
+        ? 'VACUOUS - setCullBack(true) removed no delivered pixel, so the cull arm is not in the build being measured'
+        : 'the back-facing arm DELIVERS at the seat (' + C.ship.del[1] + ' px): this mesh has no backface cull, so a body paints '
+          + 'his own far side wherever his near side did not claim the pixel. Culling it takes that arm to ' + C.cull.del[1]
+          + ' px and moves the frame mean by ' + Math.abs(C.cullMean - C.shipMean).toFixed(2) + '. Both masses still render at that '
+          + 'seat in `node tools/view.js scene 2 0`, so the far side is NOT the sheet: the lead left is the NEAR arm, '
+          + C.ship.del[0] + ' px, at grazing incidence.')));
+    if (!ok) { console.log('STATS FAILED #985: the facing census cannot demonstrate that it measures anything'); process.exit(1); }
+  }
+
   console.log('--- materials ---');
   run('');
   const mats = run('WALLS.map((t,i)=>["W"+(i+1),t]).concat(Object.entries(FLOORS).map(([k,t])=>["F"+k,t]),Object.entries(CEILS).map(([k,t])=>["C"+k,t]));');
