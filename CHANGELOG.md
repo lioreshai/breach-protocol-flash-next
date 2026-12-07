@@ -13,16 +13,16 @@
   pixels changed, every one of them inside x 1148-1201, y 186-429, and everything else in that frame byte
   for byte what it drew before, including the mass still hugging the left border. The reject is conservative
   in both its terms, so it can only drop draws, never add one.
-- **A floor above you now reads as a floor seen from below, on every sector** (#421, PR #1009). On ARCHIVE
-  SUBLEVEL, the first level anyone loads, the plate over your head carried the same joist grid as the
-  level's roof everywhere else, because a deck standing on one side of its column resolved to an unshifted
-  fetch and the whole underside drew the world-aligned sheet. The deck-side phase now reads both sides, so
-  the ribs under a raised band are lined to that band: look up and you can tell where the storey is rather
-  than only that there is grey geometry overhead. It reaches past that one level: at another viewpoint on
-  ABATOIR CORE - the harness's third camera, one fixed deal - the same term re-lines 63,764 pixels of slab
-  soffit across the top of the frame. It is a cyclic shift
-  of the same sheet's texels, so no surface changes brightness and a flat level draws the bytes it drew
-  before.
+- **The floor above you now reads as a floor seen from below** (#421, PR #1009). On ARCHIVE SUBLEVEL, the
+  first level anyone loads, the plate over your head carried the same joist grid as the level's roof
+  everywhere else, because a deck standing on one side of its column resolved to an unshifted fetch and the
+  whole underside drew the world-aligned sheet. The deck-side phase now reads both sides, so the ribs under a
+  raised band are lined to that band: look up and you can tell where the storey is rather than only that there
+  is grey geometry overhead - 102,236 pixels of the frame at that level's arrival seat. The re-lining reaches
+  past that one level, too: at ABATOIR CORE camera 3 the same term moves 63,764 pixels of slab soffit across
+  the top of the frame. Elsewhere it is quiet - the other three sectors' arrival frames draw the bytes they
+  drew before - and because it is a cyclic shift of the same sheet's texels, no surface changes brightness and
+  a flat level is unchanged.
 - **The front page's frames, figures and capture notes were re-cut onto one pass** (#986, #1010, PRs #994,
   #1012). The screenshots, the numbers quoted beside them and the prose describing how they were taken used to
   read three different passes; they now read one. ABATOIR CORE's two frames carry the visible move: the slab
@@ -35,14 +35,14 @@
   rasterizer can now report which way each of a body's faces is pointing, the census that reads a roof's far
   edge can say who painted each column and whether a step is a real storey or one surface read twice, the
   ceiling half of the renderer's far walk has its own counter at last, and a probe seat now frames two
-  differently-lined decks in one lens. They exist to end the arguments about the two look defects below
-  rather than to change the picture.
+  differently-lined decks in one lens. They exist to end the arguments about the look defects below rather
+  than to change the picture.
 
 ### Still open
 
 - The frame-edge reject fixes one border at one viewpoint. At ABATOIR CORE's default seat the mass hugging
-  the left border ships untouched - it is inside the byte-for-byte half of that frame above - and at the
-  level's third camera the reject moves no body pixel at all: everything that differs there, 63,764 px at
+  the left border ships untouched - it is inside the byte-for-byte half of that frame above - and at camera 3
+  of that level the reject moves no body pixel at all: everything that differs there, 63,764 px at
   y 0-217, is the slab soffit the deck-side phase above re-lines. So a hostile more than half out of frame on
   the left still paints his flank down the border, and no row in CI yet counts body pixels lying outside a
   silhouette at a frame edge, which leaves the border that is fixed unprotected from regressing too (#983).
