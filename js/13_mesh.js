@@ -2580,15 +2580,20 @@ const MESH = (function () {
          bearing a metre of depth is worth as much lateral travel as a metre of true width;
          the sliver is therefore a torn sheet magnified out of his own paint, and it is the
          loudest thing in the frame. Refuse the draw: he leaves the side of the frame.
-         The span is built CONSERVATIVE - half-width 0.51*sc is SPEC.aspect's own ceiling
-         (brute 1.02, js/13_mesh.js:52), depth 0.35*sc is generous against a torso's ~0.25,
-         and it is measured at the NEAR corner (tYc - 0.35*sc), where the span is widest -
-         so a body more than half in frame can never be dropped by this test. It is a strict
-         narrowing of the box above (that box is never wider than 1.6x his projected HEIGHT
-         and this one is the span the rasterizer can actually touch), so it REMOVES draws and
-         cannot add one. */
+         The span is CONSERVATIVE in both terms - half-width 0.51*sc is SPEC.aspect's own
+         ceiling (brute 1.02, js/13_mesh.js:52), depth 0.35*sc is generous against a torso's
+         ~0.25 - and it is HALF-WIDTH-WIDE AT THE NEAR CORNER (tYn) while its CENTRE rides at
+         the body's own depth (tYc). Both choices are load-bearing and the second one is the
+         boundary itself: the drop fires when the on-buffer part falls under half the span,
+         which for a right-edge overflow is `centre > BW`, i.e. the body's TRUE projected
+         centre (BW/2)(1 + tXc/tYc) passing the edge. Build the centre at tYn as well and the
+         condition becomes tXc > tYc - 0.35*sc, which at grunt scale and a 5 m body refuses a
+         draw whose centre is still 0.96 BW into the frame - three quarters of him visible, and
+         he pops out early. A strict narrowing of the box above, so it removes draws and cannot
+         add one. */
       const hwT = 0.51 * sc * Math.abs(cam.invDet), tYn = Math.max(0.12, tYc - 0.35 * sc);
-      const xlo = (BW * 0.5) * (1 + (tXc - hwT) / tYn), xhi = (BW * 0.5) * (1 + (tXc + hwT) / tYn);
+      const half = (BW * 0.5) * (hwT / tYn);
+      const xlo = sx - half, xhi = sx + half;
       const onPx = Math.min(BW, xhi) - Math.max(0, xlo);
       if (onPx > 0 && onPx < 0.5 * (xhi - xlo) && onPx < 0.5 * BW) return;
     }
