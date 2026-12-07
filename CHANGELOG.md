@@ -4,26 +4,29 @@
 
 ### Changed
 
-- **A hostile who has come round a corner stops painting a torn sheet down the side of your screen**
+- **A hostile who has come round a corner stops painting a torn sheet down the right of your screen**
   (#983, PR #1013). Once more than half of his own body is off the edge of the frame, what was left on
   screen was not a silhouette but a grazing sliver of his near flank, magnified - at that bearing a metre
   of front-to-back depth sweeps a vertex across the buffer about as far as a metre of true width does. He
-  now leaves the frame instead. At ABATOIR CORE's default viewpoint the two purple masses that hugged the
-  left and right borders are gone and the room behind them - orange masonry, the green column - comes back
-  unbroken, 13,876 of 812,552 pixels changed, and every body more than half in frame is byte for byte what
-  it was. The reject is conservative in both its terms, so it can only drop draws, never add one.
+  now leaves the frame instead. At ABATOIR CORE's default viewpoint the sheet that ran down the right border
+  is gone and the room behind it - orange masonry, the green column - comes back unbroken: 6,184 of 812,552
+  pixels changed, every one of them inside x 1148-1201, y 186-429, and everything else in that frame byte
+  for byte what it drew before, including the mass still hugging the left border. The reject is conservative
+  in both its terms, so it can only drop draws, never add one.
 - **A floor above you now reads as a floor seen from below, on every sector** (#421, PR #1009). On ARCHIVE
   SUBLEVEL, the first level anyone loads, the plate over your head carried the same joist grid as the
   level's roof everywhere else, because a deck standing on one side of its column resolved to an unshifted
   fetch and the whole underside drew the world-aligned sheet. The deck-side phase now reads both sides, so
   the ribs under a raised band are lined to that band: look up and you can tell where the storey is rather
-  than only that there is grey geometry overhead. The other three sectors already carried the cue. It is a
-  cyclic shift of the same sheet's texels, so no surface changes brightness and a flat level draws the
-  bytes it drew before.
-- **The front page's eight frames are photographs of the build that ships** (#986, #1010, PRs #994, #1012).
-  The screenshots, the figures quoted beside them and the prose describing the capture pass now read one pass
-  instead of three different ones, and ABATOIR CORE's two frames are the visible move: the slab filling the
-  top of the room carries ribs phased off that slab rather than the roof's grid.
+  than only that there is grey geometry overhead. It reaches past that one level: at ABATOIR CORE's third
+  seat the same term re-lines 63,764 pixels of slab soffit across the top of the frame. It is a cyclic shift
+  of the same sheet's texels, so no surface changes brightness and a flat level draws the bytes it drew
+  before.
+- **The front page's frames, figures and capture notes were re-cut onto one pass** (#986, #1010, PRs #994,
+  #1012). The screenshots, the numbers quoted beside them and the prose describing how they were taken used to
+  read three different passes; they now read one. ABATOIR CORE's two frames carry the visible move: the slab
+  filling the top of the room is lined with ribs phased off that slab rather than the roof's grid. They are
+  not yet photographs of the build that ships - see below.
 
 ### Fixed
 
@@ -36,13 +39,18 @@
 
 ### Still open
 
-- The frame-edge smear is fixed at one viewpoint, not everywhere. A hostile at the very edge still smears at
-  the third seat of the same level, which is unchanged in this build, and no row in CI yet counts body
-  pixels lying outside a silhouette at a frame edge, so the seat that is fixed is not yet protected from
-  regressing (#983).
+- The frame-edge reject fixes one border at one viewpoint. At ABATOIR CORE's default seat the mass hugging
+  the left border ships untouched - it is inside the byte-for-byte half of that frame above - and at that
+  level's third seat the reject moves no body pixel at all: everything that differs there, 63,764 px at
+  y 0-217, is the slab soffit the deck-side phase above re-lines. So a hostile more than half out of frame on
+  the left still paints his flank down the border, and no row in CI yet counts body pixels lying outside a
+  silhouette at a frame edge, which leaves the border that is fixed unprotected from regressing too (#983).
 - The front page is one build behind the live game again. Its frames were shot before the frame-edge reject
-  above landed, and that moved a shipped render blob, so any frame with a hostile at its edge is a picture of
-  the previous build; the eight frames need re-taking off the deployed page.
+  above landed, and that moved a shipped render blob, so a frame with a hostile at its edge is a picture of
+  the previous build; the eight frames need re-taking off the deployed page. `recap check` says so in one line
+  at this head - one frame bound to a build that paints differently, and one capture-pass sentence this
+  checkout's own bytes deny - but neither clause gates unless run under `STRICT=1`, so nothing fails while the
+  front page drifts (#986).
 - The roof's far edge still steps at RING TRANSPORT's arrival seat (#1006, and the ceiling half of #960). Its
   re-measured figure is smaller and different in kind than the original headline: of the 24 stepped columns,
   15 turn out to be the census reading a nearer surface's silhouette and 2 are a storey the roof genuinely
