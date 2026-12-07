@@ -23535,6 +23535,119 @@ if (MODE === 'surface') {
       row(`L${li} UNDERSIDE-SWEEP this deal has no slab overhead`, true,
         '0 columns classify as a floor seen from below, so the #421 rows above judge nothing here - not a pass');
     }
+    /* #421 THE CONTRAST FRAME. The shipped rib term reads the underside's sheet TRANSPOSED where the deck
+       that owns the plane stands on an x side, and PHASED half a joist where it stands on the far side of
+       the axis the ribs run along (js/40_render.js `SOFFRIB_AXIS`, bits 1-4 of `MAP.ceilSlab`). That is a
+       RELATION: it says something only when two decks lined differently share one frame. Every pose above
+       is a spawn cell, and the census of the side bits says why none of them can show it - no column on any
+       sector carries both bits of one axis, so "opposite-facing decks" exists only ACROSS a room, and a
+       spawn seat looks down one corridor. Measured at `5de3041`: the spawn seats of these four deals never
+       put two differently-lined undersides in one lens, so the cue was proven live-or-inert but had no frame
+       the harness could hash as a contrast.
+     THE POSE is therefore SEARCHED, not authored: open cells x 12 headings x the slab-column list, with a
+     line-of-sight march (a cone, not a wish - `CTRD` metres, half-angle `CTRHALF`), scored by how many
+     distinct rib classes it puts in the cone and then by how near they are. The pitch is SOLVED from the
+     same geometry that picked the seat, exactly as the look-up seat solves it (`(ceilAt - eye) * BH /
+     max(0.75, dNear)`, clamped), because a constant pitch framed the pair on three deals and drew no
+     underside at all on the fourth - a camera pointed at nothing, scoring 0 of 0, which reads as a
+     measurement and is not.
+     THE ORACLE is the shipped A/B and the term's own A/B, at one seat, one deal: `SLABUND = 0` says which
+     pixels are an underside at all, and `SOFFRIB_AXIS = 0` says which of those the deck-side term re-phoned.
+     Pixels the term moved are lined AT the deck; pixels it left byte-identical are the world-aligned sheet.
+     Both populations in one frame is the whole claim, and on a build whose cue is inert the first set is
+     empty, so the statistic returns 0 of 0 and the row cannot be green by luck. No threshold is placed on
+     how bright either class is - #369/#410 closed that channel, and this row spends no light. The camera is
+     restored afterwards, so every row after this one renders the pose it rendered before. */
+    const CTRPX = +(process.env.CTRPX || 60);          // pixels a lining class needs to vote
+    const CTRD = +(process.env.CTRD || 12);            // the pair must be inside this range
+    const CTRHALF = +(process.env.CTRHALF || 0.55);    // half-angle of the cone they must share
+    const ctrSeat = run(`(function(){
+      const N = MAP.w, cs = MAP.ceilSlab;
+      if (!cs) return null;
+      // the rib class the renderer will give this column: transpose on an x side, phase on the far side
+      const cls = m => ((m & 10) ? 2 : 0) + ((m & ((m & 10) ? 8 : 16)) ? 1 : 0);
+      const slabs = [];
+      for (let i = 0; i < cs.length; i++) if ((cs[i] & 1) && !MAP.cell[i]) slabs.push([i % N, (i / N) | 0, cls(cs[i])]);
+      if (!slabs.length) return null;
+      let best = null;
+      for (let y = 2; y < MH - 2; y++) for (let x = 2; x < N - 2; x++) {
+        if (MAP.cell[y * N + x]) continue;
+        const px = x + 0.5, py = y + 0.5;
+        for (let k = 0; k < 12; k++) {
+          const ang = k * Math.PI / 6, cx = Math.cos(ang), cy = Math.sin(ang);
+          const seen = {}, one = [];
+          let near = 1e9, n = 0;
+          for (const s of slabs) {
+            const dx = s[0] + 0.5 - px, dy = s[1] + 0.5 - py, d = Math.hypot(dx, dy);
+            if (d < 0.5 || d > ${CTRD}) continue;
+            if ((dx * cx + dy * cy) / d < Math.cos(${CTRHALF})) continue;
+            let clear = true;                       // the UNDERSIDE has to REACH the seat: march it
+            for (let t = 0.5; t < d; t += 0.5) {
+              const gx = Math.floor(px + cx * t), gy = Math.floor(py + cy * t);
+              if (gx < 0 || gy < 0 || gx >= N || gy >= MH || MAP.cell[gy * N + gx]) { clear = false; break; }
+            }
+            if (!clear) continue;
+            if (!seen[s[2]]) one.push(s[2]);
+            seen[s[2]] = 1; n++;
+            if (d < near) near = d;
+          }
+          if (one.length >= 2 && (!best || one.length > best.k || (one.length === best.k && near < best.d)))
+            best = { x: x, y: y, ang: ang, k: one.length, d: near, n: n, cls: one.join('/') };
+        }
+      }
+      return best;
+    })()`);
+    {
+      const was = run('(()=>[P.x, P.y, P.ang, P.pitch])()');
+      if (!ctrSeat) {
+        row(`L${li} CONTRAST two differently-lined decks share one frame`, true,
+          `no seat x heading pair puts two rib classes inside ${CTRD} m of one ${CTRHALF}-rad cone `
+          + `(${uSlabCells} slab column(s) in this deal) - the cue has no contrast frame here, NOT MEASURED`,
+          undefined, true);
+      } else {
+        const zU = run(`(function(){ P.x = ${ctrSeat.x} + 0.5; P.y = ${ctrSeat.y} + 0.5; P.z = floorAt(P.x, P.y);
+          P.vx = P.vy = P.vz = 0; P.air = false; P.crouch = 0; P.recoil = 0; P.bob = 0; P.ang = ${ctrSeat.ang};
+          const zU = ceilAt(P.x, P.y);
+          P.pitch = Math.min(1.1 * BH, Math.max(0.25 * BH, (zU - eyeH()) * BH / Math.max(0.75, ${ctrSeat.d})));
+          return zU; })()`);
+        const ghc = gridHash();
+        const ca = frame(), cmb = slabMask(ca);
+        const czb = new Float32Array(run('zbuf'));
+        run('globalThis.__ra0 = (typeof SOFFRIB_AXIS === "number") ? SOFFRIB_AXIS : -1; SOFFRIB_AXIS = 0;');
+        const cr = frame();
+        run(`SOFFRIB_AXIS = globalThis.__ra0; delete globalThis.__ra0;`);
+        /* Past FARB a ground pixel is the mip-MEAN wash in both copies of the ground body (AGENTS.md, #19),
+           and a mean is invariant under a transpose or a cyclic shift: the two arms CANNOT differ there
+           whether or not the cue is live. Counting those pixels would call a deck that is merely FAR away
+           an inert lining, so the IDENTITY row's own FARB clause is applied here too. */
+        let und = 0, moved = 0, wash = 0;
+        if (cmb) for (let i = 0; i < cmb.length; i++) {
+          if (!cmb[i]) continue;
+          const dz = czb[i];
+          if (!isFinite(dz) || dz > FARBv) { wash++; continue; }
+          und++;
+          if (ca[i] !== cr[i]) moved++;
+        }
+        const still = und - moved;
+        if (und < CTRPX) {
+          row(`L${li} CONTRAST two differently-lined decks share one frame`, false,
+            `the searched seat (${ctrSeat.x},${ctrSeat.y}) at ${ctrSeat.ang.toFixed(2)} rad, pitch solved from its `
+            + `${ctrSeat.d.toFixed(2)} m near deck, left ${und} underside px in the frame (< ${CTRPX}): the pose `
+            + `judges nothing and the pair it was searched for is not in it`, undefined);
+        } else {
+          row(`L${li} CONTRAST two differently-lined decks share one frame`, moved >= CTRPX && still >= CTRPX,
+            `${und} underside px at seat (${ctrSeat.x},${ctrSeat.y}) ang ${ctrSeat.ang.toFixed(2)} rad, pitch `
+            + `${(run('P.pitch') / run('BH')).toFixed(2)} BH, underside z ${zU.toFixed(2)}, ${ctrSeat.k} rib classes `
+            + `and ${ctrSeat.n} decks in the cone, ${wash} underside px past FARB excluded (deal ${ghc.toString(16).padStart(8, '0')}${ghc === dealt ? '' : ' - RE-DEALT'}): `
+            + `${moved} re-phoned by the deck-side term, ${still} left world-aligned - ` +
+            (moved >= CTRPX && still >= CTRPX ? 'one frame, two linings' : moved < CTRPX
+              ? 'the cue is INERT here: nothing in this frame is lined at its deck'
+              : 'every underside in this frame is lined the same way, so the frame carries no contrast'),
+            (moved >= CTRPX && still >= CTRPX) ? undefined : '#421');
+        }
+        run(`P.x = ${was[0]}; P.y = ${was[1]}; P.ang = ${was[2]}; P.pitch = ${was[3]};`);
+      }
+    }
     /* #421's FIRST criterion, judged at the level. The issue states it as a floor on a number ("the underside
        band sits at >= 25 luma in a lit room and never below 15 in the darkest level") and the per-pose
        ABOVEBLACK rows apply exactly that rule, but they apply it ONLY where a pose left a band to average -
@@ -24461,6 +24574,12 @@ if (MODE === 'stats') {
        SET='(()=>{const rw=renderWorld;globalThis.renderWorld=()=>{rw();console.log(gndOffMap)}})()'
      Unset changes nothing: the PNG is byte-identical to the same run without it. */
   if (process.env.SET) run(String(process.env.SET));
+  /* #1006: the far-edge census below asks WHO OWNS each stepped column, and the only store that can answer
+     that is the renderer's own last-writer stamp. `SURF` (js/00_core.js:43) is opt-in, null in play, and
+     every draw site writes it behind `if (SURF)`, so arming it for this one frame moves no pixel - prove it
+     by md5 of `OUT=` with and without this line, not by the claim - and it is disarmed as soon as the
+     census has read it, so the WARM frames underneath stay exactly as expensive as they were. */
+  run('if (typeof SURF === "undefined") 0; else SURF = new Uint8Array(BW * BH);');
   run('renderWorld()');
   const BW = run('BW'), BH = run('BH'), buf = new Uint32Array(run('px'));
   stats('frame', buf, BW, BH);
@@ -24518,6 +24637,81 @@ if (MODE === 'stats') {
       `${Math.round(TOP / BH * 100)} % delivered under luma 1.5; band area ${dark} px under luma 25 ` +
       `of ${TOP * BW} (${(dark / (TOP * BW) * 100).toFixed(2)} %) -- the AREA that pairs with the edge ` +
       `count, so an arm that deletes the band cannot read as one that straightened it`);
+    /* #1006 WHOSE EDGE IS IT, ASKED OF THE RENDERER AND NOT OF THE PALETTE. The census above calls a
+       column's far edge its deepest row under luma 25 - a PROXY, and at RING TRANSPORT's arrival seat two
+       different things cross it, which is why every arm on `CEILS.PANEL` recorded under #987 left the count
+       where it was. The only store that can tell them apart is the renderer's own last-writer stamp, so the
+       block below reads `SURF` (js/00_core.js:43, opt-in, null in play, every write site guarded) at each
+       stepped column's edge pixel and splits the count by who painted it last:
+       - 15 of the 24 have their edge pixel written last by a FACE. They are the columns x45..x75, the left
+         of the frame, and every one of those pixels' OWN solve is 5.7-6.5 m: a near wall/rack face, not the
+         roof. The band's luma at the face body is 23.4 against this census's own threshold of 25 - 1.6 of
+         luma - so the proxy is deciding, column by column, whether the near face or the far roof owns the
+         darkest row, and the "139 px step" is that decision flipping (at x45 NOTHING below row 0 is under
+         luma 25; at x44 the deepest one is row 139). ARMBED, not argued: in a JSDIR copy of js/40_render.js
+         that skips the wall-face body write outright (`continue` before its `zbuf`/`SURF`/`px` writes, so it
+         paints nothing and claims nothing) the census reads 19 of 601 with worst 110 px, and skipping only
+         its paint while leaving its depth claim reads 15 of 601 with worst 109 px and 55 band ends. Both
+         arms also grow the band's dark AREA (2396 -> 4267 and 4365 px), which is the tell that an arm which
+         deletes a surface is not an arm that straightened an edge. AN ARM THAT FLOORED THE FACE BODY'S LUMA
+         AT 25 - the one this block first recorded - was INERT: its own expression evaluated to the shipped
+         value, so it read unchanged forever. It is named here so nobody re-runs it as evidence.
+       - The other 9 are CEILING pixels whose OWN solve jumps between adjacent columns (1.1 m beside 6.8 m at
+         x587, 2.5 m beside 8.5 m at x571): the roof plane stepping across a slab edge, which is the sector's
+         authored heights doing what they were authored to do - the same reading ARCHIVE SUBLEVEL already
+         prints 4 of. That is #941's seat figure restated for this seat: the roof's own edge steps in 9 of
+         601 columns here, not 24, and 23 of those 24 columns were never the roof's far edge.
+       The `restated` row below is that split as a number, and the invariant clause beside it is what keeps
+       the split from being vacuous: the three owners must sum to `stepped` or the row says SPLIT INERT.
+       Nothing here gates: same census over the same buffer, two extra lines, and `SURF` is a guarded store
+       the shipped frame never allocates, so `OUT=` is byte-identical with and without the arming line above
+       - proven by rendering the same `js/` through a clean worktree of `main` and md5-ing the two PNGs. */
+    const surf = run(`(()=>{if(typeof SURF==="undefined"||!SURF)return null;` +
+      `const e=[${Array.from(edge).join(',')}];return e.map((y,i)=>y<0?-1:SURF[y*BW+i])})()`);
+    if (surf) {
+      const NAME = ['face', 'floor', 'ceiling'];
+      const cnt = [0, 0, 0], worst = [0, 0, 0], wcol = [-1, -1, -1];
+      for (let x = 1; x < BW; x++) {
+        if ((edge[x] < 0) !== (edge[x - 1] < 0) || edge[x] < 0) continue;
+        const d = Math.abs(edge[x] - edge[x - 1]);
+        if (d <= 2) continue;
+        const c = surf[x];
+        if (c < 0 || c > 2) continue;
+        cnt[c]++;
+        if (d > worst[c]) { worst[c] = d; wcol[c] = x; }
+      }
+      const dst = run(`(()=>{const r=[${wcol.map(x => x < 0 ? 0 : edge[x]).join(',')}],` +
+        `c=[${wcol.join(',')}];return c.map((x,i)=>x<0?null:zbuf[r[i]*BW+x])})()`);
+      console.log('  far edge owner: ' + [0, 1, 2].map(c => cnt[c] + ' ' + NAME[c] +
+        (wcol[c] < 0 ? '' : ` (worst ${worst[c]} px at x${wcol[c]}, that pixel's own solve ` +
+          `${dst[c] === null || !isFinite(dst[c]) ? 'off-grid' : dst[c].toFixed(1) + ' m'})`)).join(', ') +
+        ` -- the last WRITER of each stepped column's edge pixel, read off SURF. A FACE-owned step is a`+
+        ` NEAR surface's own coverage boundary crossing the census's luma-25 proxy, not the roof: skipping`+
+        ` the wall-face body write in a JSDIR copy moves this count (24 -> 19 at RING TRANSPORT's arrival`+
+        ` seat), and that arm also GROWS the dark area below, which is the tell that deleting a surface is`+
+        ` not straightening an edge. A CEILING-owned step whose solve jumps between its two columns is the`+
+        ` roof plane stepping across a slab edge, which is geometry, and it is the part the row below counts.`);
+      /* #1006 THE FIGURE RESTATED: count a step only where the BAND ITSELF is the surface on BOTH sides of
+         it. A step with a nearer surface on either side is that surface's coverage boundary crossing the
+         luma-25 proxy, and it belongs in the owner row above, not in the roof's edge count. */
+      let roofN = 0, roofWorst = 0, nearN = 0, sum = 0;
+      for (let x = 1; x < BW; x++) {
+        if ((edge[x] < 0) !== (edge[x - 1] < 0) || edge[x] < 0) continue;
+        const d = Math.abs(edge[x] - edge[x - 1]);
+        if (d <= 2) continue;
+        sum++;
+        if (surf[x] === 0 || surf[x - 1] === 0) { nearN++; continue; }
+        roofN++;
+        if (d > roofWorst) roofWorst = d;
+      }
+      console.log(`  far edge, restated: ${roofN} of ${BW} columns step where the underside band IS the`
+        + ` surface on both sides (worst ${roofWorst} px); ${nearN} of the ${sum} steps have a NEARER surface`
+        + ` on one side, which is that surface's own coverage boundary crossing this census's luma-25 proxy`
+        + ` and not the roof's far edge -- the roof's own figure at THIS seat is ${roofN}, not ${stepped}.`
+        + ` ${sum === stepped ? `split ok: ${sum} stepped columns attributed, none lost`
+            : `SPLIT INERT: ${sum} attributed against ${stepped} stepped`}.`);
+    } else console.log('  far edge owner: this build defines no SURF, so the census cannot name an owner');
+    run('if (typeof SURF === "undefined") 0; else SURF = null;');            // disarm: this frame only
   }
   dump(`scene L${LVL} cam${CAM}`, buf, BW, BH, 2);
   if (process.env.WARM) {
