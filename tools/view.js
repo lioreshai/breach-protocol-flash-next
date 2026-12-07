@@ -24710,6 +24710,71 @@ if (MODE === 'stats') {
         + ` and not the roof's far edge -- the roof's own figure at THIS seat is ${roofN}, not ${stepped}.`
         + ` ${sum === stepped ? `split ok: ${sum} stepped columns attributed, none lost`
             : `SPLIT INERT: ${sum} attributed against ${stepped} stepped`}.`);
+      /* #1006 A STOREY EDGE, OR THE PROXY CROSSING ONE SURFACE? ASK THE GRID THE PIXEL LANDED IN. The row
+         above can say WHO painted an edge pixel and the row below can say whether the underside band owns
+         both sides of a step; neither can say whether the two columns ANSWER DIFFERENT ROOF PLANES, which
+         is the difference between "the roof steps here" (geometry, and #941's seat figure is a fact about
+         the sector) and "one dim roof, and this census's luma-25 cut-off flips row by row" (a proxy that
+         cannot be fixed by painting anything). The grid answers it: a pixel's own `zbuf` solve puts the ray
+         in a cell, and that cell carries a ceiling plane. So read `MAP.ceilPlane` at the landing cell of
+         BOTH columns' edge pixels and call the step a storey edge when the two altitudes differ by half a
+         quantum or more -- half, because `ZQ` is the grid's own resolution and a step smaller than half of
+         it is the same plane read twice.
+         WHAT THIS ROW ANSWERED AT `scene 1 0`, and it is not what the row above assumed: NINE of nine,
+         and one of one at `scene 0 0` -- the two columns of every roof-owned step land in cells carrying the
+         SAME ceiling plane, at 2.00 m on both sides of x543/x551/x553/x554/x558/x562 and at 1.00 m on both
+         sides of x577. So the sentence in the owner row above -- "a CEILING-owned step whose solve jumps
+         between its two columns is the roof plane stepping across a slab edge, which is geometry" -- is
+         FALSE at this seat, and #1006's option 2 ("shown to be a real storey edge") is NOT the reading:
+         one roof, one plane, and the census's own luma-25 cut-off deciding column by column which row of it
+         is the last dark one. The edge pixels say the same thing: luma 18.5 / 20.5 / 20.8 / 24.7 with the
+         cell's delivered light 0.19 on both sides of the step, i.e. a dim vault sitting within ~6 luma of
+         the threshold that is supposed to be calling its far edge.
+         ARMBED at that seat (one run per arm, `SET=` wraps this same render, so the arm is a shipped kill
+         switch and not an edited file): `ceilFarWalk = false` -- taking #960's mirrored ceiling far arm back
+         out -- moves `stepped` 24 -> 19 and the roof-owned figure 9 -> 4, and SWAPS the columns
+         (543,551,553,554,558,562,571,577,587 -> 555,571,577,587): which cell the march is allowed to answer
+         re-decides where the dark row falls, which is #960's own complaint arriving at a different seat.
+         `FARVOID = 0` moves 24 -> 23, the roof-owned 9 -> 8 and the worst 122 -> 75 px while SHRINKING the
+         dark area (2396 -> 1956 px) -- the void answer is the dark thing at x587, not a roof edge lost.
+         `FARB = 400` (no far band at all) gives the same 23 / 8 / 1956. `CGW = 1`, the rejected ceiling wash,
+         makes it worse: 27 stepped, 12 roof-owned. `marchSkipEnabled = false`, `CGWN = 0`, `CEILLD = 0` and
+         `AMB = 0.3` each leave all three figures exactly where they are -- the control that says no wash,
+         mip, lift or ambient term is what this row is riding, and that the residual is the PROXY and the
+         march's reach, both of which live in js/40_render.js and js/20_level.js and nowhere in the ceiling
+         sheet #987 re-spaced. The next pass owns the picture, not the attribution: either the far-band /
+         void answer at the top of the frame stops landing within a few luma of this threshold, or the
+         march's ceiling answer stops being re-decided column by column. */
+      const Zq = run('typeof ZQ === "number" ? ZQ : 0.25');
+      const altv = run(`(()=>{const e=[${Array.from(edge).join(',')}],N=MAP.w,cp=MAP.ceilPlane,o=[];` +
+        `for(let x=0;x<BW;x++){const y=e[x];if(y<0||!cp){o.push(-1);continue;}const z=zbuf[y*BW+x];` +
+        `if(!isFinite(z)){o.push(-1);continue;}const c0=(x+0.5)*(2/BW)-1;` +
+        `const gx=Math.floor(camX+(dirX+planeX*c0)*z),gy=Math.floor(camY+(dirY+planeY*c0)*z);` +
+        `o.push(gx<0||gy<0||gx>=N||gy>=N?-1:cp[gy*N+gx]);}return o;})()`);
+      if (altv) {
+        let edgeN = 0, sameN = 0, wEdge = 0, wEdgeX = -1, wSame = 0, wSameX = -1;
+        for (let x = 1; x < BW; x++) {
+          if ((edge[x] < 0) !== (edge[x - 1] < 0) || edge[x] < 0) continue;
+          if (surf[x] === 0 || surf[x - 1] === 0) continue;            // roof-owned steps only
+          const d = Math.abs(edge[x] - edge[x - 1]);
+          if (d <= 2) continue;
+          const ah = Math.abs(altv[x] - altv[x - 1]);
+          if (altv[x] < 0 || altv[x - 1] < 0) continue;
+          if (ah >= Zq * 0.5) { edgeN++; if (d > wEdge) { wEdge = d; wEdgeX = x; } }
+          else { sameN++; if (d > wSame) { wSame = d; wSameX = x; } }
+        }
+        const solves = run(`(()=>{const e=[${Array.from(edge).join(',')}];` +
+          `return [${wEdgeX},${wSameX}].map(x=>x<0?null:[zbuf[e[x]*BW+x],zbuf[e[x-1]*BW+x-1]])})()`);        const fmt = p => p === null ? 'n/a'
+          : `${p[0] === null || !isFinite(p[0]) ? 'off-grid' : p[0].toFixed(1)} m beside ` +
+            `${p[1] === null || !isFinite(p[1]) ? 'off-grid' : p[1].toFixed(1)} m`;
+        console.log(`  far edge, storey: of the ${roofN} roof-owned steps, ${edgeN} land in two cells whose `
+          + `OWN ceiling planes differ by at least half a quantum -- that is a storey the roof really crosses `
+          + `(worst ${wEdge} px at x${wEdgeX < 0 ? '-' : wEdgeX}, the two columns' own solves ${fmt(solves[0])})`
+          + ` -- and ${sameN} are ONE plane read twice, where only this census's luma-25 cut-off moved (worst `
+          + `${wSame} px at x${wSameX < 0 ? '-' : wSameX}, solves ${fmt(solves[1])}). `
+          + `${edgeN + sameN === roofN ? `altitudes attributed for every roof-owned step, none lost`
+              : `ALTITUDE SPLIT INERT: ${edgeN + sameN} of ${roofN}`}.`);
+      } else console.log('  far edge, storey: this build exposes no MAP.ceilPlane, so no step can be called geometry');
     } else console.log('  far edge owner: this build defines no SURF, so the census cannot name an owner');
     run('if (typeof SURF === "undefined") 0; else SURF = null;');            // disarm: this frame only
   }
