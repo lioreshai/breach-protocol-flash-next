@@ -2573,6 +2573,24 @@ const MESH = (function () {
       const tXc = cam.invDet * (dirY * ex - dirX * ey);
       const wide = (BH / tYc) * sc * 1.6, sx = (BW * 0.5) * (1 + tXc / tYc);
       if (sx + wide * 0.5 < 0 || sx - wide * 0.5 > BW) return;
+      /* #983 THE HALF-ON TEST: once LESS THAN HALF of the body's OWN projected x-span is
+         on the buffer, his centre has passed the frame edge and what is left on screen is
+         not a silhouette but a grazing sliver of his near flank. The projected x of one of
+         his vertices moves by hw*tXc/tYc^2 per metre of FRONT-TO-BACK depth, so at that
+         bearing a metre of depth is worth as much lateral travel as a metre of true width;
+         the sliver is therefore a torn sheet magnified out of his own paint, and it is the
+         loudest thing in the frame. Refuse the draw: he leaves the side of the frame.
+         The span is built CONSERVATIVE - half-width 0.51*sc is SPEC.aspect's own ceiling
+         (brute 1.02, js/13_mesh.js:52), depth 0.35*sc is generous against a torso's ~0.25,
+         and it is measured at the NEAR corner (tYc - 0.35*sc), where the span is widest -
+         so a body more than half in frame can never be dropped by this test. It is a strict
+         narrowing of the box above (that box is never wider than 1.6x his projected HEIGHT
+         and this one is the span the rasterizer can actually touch), so it REMOVES draws and
+         cannot add one. */
+      const hwT = 0.51 * sc * Math.abs(cam.invDet), tYn = Math.max(0.12, tYc - 0.35 * sc);
+      const xlo = (BW * 0.5) * (1 + (tXc - hwT) / tYn), xhi = (BW * 0.5) * (1 + (tXc + hwT) / tYn);
+      const onPx = Math.min(BW, xhi) - Math.max(0, xlo);
+      if (onPx > 0 && onPx < 0.5 * (xhi - xlo) && onPx < 0.5 * BW) return;
     }
     /* The pose comes AFTER the cull, for the reason AGENTS.md already states about rigs: work done
        for a body nobody sees is not free. A corpse topples about the contact line its own yaw points
