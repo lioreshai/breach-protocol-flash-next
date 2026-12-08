@@ -22773,6 +22773,67 @@ if (MODE === 'surface') {
     globalThis.__uSeat = { x, y, z: zU, d: de, side: (m & 2 ? '+x' : m & 8 ? '-x' : m & 4 ? '+y' : m & 16 ? '-y' : 'none') };
     return 1;
   })()`);
+  /* #421 A POSE THAT FRAMES AN UNDERSIDE - for the criterion-3 PAIR only (`seatLook`, used by `SHOT`).
+     `seatU` above poses the slab column NEAREST the spawn. That is the right rule for a graded row - it
+     is one column, deal-stable, and it costs nothing when the deal has no slab - and it is the wrong rule
+     for a picture: MEASURED at `b8ec748`, THE STACK's nearest flagged column sits at (3,5) facing +x where
+     the run ends at the NEXT boundary (edge 0.50 m), the pitch that centres a lip half a metre out is
+     0.67 BH, and the frame came back ceiling 0 % / floor 0 % with a wall 0.5 m ahead. Five n/a rows and a
+     SHOT pair in which 0 of 203,138 pixels differ: a camera pointed at nothing, posting itself a
+     before/after. Review's own note on the issue says the same thing - that sector's pair has to come from
+     one of its other poses, its camN carrying an edge of 67.0 luma over 84 columns.
+     So the capture searches. A candidate is a column a body can stand in with somebody's floor over its
+     head, and one of the four bearings; the march stops where the underside ENDS, and the candidate is
+     scored by the screen height that run occupies, because a soffit at distance d answers the row
+     f*(z-eye)/d above the horizon - the relation `seatFacing` (js/20_level.js) is built on and the same
+     one `undStats` measures pixels against - so a run from the seat to a lip at de covers
+     (zU-eye)*(1/0.75 - 1/de) of the frame's height. Two refusals carry the design: a lip nearer than
+     0.75 m is not an underside in frame at all (that figure is not positive - it is the deck's END FACE,
+     which is exactly THE STACK's failure), and a bearing whose underside never stops inside 12 m has no
+     edge in the frame, which is the thing criterion 3 exists to show. Distance to the spawn breaks ties
+     only.
+     NOTHING GRADED USES THIS. `seatU` still poses every row that votes, so a normal run of `surface` -
+     `SHOT` unset, no file written - is row-for-row the census it was before this function existed, and
+     no threshold, floor or reference moves with it. The search only ever runs when a pair has been asked
+     for AND the sector's own look-up pose painted nothing, and the line says which pose the pair came
+     from, so a picture and its verdict cannot quietly disagree about where the camera was. */
+  const seatLook = () => run(`(function(){
+    const N = MAP.w, n = MAP.cell.length, sx = globalThis.__spawn[0], sy = globalThis.__spawn[1];
+    const DX = [1, -1, 0, 0], DY = [0, 0, 1, -1];
+    let best = null;
+    for (let i = 0; i < n; i++) {
+      if (!(MAP.ceilSlab[i] & 1)) continue;
+      const x = i % N, y = (i / N) | 0, px = x + 0.5, py = y + 0.5;
+      const dd = Math.hypot(px - sx, py - sy);
+      if (isSolid(px, py) || dd > 24) continue;               // a body must fit here, and stay in the sector
+      const zU = ceilAt(px, py), dz = zU - (cfg.eye + floorAt(px, py));
+      if (dz < 0.2) continue;                                 // a soffit at eye height is not a storey overhead
+      for (let s = 0; s < 4; s++) {
+        const dx = DX[s], dy = DY[s];
+        let de = 0, stop = 0;
+        for (let t = 0.25; t <= 12; t += 0.25) {
+          const gx = Math.floor(px + dx * t), gy = Math.floor(py + dy * t);
+          if (gx < 0 || gy < 0 || gx >= N || gy >= N) break;
+          const j = gy * N + gx;
+          if (MAP.cell[j]) break;                             // a wall ends the view, not the deck
+          if (!(MAP.ceilSlab[j] & 1)) { de = t; stop = 1; break; }
+        }
+        if (!stop || de < 0.75) continue;                      // no edge inside reach, or an end face, not a soffit
+        const sc = dz * (1 / 0.75 - 1 / de) - 0.004 * dd;      // height framed; distance only breaks ties
+        if (!best || sc > best.sc)
+          best = { x, y, dx, dy, de, zU, dd, sc,
+                   side: dx > 0 ? '+x' : dx < 0 ? '-x' : dy > 0 ? '+y' : '-y' };
+      }
+    }
+    if (!best) { globalThis.__vSeat = null; return 0; }
+    P.x = best.x + 0.5; P.y = best.y + 0.5; P.z = floorAt(P.x, P.y);
+    P.vx = P.vy = P.vz = 0; P.air = false; P.crouch = 0; P.recoil = 0; P.bob = 0;
+    P.ang = Math.atan2(best.dy, best.dx);
+    P.pitch = Math.min(1.1 * BH, Math.max(0.25 * BH, (best.zU - eyeH()) * BH / Math.max(0.75, best.de)));
+    globalThis.__vSeat = { x: best.x, y: best.y, z: best.zU, d: best.de, side: best.side,
+                           px: Math.round(best.sc * 1000) / 1000 };
+    return 1;
+  })()`);
   /* The underside mask, from the shipped A/B. Byte inequality, not a luma delta: the term is a texel
      multiplier, so a pixel it paints cannot come back identical unless the texel was already black. */
   /* The A/B's OFF frame is parked here for the IDENTITY row: `SLABUND = 0` is the build whose underside
@@ -23383,18 +23444,44 @@ if (MODE === 'surface') {
          point of doing it here is that the frames and the verdict cannot disagree about the seat. */
       if (SHOT && isU && sm && slabOff) {
         const pA = SHOT + '-L' + li + '-ship.png', pB = SHOT + '-L' + li + '-off.png';
+        const seatTxt = (g) => run(`globalThis.${g} ? ("seat " + ${g}.x + "," + ${g}.y`
+          + ' + ", deck side " + ' + g + '.side + ", edge " + ' + g + '.d.toFixed(2)'
+          + ' + " m, underside z " + ' + g + '.z.toFixed(2) + ", pitch " + (P.pitch / BH).toFixed(2)'
+          + ' + " BH") : "no slab column in this deal"');
         let sdiff = 0;
         for (let i = 0, nn = BW * BH; i < nn; i++) if (a[i] !== slabOff[i]) sdiff++;
-        writePNG(pA, BW, BH, toRGBA(a), 2);
-        writePNG(pB, BW, BH, toRGBA(slabOff), 2);
-        console.log(`  L${li} cam${cam} SHOT the overlook pair, from this census's own look-up seat: `
+        let poseTxt = seatTxt('globalThis.__uSeat'), poseNote = '';
+        let aS = a, aO = slabOff;
+        /* The sector's own look-up pose painted NOTHING. Re-pose once, by the search above, and take the
+           pair from there - saying so, with both poses named, rather than writing two identical PNGs and
+           letting them be read as a before/after. The camera is put back exactly, so the rows that follow
+           this one render the pose they were always rendered on.
+         * THE ORDER OF THE TWO LINES BELOW IS THE WHOLE HONESTY OF THIS BLOCK. `seatLook` MOVES the
+           camera, so the pose being restored has to be read BEFORE the call, not after: read afterwards
+           and it restores the SEARCHED pose, which is what this block measured on its first run - the
+           rows after it rendered the wrong camera (`L3 camU LIP` printed pitch 0.25 BH where that seat
+           solves 0.67, and the prop census, which renders its own frames from P, reported 190,115 prop px
+           at 93.6 % of frame against the 0 it prints unperturbed, pushing the run from 13 to 14 known
+           rows). A capture that re-keys the census it is taken inside is not a capture; with the state
+           read first, a SHOT run differs from a plain one by its four printed lines and nothing else. */
+        const was = run('(()=>[P.x,P.y,P.z,P.ang,P.pitch])()');
+        if (sdiff === 0 && seatLook()) {
+          const aV = frame();
+          const pr = run('typeof SLABUND === "number" ? SLABUND : 1');
+          run('SLABUND = 0'); const aW = frame(); run('SLABUND = ' + pr);
+          let v = 0;
+          for (let i = 0, nn = BW * BH; i < nn; i++) if (aV[i] !== aW[i]) v++;
+          poseNote = ` - THIS SECTOR'S LOOK-UP SEAT PAINTS NO UNDERSIDE (${seatTxt('globalThis.__uSeat')}); `
+            + `the pair is taken from the searched overlook pose instead`;
+          if (v > sdiff) { sdiff = v; aS = aV; aO = aW; poseTxt = seatTxt('globalThis.__vSeat'); }
+        }
+        run(`P.x = ${was[0]}; P.y = ${was[1]}; P.z = ${was[2]}; P.ang = ${was[3]}; P.pitch = ${was[4]};`);
+        writePNG(pA, BW, BH, toRGBA(aS), 2);
+        writePNG(pB, BW, BH, toRGBA(aO), 2);
+        console.log(`  L${li} cam${cam} SHOT the overlook pair, from ${poseNote ? 'the searched pose' : "this census's own look-up seat"}: `
           + `${pA} (shipped) and ${pB} (this deal with SLABUND=0, the underside on the level's own sheet) - `
-          + (run('globalThis.__uSeat ? ("seat " + globalThis.__uSeat.x + "," + globalThis.__uSeat.y'
-            + ' + ", deck side " + globalThis.__uSeat.side + ", edge " + globalThis.__uSeat.d.toFixed(2)'
-            + ' + " m, underside z " + globalThis.__uSeat.z.toFixed(2) + ", pitch " + (P.pitch / BH).toFixed(2)'
-            + ' + " BH") : "no slab column in this deal"') || 'n/a')
-          + `, ` + sdiff + ` of ${BW * BH} px differ`
-          + (sdiff ? '' : ' - THE PAIR IS IDENTICAL: this pose paints no underside, so it is not the pair'));
+          + poseTxt + `, ` + sdiff + ` of ${BW * BH} px differ` + poseNote
+          + (sdiff ? '' : ' - THE PAIR IS IDENTICAL: no pose of this deal frames an underside, so it is not the pair'));
       }
       if (cam === CAMS[0]) firstHash = fhash(a);
       poseCols.push(c.cols);
