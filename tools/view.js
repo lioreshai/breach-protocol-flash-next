@@ -5207,6 +5207,173 @@ if (MODE === 'vert') {
       (on.auth ? ' | AUTHORED plan seats' : '') +
       `  ${ok ? 'ok' : 'FAIL'}`);
   }
+  /* ---- #959 THE PIXELS THE ROOM OWNS ---------------------------------------------------------
+     The row above scores WHERE a body stands; this one scores WHAT THE FRAME PAINTS, which is the half
+     this branch changed. Per level: deal with `bodyFitEnabled = false` (main's placement rule, so a body
+     may stand in air shorter than itself), take the body whose own top exceeds the governing ceiling of
+     the column it occupies, and shoot the SAME frame twice in ONE tree with `bodyTopClip` off and on.
+     WHICH LINE CREATES THE GEOMETRY: the seat rule is the RENDERER's sight rule (`losZ`, js/20_level.js),
+     not a floor equality - a body seen across a step is still seen - and the number of cells that clear
+     it is printed beside the row, so "no seat" is a measurement and never an assumption.
+
+     THE SHOT LIST IS NEAREST *AND* SPREAD, and the arm each number came from is printed. That is the
+     shape this row had to take to be capable of failing: the dealt overshoot on the two low-ceiling
+     sectors is +0.02 m, which is TWO pixel rows at a 1.4 m seat and nothing at all once the eye backs
+     off, so a nearest-only list is blind on the far sectors and a spread-only list is blind on these.
+     One list cannot see both, and a zero from a list that could not have found anything is a vacuous
+     zero (AGENTS.md: vacuity is a FAILURE, never a debt).
+
+     THE ORACLE ASKS THE PIXEL, not the clip's own line: every pixel a body stamped (`COV === 1`) is
+     resolved to the altitude its OWN `zbuf` distance delivers through this renderer's inverse projection
+     `Z = eyeZ - (y + 0.5 - horizon) * d / BH`, and counted when that altitude is above `ceilAt` of the
+     cell the body stands in. The row therefore goes red on the overshoot the issue's table lists without
+     ever reading the number the clip uses. Off must be > 0 (the pixels exist, so the row has teeth);
+     on must be 0 (the room's roof owns them). A level whose own deal puts no body in lower air - THE
+     STACK, whose plan seats in 4.00-5.00 m columns - is judged a second time on a body THIS row put into
+     the lowest column on the map, and says FORCED beside it: the same picture a player would get if a
+     hostile ever walked in there, which is what the rule exists for. */
+  console.log('body pixels above the ceiling of their own column (the drawn half of #959, one tree, knob both ways)');
+  const PX_NEAR = 2, PX_SPREAD = [0.25, 0.5, 0.75, 0.99];   // the two arms of the shot list, both measured
+  let pxRefused = 0, pxLevels = 0;
+  for (let li = 0; li < NL; li++) {
+    seedRng(9507 + li * 101);                       // one deal, the seed the placement row above used
+    const r = JSON.parse(run(`(function(){
+      S.mode = 'play'; S.locked = false; S.diff = 1;
+      bodyFitEnabled = false;                       // main's placement rule: bodies may stand in low air
+      startLevel(${li}, true);
+      bodyFitEnabled = true;
+      for (const e of ENEMIES) { e.state = 'sleep'; e.movingAmt = 0; e.anim = 0.25; e.air = false; }
+      const topOf = e => bodyAlt(e) + e.scale;
+      const keep = ENEMIES.slice();                 // ONE body in the frame: the mask is then unambiguous
+      if (!COV || COV.length !== BW * BH) COV = new Uint8Array(BW * BH);
+
+      /* seats the game itself would see this body from, nearest first */
+      const seatsFor = (tgt) => {
+        const cap = ceilAt(tgt.x, tgt.y), top = topOf(tgt);
+        const aimZ = Math.min(top, cap) - 0.02;      // a point on the body the rules say IS visible
+        const cand = [];
+        for (let gy = 0; gy < MAP.h; gy++) for (let gx = 0; gx < MAP.w; gx++) {
+          const x = gx + 0.5, y = gy + 0.5, d = Math.hypot(x - tgt.x, y - tgt.y);
+          if (d < 1.1 || d > 18 || isSolid(x, y)) continue;
+          const fl = floorAt(x, y), ez = Math.min(ceilAt(x, y) - 0.06, fl + cfg.eye);
+          if (ez < fl + 0.12) continue;             // no room to stand an eye in that column
+          if (!losZ(x, y, ez, tgt.x, tgt.y, aimZ)) continue;
+          cand.push({x: x, y: y, d: d});
+        }
+        cand.sort((a, b) => a.d - b.d);
+        const shots = [], seen = new Set();
+        const push = (s, arm) => { if (!s) return; const k = s.x + ',' + s.y;
+          if (seen.has(k)) return; seen.add(k); shots.push({s: s, arm: arm}); };
+        for (let i = 0; i < ${PX_NEAR} && i < cand.length; i++) push(cand[i], 'near');
+        for (const q of ${JSON.stringify(PX_SPREAD)}) push(cand[Math.floor(q * (cand.length - 1))], 'spread');
+        return {cap: cap, top: top, n: cand.length, shots: shots};
+      };
+
+      const shoot = (clip, tgt, s, cap) => {
+        bodyTopClip = clip;
+        ENEMIES.length = 0; ENEMIES.push(tgt);
+        P.x = s.x; P.y = s.y; P.z = floorAt(s.x, s.y); P.air = false;
+        P.vx = P.vy = P.vz = 0; P.bob = 0; P.kick = 0; P.pitch = 0;
+        P.ang = Math.atan2(tgt.y - s.y, tgt.x - s.x);
+        S.t = 3.5;
+        if (typeof VM !== 'undefined') { VM.ang = P.ang; VM.lag = 0; VM.vy = 0; }
+        renderWorld();
+        let drawn = 0, above = 0, mx = 0;
+        for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
+          const i = y * BW + x;
+          if (COV[i] !== 1) continue;
+          const d = zbuf[i];
+          if (!(d > 0) || d > 1e8) continue;
+          drawn++;
+          const Z = eyeZ - (y + 0.5 - horizon) * d / BH;      // THIS pixel's own altitude
+          if (Z > cap + 1e-6) { above++; if (Z - cap > mx) mx = Z - cap; }
+        }
+        return {drawn: drawn, above: above, worst: +mx.toFixed(3)};
+      };
+
+      /* one arm of the row: both knobs at every seat, the worst seat wins the ABSENT number */
+      const pass = (tgt) => {
+        const g = seatsFor(tgt);
+        let off = null, on = null, arm = null, seat = null, onAbove = 0;
+        for (const sh of g.shots) {
+          const a = shoot(false, tgt, sh.s, g.cap);
+          const b = shoot(true, tgt, sh.s, g.cap);
+          if (b.above > onAbove) onAbove = b.above;
+          if (!off || a.above > off.above || (a.above === off.above && a.drawn > off.drawn)) {
+            off = a; on = b; arm = sh.arm; seat = sh.s;
+          }
+        }
+        return {cap: +g.cap.toFixed(2), top: +g.top.toFixed(2), n: g.n, arm: arm,
+          seat: seat ? [+seat.x.toFixed(1), +seat.y.toFixed(1), +seat.d.toFixed(1)] : null,
+          off: off, on: on, onAbove: onAbove};
+      };
+
+      let tgt = null, over = 0, pop = 0;
+      for (const e of ENEMIES) { const o = topOf(e) - ceilAt(e.x, e.y);
+        if (o > 1e-9) { pop++; if (o > over) { over = o; tgt = e; } } }
+      const dealt = tgt ? pass(tgt) : null;
+
+      /* the second population: a body THIS row puts into the lowest air on the map. Needed where the deal
+         puts nobody in lower air (THE STACK's plan seats in 4.00-5.00 m columns) and where the dealt
+         overshoot is a 2 cm cap the slab's own depth already refuses at every pixel - measured, on both
+         low-ceiling sectors, as ZERO body px delivered with the term absent. Both cases are printed as
+         FORCED and the dealt arm is still shot and printed beside them: the row judges the DRAW rule on
+         the picture it exists for, a big creature in a low room, and says which population it got there
+         from. The body is made by THIS row and never enters the level - shoot() empties ENEMIES and the
+         dealt list is restored below - so no seat, dice or authored height moves. */
+      let forced = null;
+      if (!dealt || dealt.off.above === 0) {
+        const tall = Object.keys(ETYPE).reduce((a, k) => (!a || ETYPE[k].scale > a.scale) ? ETYPE[k] : a, null);
+        let best = null;
+        for (let i = 0; i < MAP.cell.length; i++) {
+          if (MAP.cell[i]) continue;
+          const x = (i % MAP.w) + 0.5, y = ((i / MAP.w) | 0) + 0.5, air = ceilAt(x, y) - floorAt(x, y);
+          if (air >= tall.scale - 0.05) continue;
+          if (!best || air < best.air) best = {x: x, y: y, air: air};
+        }
+        if (best) {
+          const q = makeEnemy(tall === ETYPE.brute ? 'brute' : 'grunt', best.x, best.y);
+          q.state = 'sleep'; q.movingAmt = 0; q.anim = 0.25; q.air = false; q.z = floorAt(best.x, best.y);
+          forced = pass(q);
+          forced.kind = q.kind; forced.cell = [q.x | 0, q.y | 0]; forced.air = +best.air.toFixed(2);
+        }
+      }
+      ENEMIES.length = 0; for (const q of keep) ENEMIES.push(q);
+      bodyTopClip = true;
+      return JSON.stringify({pop: pop, dealt: dealt, forced: forced,
+        kind: tgt ? tgt.kind : null, cell: tgt ? [tgt.x | 0, tgt.y | 0] : null, over: +over.toFixed(2),
+        name: LEVELS[${li}].name, auth: !!LEVELS[${li}].authored});
+    })()`));
+    /* the gate, in the order AGENTS.md puts it: a leak is a FAILURE, then vacuity is a FAILURE, and only
+       then does a zero mean the room is being kept. */
+    const arms = [r.dealt, r.forced].filter(a => a && a.off);
+    const leaked = arms.filter(a => a.onAbove !== 0);
+    const seenAbove = arms.reduce((m, a) => Math.max(m, a.off.above), 0);
+    const painted = arms.reduce((m, a) => Math.max(m, a.off.drawn), 0);
+    const vac = painted === 0 || seenAbove === 0;
+    const ok = !vac && leaked.length === 0;
+    if (!vac) { pxRefused += seenAbove; pxLevels++; }
+    bad += ok ? 0 : 1;
+    const armTxt = a => a ? 'worst seat ' + a.seat[0] + ',' + a.seat[1] + ' (' + a.seat[2] + ' m, ' + a.arm +
+      ' arm) of ' + a.n + ' - ' + a.off.drawn + ' body px, ' + a.off.above + ' ABOVE its ceiling'
+      + (a.off.above ? ' (worst +' + a.off.worst + ' m)' : '') + ' with the term ABSENT -> ' + a.onAbove + ' SHIPPED' : 'not shot';
+    console.log('  level ' + li + ' ' + r.name + ' ' +
+      (vac ? 'VACUOUS: ' : '') +
+      `dealt body in lower air ${r.pop}${r.dealt ? ' (' + r.kind + ' ' + r.cell[0] + ',' + r.cell[1] +
+        ', top ' + r.dealt.top + ' against ceiling ' + r.dealt.cap + '): ' + armTxt(r.dealt) : ' - none this deal'}` +
+      (r.forced ? ` | FORCED body ${r.forced.kind} ${r.forced.cell[0]},${r.forced.cell[1]} (column air ${r.forced.air} m, made by this row): ${armTxt(r.forced)}` : '') +
+      (r.auth ? ' | AUTHORED plan seats' : '') +
+      `  ${ok ? (leaked.length ? 'FAIL' : 'ok') : 'FAIL'}`);
+  }
+  if (pxRefused === 0) {
+    bad++;
+    console.log('  drawn-top census FAIL  no level had a body pixel refused above its own ceiling with the term off -' +
+      ' nothing in this build exercises the clip, so every zero above measures the deal and not the fix (SEED ' + SEED + ')');
+  } else {
+    console.log('  drawn-top census ok  ' + pxRefused +
+      ' pixel(s) the ceiling owns and the shipped draw does not paint, across ' + pxLevels +
+      ' level(s) the row could fail on (term ABSENT vs SHIPPED, one tree, SEED ' + SEED + ')');
+  }
   // The rule is only proven to do something if a generated sector actually had a body to move.
   if (fitEverPrevented === 0) {
     bad++;

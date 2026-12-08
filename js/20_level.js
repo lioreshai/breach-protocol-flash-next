@@ -958,6 +958,20 @@ let bodyFitEnabled = true;
 function bodyFits(x, y, h) {
   return !bodyFitEnabled || ceilAt(x, y) - floorAt(x, y) >= h + BODY_FIT;
 }
+/* #959 THE OTHER HALF: a body already PLACED in a column it fits can WALK into one it does not, and
+   the frame then paints the part of it that is inside the deck. The hitscan window clips a body's top
+   to its own column (`hi = Math.min(ez + e.scale, ceilAt(...))`, js/30_entities.js:195) and `losZ`
+   refuses a ray that leaves the band on the way up (`bandExitT`, kind 1), so the shipped picture
+   already shows a head the game will neither let you shoot nor see through. `bodyTopClip` says the
+   frame should agree with those two answers: the part of a body above the ceiling of the column it
+   stands in is simply not painted - the room's own roof keeps its pixels, and nothing under the
+   ceiling line moves. It is a COVERAGE clip, not a resize: the body keeps its height, its silhouette
+   below the ceiling line is byte-identical, and no depth is written for a pixel that is refused.
+   It is deliberately NOT a movement rule - see `bodyFits` above and the walk census on issue #959,
+   where refusing a CZ_DEF crossing leaves a brute 31 of 572 / 39 of 893 / 106 of 1145 / 22 of 256 of
+   the cells a player can reach, with the level exit unreachable on every level. Flipping it off is
+   the anti-knob `view.js vert` runs both ways in one tree; shipped behaviour is true. */
+let bodyTopClip = true;
 /* The walk: the pick when it fits, else the nearest open cell that does, Chebyshev rings first and scan
    order inside a ring - `ringSpot`'s shape, at module scope because the two placement paths that need it
    are not in the same scope as that one. `reach` is the CALLER's reachability fact, never a new one: the
