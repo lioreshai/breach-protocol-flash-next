@@ -255,6 +255,17 @@ const MESH = (function () {
 
   let tris = 0, pxFilled = 0, trisCulled = 0, SELF = true;
   let BODY = false;                                   // o.body: a character, not a prop (COV stamp)
+  /* #959 THE ROW THE ROOM OWNS. A body draw that carries `zCap` (the governing ceiling of the column
+     it stands in, asked for at the record in js/40_render.js) gets ONE integer screen row hoisted here,
+     per DRAW and not per pixel: the row the ceiling plane itself projects to at the body's own depth.
+     `tri()` then refuses to fill above it, so the part of the body that is inside the deck above him
+     is simply never painted - no zbuf write, no colour, no coverage stamp - and the slab keeps its own
+     pixels. Below that row the body is untouched, which is the clause a drawn squash cannot pass: the
+     hitscan window already clips a body's top to this same plane (js/30_entities.js:195) and `losZ`
+     already refuses a ray that leaves the band going up (`bandExitT`, kind 1), so until now the frame
+     painted a head that could be neither shot nor seen through. -1 = no clip: a body whose crown stays
+     under its ceiling, and every prop, the orb and the view model. */
+  let capY = -1;
   /* #985 THE FACING CENSUS and the facing CULL, both probe-armed and both inert in play.
      CEN is null in the shipped build; a probe arms it with `MESH.setCensus(true)` and reads
      `MESH.census()`. It counts, for BODY draws only and split by the SIGN of the face's screen-space
@@ -2269,7 +2280,12 @@ const MESH = (function () {
       if (Y < miny) miny = Y; if (Y > maxy) maxy = Y;
     }
     const x0 = Math.max(0, Math.ceil(minx)), x1 = Math.min(BW - 1, Math.floor(maxx));
-    const y0 = Math.max(0, Math.ceil(miny)), y1 = Math.min(BH - 1, Math.floor(maxy));
+    let y0 = Math.max(0, Math.ceil(miny)), y1 = Math.min(BH - 1, Math.floor(maxy));
+    /* #959 the room's own row, once per TRIANGLE from the per-DRAW bound above: rows whose centre is
+       above the ceiling plane belong to the deck, not to the body standing inside it. A whole row is
+       dropped rather than a pixel tested, so the cost is one compare and the frame below the line is
+       byte-for-byte what it was. */
+    if (capY > y0) y0 = capY;
     if (x1 < x0 || y1 < y0) return;
     if (VMASK) {                                      // view model only: four compares per triangle
       if (x0 < srx0) srx0 = x0; if (x1 > srx1) srx1 = x1;
@@ -2568,6 +2584,11 @@ const MESH = (function () {
        an on-screen one. */
     const ex = o.x - camX, ey = o.y - camY;
     const tYc = cam.invDet * (-planeY * ex + planeX * ey);
+    /* #959 the clip's row, from the same depth this draw is culled and projected at: the ceiling plane
+       solves to `horizon + BH * (eyeZ - zCap) / tYc` by this renderer's own projection, and rows above
+       it belong to the slab. One divide on an armed draw (a hostile under air shorter than itself);
+       an unarmed draw writes -1 and reads one compare per triangle. */
+    capY = o.zCap === undefined ? -1 : Math.ceil(horizon + BH * (eyeZ - o.zCap) / Math.max(NEAR, tYc) - 0.5);
     if (tYc < -sc) return;
     if (tYc > 0.12) {
       const tXc = cam.invDet * (dirY * ex - dirX * ey);

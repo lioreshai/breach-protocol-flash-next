@@ -1127,6 +1127,16 @@ function renderWorld() {
          so this is main's number for every body that never leaves a band; a falling one is drawn where
          it actually is, which is also what its depth test against zbuf is against. */
       z: bodyAlt(e) - settle * CORPSE.sink * e.scale,
+      /* #959 THE AIR OF THIS BODY'S OWN COLUMN, asked at the record. `ceilAt` is the same governing
+         ceiling the hitscan window clips this body's top to (`hi = Math.min(ez + e.scale, ceilAt(...))`,
+         js/30_entities.js:195) and that `losZ` refuses to pass a rising ray through (`bandExitT`,
+         kind 1); until now it was the only one of the three answers the DRAW did not take, so a brute
+         walking through a 1.00 m column painted ~2.9 k px of head and shoulder ACROSS the roof of the
+         room it stands inside - a top the player can neither shoot nor see through. `bodyTopClip` is
+         the anti-knob (js/20_level.js): off, the record carries no ceiling term and the frame is
+         main's. Corpses keep the term for the same reason they keep `z`: it is their body, in air that
+         did not grow. */
+      zCap: bodyTopClip ? ceilAt(e.x, e.y) : undefined,
       yaw: TAU * 0.25 - heading,                      // body +z is its front: see js/13_mesh.js draw
       scale: e.scale, alpha: fr.alpha, flash: fr.flash ? 1 : 0, tint: e.tint,
       p: e.anim, mv: e.movingAmt || 0,
