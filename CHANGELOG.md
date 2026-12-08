@@ -1,5 +1,133 @@
 # Changelog
 
+## [v1.4.43] - 2026-12-07
+
+### Changed
+
+- **A hostile who has come round a corner stops painting a torn sheet down the right of your screen**
+  (#983, PR #1013). Once more than half of his own body is off the edge of the frame, what was left on
+  screen was not a silhouette but a grazing sliver of his near flank, magnified - at that bearing a metre
+  of front-to-back depth sweeps a vertex across the buffer about as far as a metre of true width does. He
+  now leaves the frame instead. At ABATOIR CORE's default viewpoint the sheet that ran down the right border
+  is gone and the room behind it - orange masonry, the green column - comes back unbroken: 6,184 of 812,552
+  pixels changed, every one of them inside x 1148-1201, y 186-429, and everything else in that frame byte
+  for byte what it drew before, including the mass still hugging the left border. The reject is conservative
+  in both its terms, so it can only drop draws, never add one.
+- **The floor above you now reads as a floor seen from below** (#421, PR #1009). On ARCHIVE SUBLEVEL, the
+  first level anyone loads, the plate over your head carried the same joist grid as the level's roof
+  everywhere else, because a deck standing on one side of its column resolved to an unshifted fetch and the
+  whole underside drew the world-aligned sheet. The deck-side phase now reads both sides, so the ribs under a
+  raised band are lined to that band: look up and you can tell where the storey is rather than only that there
+  is grey geometry overhead - 102,236 pixels of the frame at that level's arrival seat. The re-lining reaches
+  past that one level, too: at ABATOIR CORE camera 3 the same term moves 63,764 pixels of slab soffit across
+  the top of the frame. Elsewhere it is quiet - the other three sectors' arrival frames draw the bytes they
+  drew before - and because it is a cyclic shift of the same sheet's texels, no surface changes brightness and
+  a flat level is unchanged.
+- **The front page's frames, figures and capture notes were re-cut onto one pass** (#986, #1010, PRs #994,
+  #1012). The screenshots, the numbers quoted beside them and the prose describing how they were taken used to
+  read three different passes; they now read one. ABATOIR CORE's two frames carry the visible move: the slab
+  filling the top of the room is lined with ribs phased off that slab rather than the roof's grid. They are
+  not yet photographs of the build that ships - see below.
+
+### Fixed
+
+- Five merged changes (#985, #993, #1003, #1007, #1011) move no pixel in play and stay inert there: the body
+  rasterizer can now report which way each of a body's faces is pointing, the census that reads a roof's far
+  edge can say who painted each column and whether a step is a real storey or one surface read twice, the
+  ceiling half of the renderer's far walk has its own counter at last, and a probe seat now frames two
+  differently-lined decks in one lens. They exist to end the arguments about the look defects below rather
+  than to change the picture.
+
+### Still open
+
+- The frame-edge reject fixes one border at one viewpoint. At ABATOIR CORE's default seat the mass hugging
+  the left border ships untouched - it is inside the byte-for-byte half of that frame above - and at camera 3
+  of that level the reject moves no body pixel at all: everything that differs there, 63,764 px at
+  y 0-217, is the slab soffit the deck-side phase above re-lines. So a hostile more than half out of frame on
+  the left still paints his flank down the border, and no row in CI yet counts body pixels lying outside a
+  silhouette at a frame edge, which leaves the border that is fixed unprotected from regressing too (#983).
+- The front page is one build behind the live game again. Its frames were shot before the frame-edge reject
+  above landed, and that moved a shipped render blob, so a frame with a hostile at its edge is a picture of
+  the previous build; the eight frames need re-taking off the deployed page. `recap check` says so in one line
+  at this head - one frame bound to a build that paints differently, and one capture-pass sentence this
+  checkout's own bytes deny - but neither clause gates unless run under `STRICT=1`, so nothing fails while the
+  front page drifts (#986).
+- The roof's far edge still steps at RING TRANSPORT's arrival seat (#1006, and the ceiling half of #960). Its
+  re-measured figure is smaller and different in kind than the original headline: of the 24 stepped columns,
+  15 turn out to be the census reading a nearer surface's silhouette and 2 are a storey the roof genuinely
+  crosses, so what is left is a handful of columns of shading rather than a torn vault.
+
+
+## [v1.4.42] - 2026-12-06
+
+### Changed
+
+- **The roof reads as one vault carrying joints, not mismatched panels** (#987, PR #997). Every ceiling
+  slab used to carry its own brightness, so the vault looked like panels swapped in at different times —
+  and a dark slab next to a pale one drew a boundary with no geometry behind it. Every slab is now
+  identical and the same three tones have moved onto the line between them: a recessed dark joint with a
+  lit chamfer either side, and both edges ramp instead of stepping so a far ceiling pixel averages the
+  joint instead of landing half on one tone and half on the other. The tone mix cancels inside every slab,
+  so no room is brighter or darker than it was. At ARCHIVE SUBLEVEL's arrival seat the stepped ceiling
+  columns fall from 62 to 4 of 601. The ceiling's own alias census reads 31 / 60 / 31 / 18 against that
+  build's 33 / 62 / 30 / 23 — down on three sectors, one count up on ABATOIR CORE, which comes back inside
+  its accepted bound either way. RING TRANSPORT still steps at 24 of 601 at its arrival seat: that is the
+  level's own ceiling sheet, still open on #987.
+- **A wall you look along stops combing into a fence of bright strings** (#989, PR #998). A wall's texture
+  level was chosen from how far away the hit was and nothing about the direction you arrived from, so on a
+  face nearly parallel to your view one screen column walked many texels along the sheet and the fetch
+  answered with whichever texel it happened to land on. The fetch now prices the footprint along the face
+  too: it picks a deeper level and spaces its two taps by that footprint, which is the same two texels it
+  already read, further apart. Walls you face head-on — and every wall on a flat level — draw the exact
+  bytes they drew before; the frame's mean is unchanged to a tenth.
+- **A floor above you reads as a floor seen from below** (#421, PR #988). A slab's underside has always had
+  its own material, but its joists were read on the level's world-aligned grid, so they ran the same way at
+  the same phase as the roof's structure everywhere — a mezzanine overhead still looked like "the ceiling's
+  pattern, somewhere else". The joists now run at the deck above, and a slab whose deck lies on the far
+  side of that axis is lined half a joist out of phase with its neighbour, which is the cue that says
+  *where* the second storey is rather than that there is grey geometry overhead. It is a re-reading of the
+  same texels, so no surface changes brightness and nothing changes on a flat level.
+- **Walking no longer re-paints the ceiling** (#19, PR #982). Past a certain distance a pixel covers more
+  than one texel, and the renderer moves to the next coarser level of the texture. That move used to be a
+  whole octave at once, so one 5 cm of travel flipped half the pixel's colour — the roof a metre ahead
+  re-painted itself as you walked. It is now a fade across the last half-octave before the flip, handing
+  the share to the level the fetch already read. The shares still add to one, so nothing brightens or
+  darkens from *where* it is read, and the fade costs no extra texture reads.
+
+### Fixed
+
+- **A hostile stops being placed in a column shorter than itself** (#959, PR #977). The tallest bodies were
+  being put into 1.00 m columns: the ceiling itself was drawn correctly, but the frame sheared the top off
+  the brute walking beneath it along the ceiling line. Nothing had ever asked a placed body whether it fit
+  the air it was put in, though the player's eye and a hitscan window both do. Placement now walks a body
+  that does not fit to the nearest cell that does — no extra dice rolled, so the rest of the level is
+  unchanged — and a deck the generator garrisons authors enough air above itself for the body standing on
+  it, instead of leaving a lit, reachable overlook with nobody in it. Across all four levels no placed body
+  now exceeds its cell's ceiling, where the same build with the rule off still puts 14 under one. THE
+  STACK's hand-authored seats already fit and are untouched, cell for cell.
+
+### What else is in this release
+
+Six PRs merged since v1.4.41 and five of them moved a shipped pixel — the five above. #1002 changed only
+what the diagnostic renderer can say: the underside census now grades that surface by how far its texture
+pattern departs from the level's own ceiling sheet at the same pixels, instead of by how bright it is. A
+brightness number could not tell a second storey from a plain ceiling at all; on the pose the complaint was
+stated from, a plate still wearing the roof's material now scores 0.03 against the shipped 0.84. On two
+other sectors the swap alone does not separate yet, because that plane's own lip and albedo terms still
+run over it, so the new row reports beside the brightness row rather than replacing it. Every required
+check in CI is green at the exact head this release is prepared from.
+
+### Still open
+
+Two of the three picture fixes keep their issues open on purpose. #987 keeps the ceiling tear at RING
+TRANSPORT's arrival seat, which lives in that level's own sheet rather than in the shared joint term
+fixed here. #19 keeps the radial fan that meets at the vanishing point: this release removes the flip a
+player felt as *movement*, not the streak a player sees as a pattern, and the remaining owners of that
+streak are named on the issue. #959 keeps the walking half — refusing a walk into a column a body does not
+fit would wall the tallest hostile out of most of the map it patrols, and measured 345 of 885 open cells on
+level 1 stand 1.04 m or taller, so that half is a product call rather than a patch. And the front page's
+frames are older than this build — the re-take off the deployed page is #986, in review as PR #994.
+
 ## [v1.4.41] - 2026-12-05
 
 ### Changed

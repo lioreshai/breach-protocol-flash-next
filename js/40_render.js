@@ -2121,7 +2121,10 @@ function planeAlong(rx, ry, pl, isF, absP, farOK) {
               cap = capFar;
               if (gFar > gMax) gMax = gFar;           // never end short of the reach this march declares
               goOn = 1;
-              gndFloorFar++;
+              /* #960: the two halves are counted separately. `gndFloorFar` was the shared bump, so the
+                 ceiling half of this decision — the one this line now carries — was invisible in every
+                 census while its own counter sat declared and dead. A counter write moves no pixel. */
+              if (isF) gndFloorFar++; else gndCeilFar++;
             }
           }
         }
@@ -3203,8 +3206,8 @@ function castGround(flash, fcR, fcG, fcB) {
            picture, and the sheet itself stays `soffAt`'s grid-matched level so the fetch filters
            transfer unchanged. */
         const qS = SOFFRIB_AXIS && (und & 10) ? 1 : 0;        // 10 = bits 1|3: the deck lies on +-x
-        const qP = SOFFRIB_AXIS && (und & (qS ? 8 : 16)) ? sPh : 0;  // the half-period offset, on the SAME
-        //  knob: knob down must be main's address, not main's sheet shifted. -x when transposed, else -y
+        const qP = SOFFRIB_AXIS && (und & (qS ? 8 : 20)) ? sPh : 0;  // the half-period offset, on the SAME
+        //  knob: knob down must be main's address, not main's sheet shifted. -x when transposed, else +-y
         const qU = ((qS ? ty : tx) + qP) & sWm;
         const qV = qS ? tx : ty, qA = qS ? 1 - ftV : ftV;     // which texel axis the ROW walks
         const s0 = sTd[qV * sW + qU];
@@ -4236,7 +4239,7 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
        moves. The lerp fractions stay with the world axis being stepped, so they do not move with qS. */
     const qu = csk[cIdx];
     const qS = SOFFRIB_AXIS && (qu & 10) ? 1 : 0;
-    const qP = SOFFRIB_AXIS && (qu & (qS ? 8 : 16)) ? sPh : 0;   // second copy: same knob gates both terms
+    const qP = SOFFRIB_AXIS && (qu & (qS ? 8 : 20)) ? sPh : 0;   // second copy: same knob gates both terms
     const qU = ((qS ? ty : tx) + qP) & sWm;
     const qV = qS ? tx : ty, qA = qS ? 1 - sV : sV;
     const s0 = sTd[qV * sW + qU];

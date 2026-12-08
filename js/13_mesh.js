@@ -255,6 +255,25 @@ const MESH = (function () {
 
   let tris = 0, pxFilled = 0, trisCulled = 0, SELF = true;
   let BODY = false;                                   // o.body: a character, not a prop (COV stamp)
+  /* #985 THE FACING CENSUS and the facing CULL, both probe-armed and both inert in play.
+     CEN is null in the shipped build; a probe arms it with `MESH.setCensus(true)` and reads
+     `MESH.census()`. It counts, for BODY draws only and split by the SIGN of the face's screen-space
+     determinant (its winding as the camera sees it, arm 0 = det > 0, arm 1 = det < 0):
+       tris      triangles that reached the rasterizer,
+       proj      pixels whose barycentric test passed (the face projects INSIDE the buffer there),
+       del       pixels the face actually painted (it passed the frame's depth test),
+       lostBody  proj pixels that lost to a nearer surface the coverage mask calls a BODY,
+       lostWorld proj pixels that lost to anything else (a wall, the floor, the void).
+     The split is the question #983 asks: a body whose back-facing faces paint pixels is a body you
+     can see THROUGH into its own far side, and `del` for arm 1 counts exactly that.
+     BFC is the cull the census implies, and it is PROBE-ONLY and OFF in play: the claim it tests is
+     that a watertight mesh's first hit along any ray is always a front-facing face, so the far side of
+     a closed body can only win a pixel where the body's own near face never claimed it. `setCullBack(true)`
+     is the A/B the row below runs against the two edge seats #983 files at; the shipped build never
+     calls it, and at the filing seat the arm it removes is NOT the sheet - see the row in `stats`.
+     CEN stays null in play, so the loop carries one predictable branch, not counters. */
+  let CEN = null, BFC = false;
+  const newCen = () => ({ tris: [0, 0], proj: [0, 0], del: [0, 0], lostBody: [0, 0], lostWorld: [0, 0], culled: [0, 0] });
   let ALPHA = 1, FLASH = 0, TINT = null;               // per-draw terms the enemy list carries
   let EMIS = false, DIM = 0, EM = null;                // the light-exempt registers: entry-wide, per-vertex
   let PKN = 0;                                         // #371: is THIS triangle a lit prop face? see pkneeling
@@ -2285,6 +2304,14 @@ const MESH = (function () {
     const e0x = SX[1] - SX[0], e0y = SY[1] - SY[0], e1x = SX[2] - SX[0], e1y = SY[2] - SY[0];
     const det = e0x * e1y - e1x * e0y;
     if (det > -1e-9 && det < 1e-9) return;                      // degenerate in screen space
+    /* The census arm, from the winding the rasterizer is about to fill. BODY only: a prop, the orb
+       and the view model are not watertight solids seen from outside and are not what #983 asks about. */
+    let CN = null, fArm = 0;
+    if (BODY) {
+      fArm = det > 0 ? 0 : 1;
+      if (BFC && fArm) { if (CEN) CEN.culled[1]++; trisCulled++; return; }   // #983: the far side of a closed body never shows
+      if (CEN) { CN = CEN; CN.tris[fArm]++; }
+    }
     const idet = 1 / det;
     const i0x = SX[0], i0y = SY[0], iz0 = IZ[0], iz1 = IZ[1], iz2 = IZ[2];
     for (let y = y0; y <= y1; y++) {
@@ -2299,6 +2326,11 @@ const MESH = (function () {
         const z = 1 / ((1 - w1 - w2) * iz0 + w1 * iz1 + w2 * iz2);
         const off = row + x, occ = zbuf[off];
         // strictly-nearer occluder culls, equal depth draws - the billboard rule
+        if (CN) {
+          CN.proj[fArm]++;
+          if (occ < z) { if (CW && CW[off] === 1) CN.lostBody[fArm]++; else CN.lostWorld[fArm]++; continue; }
+          CN.del[fArm]++;
+        }
         if (occ < z) continue;
         // writing the winner is the whole point: without it these triangles are
         // painted in emit order, and a torso emitted before an arm loses to it
@@ -2541,6 +2573,29 @@ const MESH = (function () {
       const tXc = cam.invDet * (dirY * ex - dirX * ey);
       const wide = (BH / tYc) * sc * 1.6, sx = (BW * 0.5) * (1 + tXc / tYc);
       if (sx + wide * 0.5 < 0 || sx - wide * 0.5 > BW) return;
+      /* #983 THE HALF-ON TEST: once LESS THAN HALF of the body's OWN projected x-span is
+         on the buffer, his centre has passed the frame edge and what is left on screen is
+         not a silhouette but a grazing sliver of his near flank. The projected x of one of
+         his vertices moves by hw*tXc/tYc^2 per metre of FRONT-TO-BACK depth, so at that
+         bearing a metre of depth is worth as much lateral travel as a metre of true width;
+         the sliver is therefore a torn sheet magnified out of his own paint, and it is the
+         loudest thing in the frame. Refuse the draw: he leaves the side of the frame.
+         The span is CONSERVATIVE in both terms - half-width 0.51*sc is SPEC.aspect's own
+         ceiling (brute 1.02, js/13_mesh.js:52), depth 0.35*sc is generous against a torso's
+         ~0.25 - and it is HALF-WIDTH-WIDE AT THE NEAR CORNER (tYn) while its CENTRE rides at
+         the body's own depth (tYc). Both choices are load-bearing and the second one is the
+         boundary itself: the drop fires when the on-buffer part falls under half the span,
+         which for a right-edge overflow is `centre > BW`, i.e. the body's TRUE projected
+         centre (BW/2)(1 + tXc/tYc) passing the edge. Build the centre at tYn as well and the
+         condition becomes tXc > tYc - 0.35*sc, which at grunt scale and a 5 m body refuses a
+         draw whose centre is still 0.96 BW into the frame - three quarters of him visible, and
+         he pops out early. A strict narrowing of the box above, so it removes draws and cannot
+         add one. */
+      const hwT = 0.51 * sc * Math.abs(cam.invDet), tYn = Math.max(0.12, tYc - 0.35 * sc);
+      const half = (BW * 0.5) * (hwT / tYn);
+      const xlo = sx - half, xhi = sx + half;
+      const onPx = Math.min(BW, xhi) - Math.max(0, xlo);
+      if (onPx > 0 && onPx < 0.5 * (xhi - xlo) && onPx < 0.5 * BW) return;
     }
     /* The pose comes AFTER the cull, for the reason AGENTS.md already states about rigs: work done
        for a body nobody sees is not free. A corpse topples about the contact line its own yaw points
@@ -2965,6 +3020,12 @@ const MESH = (function () {
       wGeo: WEPO.size, wMiss: wStat[0], wHit: wStat[1], wMB: +(wBytes / 1048576).toFixed(3), wQ: WQK, wCap: WPCAP }),
     reset: () => { tris = 0; pxFilled = 0; trisCulled = 0; },
     setCache: v => { CACHE = !!v; POSE.clear(); poseBytes = 0; poseMade = 0; return CACHE; },
+    /* #985 probe-only: the facing census and the backface cull. `setCensus(true)` allocates the
+       counters and returns them; `census()` reads them (null in play); `reset()` zeroes them. Both
+       counters and cull are keyed on BODY, so a prop or the rig cannot enter the split. */
+    setCensus: v => { CEN = v ? newCen() : null; return !!v; },
+    census: () => CEN,
+    setCullBack: v => { BFC = !!v; return BFC; },
     setWRaw: v => { WRAW = !!v; return WRAW; },          // probe-only (#186): make the key serve nothing
     setHands: v => { VHANDS = !!v; WEPO.clear(); wBytes = 0; return VHANDS; },
     /* probe-only (#587): emit the gun without its ROUND parts (every tube under `wg`). Same shape as
