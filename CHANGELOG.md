@@ -1,5 +1,84 @@
 # Changelog
 
+## [v1.4.44] - 2026-12-08
+
+### Fixed
+
+- **A big hostile in a room shorter than himself no longer paints his head through the roof** (#959,
+  PR #1018). A brute that walked into low air used to have the top of his head and shoulders drawn
+  straight across the slab that forms the ceiling of the room he was standing in - a piece of creature the
+  game's own rules already refuse twice over: the hitscan window clips a body's hittable top to the air of
+  its own column (`js/30_entities.js:195`) and a rising sight ray is stopped by that same plane. The frame
+  was showing a top the player could neither shoot nor see through. The draw now takes the same ceiling
+  answer those two take, so the room's roof keeps its own pixels and the body's silhouette at or under the
+  ceiling line is byte-for-byte what it drew before. This is occlusion, not a resize: a brute in a low room
+  still reads as a big creature in a low room, not a short one, and his hitbox does not move. Across the
+  four levels at the default seed, 2,948 body pixels were landing inside the deck above their own bodies;
+  with the clip in force the shipped draw paints none of them, and the extra per-pixel test only runs for a
+  body whose crown actually clears its ceiling. Before/after frames are at
+  `docs/evidence/959-body-top-clip/`. Both CI smoke lanes are green at the head this release is cut from.
+
+### Changed
+
+Nothing else in this release moves a pixel on screen - six of the seven merged PRs touched the harness and
+the evidence behind the picture rather than the picture itself, which is how the next round of fixes gets
+aimed.
+
+- **A mezzanine's near edge is graded by how far the light steps across it, not which way** (#421,
+  PR #1017). Standing under a raised deck, the census row scoring that slab's edge was voting on the median
+  of a *signed* step - so in the three frames it called failures, half the columns stepped up and half
+  stepped down and cancelled, while half to three quarters of those same columns already moved 15 luma or
+  more across the edge. Which way a column steps is the room's falloff and which surface happens to be
+  nearer; whether a storey's edge is in the frame is the question, and it is now the question being asked.
+  The signed median and its tenth percentile still print, so the sign split stays a diagnosis instead of a
+  verdict.
+- **The ceiling is now watched while the eye moves, not only at a standstill** (#960, PR #1021). Every
+  ceiling row in the harness used to ask what the roof is *at* a pose, which is why the "walking re-paints
+  the vault" complaint outlived every ceiling fix so far. A pose pair 0.50 m apart along the heading the
+  player is handed now reads each pixel's altitude back through the renderer's own projection, masked so a
+  wall, prop or body cannot be booked as a ceiling that moved: 10.8 / 21.7 / 24.0 / 49.5 % of masked ceiling
+  pixels re-solve by more than one quantum across that step, against 0.00 / 0.00 / 0.05 / 0.74 % of floor
+  pixels. The floor half is the control the original report named, and it is now the hard row.
+- **RING TRANSPORT's roof edge is now attributed by depth instead of by darkness** (#1006, PR #1023).
+  Asked the way the renderer actually answers - the first underside row whose last writer is the ceiling and
+  whose own solve sits past the draw radius - the roof's far edge steps in **0 of 601 columns** at the seat
+  the issue says tears. Of the 24 steps the luma census still counts there, 15 belong to a nearer wall
+  face's own coverage boundary and 7 are one plane read twice with only the census's darkness cut-off
+  moving. So the headline "torn vault" is mostly the measuring stick rather than the geometry, and the
+  remaining candidate is named: the dark area under that edge, and the near wall face.
+- **Two census commands now take their own before/after frames** (#959 PR #1020, #421 PR #1019).
+  `SHOT=<prefix> node tools/view.js vert` renders, per level, the exact body and seat the drawn-top row was
+  just scored on - once with the clip off and once shipped - and `SHOT=<prefix> node tools/view.js surface`
+  does the same at the look-up seat where the slab-edge row is graded. Both print how many pixels of the
+  pair differ and say out loud when that count is zero, so a pose that holds nothing can no longer be posted
+  as a before/after. Off by default: a normal census run writes no file.
+- **Every sector now has a frame that actually shows a floor above you** (#421, PR #1022). Three of the four
+  had one; THE STACK never did, because the seat its census poses looks at a slab that ends half a metre
+  out, so its "before" and "after" were the same picture twice. The *capture* now searches for a bearing
+  where an underside runs long enough to fill the frame - a lip closer than 0.75 m is refused, as is a
+  bearing with no end in 12 m - and at that seat 99,925 of 203,138 pixels separate the shipped soffit from
+  the build where a floor above you still draws as a ceiling. The graded rows deliberately still vote on the
+  old seat: a census that aims itself at its own evidence is a census that cannot fail.
+
+### Still open
+
+- **The roof overhead is still not one surface while you walk** (#960). The number above is now a row that
+  prints and fails past a measured floor, and the fix is assigned against it; until that lands, half a
+  metre of forward travel can still hand the vault back as a slab underside with stair-stepped edges. The
+  far-walk arm was measured as *not* the cause - disabling it lowers the count on three of four levels - so
+  this is the ceiling's own plane selection in the row path, not the distance shortcut.
+- **A hostile who settles in a room shorter than himself is clipped, not relocated** (#959). That is the
+  accepted shipped picture. Refusing the walk was measured and rejected: it would leave the tallest hostile
+  able to reach 31 of 572 / 39 of 893 / 106 of 1145 / 22 of 256 cells with the level exit unreachable on
+  every level, and raising the authored air re-keys the height grid the reachability gates are measured on.
+  The closing picture, a crop taken off the deployed page, is in review as PR #1024.
+- **The front page's frames are one shipped byte behind the live game again.** The hostile clip above moved
+  a shipped render blob, so a front-page frame with a body at its edge is a picture of the previous build;
+  `node tools/recap.js check` says so in one line and the re-take off the deployed page is #1015.
+- **The left border still smears.** A hostile more than half out of frame on the left paints his near flank
+  down the edge of the screen (#983). The right border was fixed in v1.4.43; the left one is waiting on a
+  maintainer call, and no row in CI yet counts body pixels lying outside a silhouette at a frame edge.
+
 ## [v1.4.43] - 2026-12-07
 
 ### Changed

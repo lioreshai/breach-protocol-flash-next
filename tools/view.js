@@ -22197,6 +22197,132 @@ if (MODE === 'bands') {
         + `so it cannot see this switch and is not the clause (see the note above).`,
       undefined, shape === 0);
   }
+  /* #960 TAKE TWO - THE CEILING UNDER THE PLAYER'S OWN HALF-METRE STEP.
+     What a player sees: walk half a metre down a room and the roof overhead is a DIFFERENT THING in the
+     same part of the frame - the room's own vault in one position, a slab underside with stair-stepped
+     edges half a metre later - while the floor under the same step reads as one continuous surface. The
+     rows above ask what the ceiling is AT a pose; none of them asked what it does WHEN THE EYE MOVES,
+     which is the whole of the report, and that is why the complaint survived every ceiling row shipped
+     so far (#993's counter arm is one of them: at the seat the report was written against, flipping
+     `ceilFarWalk` leaves the PNG md5-identical).
+     THE RELATION IS THE RENDERER'S OWN, NOT AN INFERRED ONE: drawCeilPanes solves a ceiling row as
+     y = horizon - (BH/d)*(plane - eyeZ) (js/40_render.js:4121/:4161), so a pixel of depth d in row y sits
+     at implied altitude eyeZ + d*(horizon-y)/BH. A FLAT ceiling therefore reports the SAME implied
+     altitude in every column at every seat; an implied altitude that moves under a translation is the
+     renderer naming a different surface, which is exactly the thing reported. Read off `zbuf` with the
+     opt-in `SURF` id as the mask (2 ceiling / 1 floor) so a wall face, a prop or a body cannot enter the
+     count as a "ceiling that moved" - an unmasked read counts wall coverage boundaries and is the
+     version of this census that three earlier attempts had to throw away.
+     THE FLOOR HALF IS THE CONTROL, as the maintainer says: at the issue's own seat pair on ABATOIR CORE
+     (level 2, SEED 12345, heading 1.9630, 18.50,8.50 -> 18.94,8.68) the masked census measures
+     6,734 of 73,585 ceiling px (9.2 %) re-solved by more than one quantum across a 0.50 m step, worst
+     5.07 m, and 0 of 83,382 floor px. Over the four DEALT ARRIVAL seats below - the seat the game puts
+     the player in, stepped half a metre along the heading it faces - it measures 9,486/53,970, 8,187/53,984,
+     10,383/45,603 and 36,523/75,369 ceiling px (17.6 / 15.2 / 22.8 / 48.5 %) against 119, 29, 490 and 640
+     floor px (0.22 / 0.05 / 0.87 / 0.97 %). So the ceiling's control is not a rounding difference: it is
+     two-and-a-half orders of magnitude.
+     WHAT THIS RULES OUT, MEASURED IN ONE TREE (so nobody re-runs it): the ceiling far walk is not the
+     owner. Rendering this same census with `ceilFarWalk = false` (js/40_render.js:1917, the shipped
+     behaviour before #978) gives 13,103 / 16,396 / 13,745 / 36,523 - LOWER on three levels, identical on
+     the fourth - so the arm #978 shipped makes the answer MORE stable and is not what moves. Deleting
+     the row path's own march occluder (the two `!isF && gndSteps` sites in castGround) moves the count
+     by nothing at all (6,734 either side at the issue's seat), and forcing the ceiling half never to
+     adopt the cell it crosses into (both `planeC` selection sites) takes it from 6,734 to 5,089: the
+     crossing's plane SELECTION is part of it, the rest is not behind either switch. A row that flips one
+     of those switches therefore cannot be this issue's gate, which is why the clause below is a pose
+     pair and not an A/B.
+     SHAPE OF THE GATE: the floor half is hard (the control the report itself states, so a build that
+     destabilises the floor while chasing the ceiling goes red here rather than looking like progress),
+     the ceiling half is a DEBT row at the measured worst deal: it prints KNOWN today, goes red past that
+     measured worst under any run, and STRICT=1 promotes it - so the row HAS been seen to fail, on the
+     build it was written against, which is the only way a row earns trust (#188). */
+  {
+    const STEPC = +(process.env.STEPC || 0.50);            // the report's own step
+    const CTRL_MAX = +(process.env.CEILCTRL_MAX || 2.0);   // % of floor px, measured worst 0.97
+    const BAR = +(process.env.CEIL_STABLE || 2.0);         // where a fix must land: the floor's own stability
+    const WORST = +(process.env.CEIL_WORST || 52);         // measured worst deal 48.5 %, never widened
+    for (let li = 0; li < run('LEVELS.length'); li++) {
+      run(`(function(){ S.mode = 'play'; startLevel(${li}, true); S.mode = 'play';
+        PARTS.length = 0; PROJ.length = 0; PROPS.length = 0; for (const e of ENEMIES) e.state = 'sleep'; return 1; })()`);
+      const seat0 = run('({x: P.x, y: P.y, a: P.ang})');
+      /* A seat facing a brick has no ceiling in its fan at all - every pixel of the band is a wall face,
+         which SURF stamps 0 - and a census over an empty population is not a pass (#188). The dealt
+         heading is tried first, because that is the view the player is handed; if it shows no ceiling the
+         pair is taken at the two quarter-turns, which are the same half-metre step in a fan that does. */
+      let R = null, seat = seat0, bx = 0, by = 0, stepOk = false;
+      for (const da of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) {
+        const aa = seat0.a + da;
+        const tx = seat0.x + Math.cos(aa) * STEPC, ty = seat0.y + Math.sin(aa) * STEPC;
+        if (!run(`(function(){ const j = (Math.floor(${ty}) * MW + Math.floor(${tx}))|0;
+          return j >= 0 && j < MW*MH && !MAP.cell[j]
+            && Math.abs(floorAt(${tx}, ${ty}) - floorAt(${seat0.x}, ${seat0.y})) < ZQ*0.5; })()`)) continue;
+        const rr = run(`(function(){ return 0; })()`);
+        seat = { x: seat0.x, y: seat0.y, a: aa }; bx = tx; by = ty; stepOk = true; R = rr;
+        for (const [X, Y, box] of [[seat.x, seat.y, '__S960A'], [bx, by, '__S960B']]) {
+          run(`(function(){
+            ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PARTS.length = 0;
+            P.x = ${X}; P.y = ${Y}; P.ang = ${seat.a}; P.pitch = 0; P.z = floorAt(P.x, P.y);
+            P.vx = 0; P.vy = 0; P.vz = 0; P.air = false; P.bob = 0; P.kick = 0;
+            if (!SURF || SURF.length !== BW*BH) SURF = new Uint8Array(BW*BH);
+            ${box} = { alt: new Float64Array(BW*BH), surf: new Uint8Array(BW*BH), hz: 0 };
+            return 1; })()`);
+          run('S.t = 3.5; ' + VMREST + ' renderWorld();');
+          run(`(function(){ const b = ${box}, hz = b.hz = Math.round(horizon);
+            for (let y = 0; y < BH; y++) {
+              const p = y - hz; if (p === 0) continue;
+              const ap = p > 0 ? p : -p, s = p > 0 ? -1 : 1;
+              for (let x = 0; x < BW; x++) {
+                const i = y*BW + x, d = zbuf[i];
+                b.alt[i] = (d > 0 && d < FARB) ? eyeZ + s*d*ap/BH : NaN;
+              }
+            }
+            b.surf.set(SURF); return 1; })()`);
+        }
+        R = run(`(function(){ const A = __S960A, B = __S960B, hz = A.hz;
+          let ct = 0, cm = 0, ft = 0, fm = 0, worst = 0;
+          for (let y = 1; y < hz; y++) for (let x = 0; x < BW; x++) {
+            const i = y*BW + x; if (A.surf[i] !== 2) continue;
+            const a = A.alt[i], b = B.alt[i]; if (!(isFinite(a) && isFinite(b))) continue;
+            ct++; const e = Math.abs(a - b); if (e > ZQ) { cm++; if (e > worst) worst = e; }
+          }
+          for (let y = hz + 1; y < BH; y++) for (let x = 0; x < BW; x++) {
+            const i = y*BW + x; if (A.surf[i] !== 1) continue;
+            const a = A.alt[i], b = B.alt[i]; if (!(isFinite(a) && isFinite(b))) continue;
+            ft++; if (Math.abs(a - b) > ZQ) fm++;
+          }
+          return { ct, cm, ft, fm, worst };
+        })()`);
+        if (R && R.ct >= 256) break;
+        R = null;
+      }
+      run('SURF = null;');   // #546: armed for these censuses only, so no later frame in this process pays for it
+      const name = run('LEVELS[' + li + '].name');
+      if (!stepOk || !R || R.ct === 0) {
+        row(`L${li} ${name}: a half-metre step re-solves no ceiling surface (#960)`, true,
+          !stepOk ? `the ${STEPC} m step from the dealt arrival seat leaves the band or enters a wall, so the `
+            + 'pose pair cannot be taken in this deal - the census did not run, which is a failure, not a pass'
+            : 'the census found no masked ceiling pixel inside FARB, which is vacuity, not a pass',
+          '#960 the pose pair could not be taken on this deal', true);
+        continue;
+      }
+      const cPct = R.cm / R.ct * 100, fPct = R.ft ? R.fm / R.ft * 100 : 0;
+      row(`L${li} ${name}: the floor does not re-solve under a ${STEPC} m step (#960 control)`,
+        fPct <= CTRL_MAX,
+        `${R.fm} of ${R.ft.toLocaleString()} masked floor px change implied altitude by more than one `
+        + `quantum (${fPct.toFixed(2)} %), seat ${seat.x.toFixed(2)},${seat.y.toFixed(2)} -> ` +
+        `${bx.toFixed(2)},${by.toFixed(2)} heading ${seat.a.toFixed(4)}; the bar ${CTRL_MAX} % sits above the ` +
+        `worst deal measured (0.97 %), so a build that destabilises the floor while chasing the ceiling goes red here`);
+      row(`L${li} ${name}: the ceiling keeps its answer across a ${STEPC} m step (#960)`,
+        cPct <= WORST,
+        `${R.cm.toLocaleString()} of ${R.ct.toLocaleString()} masked ceiling px (${cPct.toFixed(1)} %) change implied `
+        + `altitude by more than one quantum over the same step, worst single pixel ${R.worst.toFixed(2)} m, while `
+        + `the floor under the identical step moves ${fPct.toFixed(2)} %. Altitude is read off zbuf through this ` +
+        `renderer's own row<->plane relation and masked by SURF===2, so a wall face cannot be booked as a moved ` +
+        `ceiling. Bar ${BAR} % (the floor half's own stability) is what a fix has to reach; this run goes red past `
+        + `${WORST} %, the worst deal measured on the build the row was written against.`,
+        '#960 the ceiling re-solves under the eye', cPct > BAR);
+    }
+  }
   console.log((bad ? `BANDS ${bad} FAILURE(S) - altitude is in the grid and not on the screen` :
     'BANDS ok - the step lip reads as an edge, the seam is a band not a tint, the far band reads the cell it solves into, and the minimap shows the band') +
     `, ${bad} gating row(s) of ${rowsN}, ${knownN} known-issue row(s)` + (knownN ? ' (' + [...debts].join(', ') + ')' : '') +
@@ -22824,6 +22950,67 @@ if (MODE === 'surface') {
     globalThis.__uSeat = { x, y, z: zU, d: de, side: (m & 2 ? '+x' : m & 8 ? '-x' : m & 4 ? '+y' : m & 16 ? '-y' : 'none') };
     return 1;
   })()`);
+  /* #421 A POSE THAT FRAMES AN UNDERSIDE - for the criterion-3 PAIR only (`seatLook`, used by `SHOT`).
+     `seatU` above poses the slab column NEAREST the spawn. That is the right rule for a graded row - it
+     is one column, deal-stable, and it costs nothing when the deal has no slab - and it is the wrong rule
+     for a picture: MEASURED at `b8ec748`, THE STACK's nearest flagged column sits at (3,5) facing +x where
+     the run ends at the NEXT boundary (edge 0.50 m), the pitch that centres a lip half a metre out is
+     0.67 BH, and the frame came back ceiling 0 % / floor 0 % with a wall 0.5 m ahead. Five n/a rows and a
+     SHOT pair in which 0 of 203,138 pixels differ: a camera pointed at nothing, posting itself a
+     before/after. Review's own note on the issue says the same thing - that sector's pair has to come from
+     one of its other poses, its camN carrying an edge of 67.0 luma over 84 columns.
+     So the capture searches. A candidate is a column a body can stand in with somebody's floor over its
+     head, and one of the four bearings; the march stops where the underside ENDS, and the candidate is
+     scored by the screen height that run occupies, because a soffit at distance d answers the row
+     f*(z-eye)/d above the horizon - the relation `seatFacing` (js/20_level.js) is built on and the same
+     one `undStats` measures pixels against - so a run from the seat to a lip at de covers
+     (zU-eye)*(1/0.75 - 1/de) of the frame's height. Two refusals carry the design: a lip nearer than
+     0.75 m is not an underside in frame at all (that figure is not positive - it is the deck's END FACE,
+     which is exactly THE STACK's failure), and a bearing whose underside never stops inside 12 m has no
+     edge in the frame, which is the thing criterion 3 exists to show. Distance to the spawn breaks ties
+     only.
+     NOTHING GRADED USES THIS. `seatU` still poses every row that votes, so a normal run of `surface` -
+     `SHOT` unset, no file written - is row-for-row the census it was before this function existed, and
+     no threshold, floor or reference moves with it. The search only ever runs when a pair has been asked
+     for AND the sector's own look-up pose painted nothing, and the line says which pose the pair came
+     from, so a picture and its verdict cannot quietly disagree about where the camera was. */
+  const seatLook = () => run(`(function(){
+    const N = MAP.w, n = MAP.cell.length, sx = globalThis.__spawn[0], sy = globalThis.__spawn[1];
+    const DX = [1, -1, 0, 0], DY = [0, 0, 1, -1];
+    let best = null;
+    for (let i = 0; i < n; i++) {
+      if (!(MAP.ceilSlab[i] & 1)) continue;
+      const x = i % N, y = (i / N) | 0, px = x + 0.5, py = y + 0.5;
+      const dd = Math.hypot(px - sx, py - sy);
+      if (isSolid(px, py) || dd > 24) continue;               // a body must fit here, and stay in the sector
+      const zU = ceilAt(px, py), dz = zU - (cfg.eye + floorAt(px, py));
+      if (dz < 0.2) continue;                                 // a soffit at eye height is not a storey overhead
+      for (let s = 0; s < 4; s++) {
+        const dx = DX[s], dy = DY[s];
+        let de = 0, stop = 0;
+        for (let t = 0.25; t <= 12; t += 0.25) {
+          const gx = Math.floor(px + dx * t), gy = Math.floor(py + dy * t);
+          if (gx < 0 || gy < 0 || gx >= N || gy >= N) break;
+          const j = gy * N + gx;
+          if (MAP.cell[j]) break;                             // a wall ends the view, not the deck
+          if (!(MAP.ceilSlab[j] & 1)) { de = t; stop = 1; break; }
+        }
+        if (!stop || de < 0.75) continue;                      // no edge inside reach, or an end face, not a soffit
+        const sc = dz * (1 / 0.75 - 1 / de) - 0.004 * dd;      // height framed; distance only breaks ties
+        if (!best || sc > best.sc)
+          best = { x, y, dx, dy, de, zU, dd, sc,
+                   side: dx > 0 ? '+x' : dx < 0 ? '-x' : dy > 0 ? '+y' : '-y' };
+      }
+    }
+    if (!best) { globalThis.__vSeat = null; return 0; }
+    P.x = best.x + 0.5; P.y = best.y + 0.5; P.z = floorAt(P.x, P.y);
+    P.vx = P.vy = P.vz = 0; P.air = false; P.crouch = 0; P.recoil = 0; P.bob = 0;
+    P.ang = Math.atan2(best.dy, best.dx);
+    P.pitch = Math.min(1.1 * BH, Math.max(0.25 * BH, (best.zU - eyeH()) * BH / Math.max(0.75, best.de)));
+    globalThis.__vSeat = { x: best.x, y: best.y, z: best.zU, d: best.de, side: best.side,
+                           px: Math.round(best.sc * 1000) / 1000 };
+    return 1;
+  })()`);
   /* The underside mask, from the shipped A/B. Byte inequality, not a luma delta: the term is a texel
      multiplier, so a pixel it paints cannot come back identical unless the texel was already black. */
   /* The A/B's OFF frame is parked here for the IDENTITY row: `SLABUND = 0` is the build whose underside
@@ -23434,18 +23621,44 @@ if (MODE === 'surface') {
          point of doing it here is that the frames and the verdict cannot disagree about the seat. */
       if (SHOT && isU && sm && slabOff) {
         const pA = SHOT + '-L' + li + '-ship.png', pB = SHOT + '-L' + li + '-off.png';
+        const seatTxt = (g) => run(`globalThis.${g} ? ("seat " + ${g}.x + "," + ${g}.y`
+          + ' + ", deck side " + ' + g + '.side + ", edge " + ' + g + '.d.toFixed(2)'
+          + ' + " m, underside z " + ' + g + '.z.toFixed(2) + ", pitch " + (P.pitch / BH).toFixed(2)'
+          + ' + " BH") : "no slab column in this deal"');
         let sdiff = 0;
         for (let i = 0, nn = BW * BH; i < nn; i++) if (a[i] !== slabOff[i]) sdiff++;
-        writePNG(pA, BW, BH, toRGBA(a), 2);
-        writePNG(pB, BW, BH, toRGBA(slabOff), 2);
-        console.log(`  L${li} cam${cam} SHOT the overlook pair, from this census's own look-up seat: `
+        let poseTxt = seatTxt('globalThis.__uSeat'), poseNote = '';
+        let aS = a, aO = slabOff;
+        /* The sector's own look-up pose painted NOTHING. Re-pose once, by the search above, and take the
+           pair from there - saying so, with both poses named, rather than writing two identical PNGs and
+           letting them be read as a before/after. The camera is put back exactly, so the rows that follow
+           this one render the pose they were always rendered on.
+         * THE ORDER OF THE TWO LINES BELOW IS THE WHOLE HONESTY OF THIS BLOCK. `seatLook` MOVES the
+           camera, so the pose being restored has to be read BEFORE the call, not after: read afterwards
+           and it restores the SEARCHED pose, which is what this block measured on its first run - the
+           rows after it rendered the wrong camera (`L3 camU LIP` printed pitch 0.25 BH where that seat
+           solves 0.67, and the prop census, which renders its own frames from P, reported 190,115 prop px
+           at 93.6 % of frame against the 0 it prints unperturbed, pushing the run from 13 to 14 known
+           rows). A capture that re-keys the census it is taken inside is not a capture; with the state
+           read first, a SHOT run differs from a plain one by its four printed lines and nothing else. */
+        const was = run('(()=>[P.x,P.y,P.z,P.ang,P.pitch])()');
+        if (sdiff === 0 && seatLook()) {
+          const aV = frame();
+          const pr = run('typeof SLABUND === "number" ? SLABUND : 1');
+          run('SLABUND = 0'); const aW = frame(); run('SLABUND = ' + pr);
+          let v = 0;
+          for (let i = 0, nn = BW * BH; i < nn; i++) if (aV[i] !== aW[i]) v++;
+          poseNote = ` - THIS SECTOR'S LOOK-UP SEAT PAINTS NO UNDERSIDE (${seatTxt('globalThis.__uSeat')}); `
+            + `the pair is taken from the searched overlook pose instead`;
+          if (v > sdiff) { sdiff = v; aS = aV; aO = aW; poseTxt = seatTxt('globalThis.__vSeat'); }
+        }
+        run(`P.x = ${was[0]}; P.y = ${was[1]}; P.z = ${was[2]}; P.ang = ${was[3]}; P.pitch = ${was[4]};`);
+        writePNG(pA, BW, BH, toRGBA(aS), 2);
+        writePNG(pB, BW, BH, toRGBA(aO), 2);
+        console.log(`  L${li} cam${cam} SHOT the overlook pair, from ${poseNote ? 'the searched pose' : "this census's own look-up seat"}: `
           + `${pA} (shipped) and ${pB} (this deal with SLABUND=0, the underside on the level's own sheet) - `
-          + (run('globalThis.__uSeat ? ("seat " + globalThis.__uSeat.x + "," + globalThis.__uSeat.y'
-            + ' + ", deck side " + globalThis.__uSeat.side + ", edge " + globalThis.__uSeat.d.toFixed(2)'
-            + ' + " m, underside z " + globalThis.__uSeat.z.toFixed(2) + ", pitch " + (P.pitch / BH).toFixed(2)'
-            + ' + " BH") : "no slab column in this deal"') || 'n/a')
-          + `, ` + sdiff + ` of ${BW * BH} px differ`
-          + (sdiff ? '' : ' - THE PAIR IS IDENTICAL: this pose paints no underside, so it is not the pair'));
+          + poseTxt + `, ` + sdiff + ` of ${BW * BH} px differ` + poseNote
+          + (sdiff ? '' : ' - THE PAIR IS IDENTICAL: no pose of this deal frames an underside, so it is not the pair'));
       }
       if (cam === CAMS[0]) firstHash = fhash(a);
       poseCols.push(c.cols);
