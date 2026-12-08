@@ -31,3 +31,25 @@ px and RING TRANSPORT 20,474 px of 203,138, both from their own look-up seats.
 
 These are probe frames, not screenshots of the deployed build — the front page's photographs live in
 `docs/screens/`.
+
+## The same pair, at the stage the player is served
+
+The four `ov-*.png` frames above are the raycaster's framebuffer — before bloom, grade and grain, on
+purpose, because that is the stage every other figure in the census is taken at. The four frames in
+`deployed/` are the **composited canvas** of the running page: `cv` after the post chain, pulled off
+the build that is deployed, with the camera put where the same search the census uses puts it.
+
+| pair | sector | the seat | pixels that differ | what the load disagrees about with itself |
+|---|---|---|---|---|
+| `deployed/l0-ship.png`, `deployed/l0-off.png` | ARCHIVE SUBLEVEL | cell (18,14), deck side -x, edge 5.75 m, underside z 2.00, pitch 0.26 BH | 156,513 of 892,800 | 14,482 |
+| `deployed/l3-ship.png`, `deployed/l3-off.png` | THE STACK | cell (4,7), deck side +y, edge 3.50 m, underside z 1.25, pitch 0.25 BH | 210,741 of 892,800 | 14,084 |
+
+`-off` is that same page load with `SLABUND = 0`: the build whose underside fetches the level's own
+ceiling sheet, i.e. the picture this issue was filed against. The last column is the control — two
+frames of one load, nothing changed between them — because one running page disagrees with itself by
+about fourteen thousand pixels (the rig, the dither, the lamp flicker). A pair that beats only that
+number is not a pair, and the command says so instead of posting two frames.
+
+Re-take both with `node tools/livecap.js soffit` (`--levels 0,3` for these two). It prints the seat, the
+edge distance, the underside altitude and the pitch beside both counts, and exits non-zero when a
+sector frames no edge or the pair is weather.
