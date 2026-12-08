@@ -5234,6 +5234,18 @@ if (MODE === 'vert') {
      hostile ever walked in there, which is what the rule exists for. */
   console.log('body pixels above the ceiling of their own column (the drawn half of #959, one tree, knob both ways)');
   const PX_NEAR = 2, PX_SPREAD = [0.25, 0.5, 0.75, 0.99];   // the two arms of the shot list, both measured
+  /* #959 clause 3's PAIR, TAKEN FROM THE POSE THAT SCORES THE ROW (`SHOT=<prefix>`). The criterion is a
+     before/after crop of a big hostile in a column shorter than himself, and a camera aimed by eye can
+     satisfy the words while showing nothing - an earlier pass on another issue posted two BYTE-IDENTICAL
+     frames at a seat whose defect had already scrolled off frame. So the capture lives in this census and
+     takes its frames from the same seat the row above is scored on: the arm with the largest number of
+     pixels the ceiling owns, at the seat that produced that number, shot twice in ONE tree with
+     `bodyTopClip` absent and shipped. Off by default: a normal `vert` run writes no file and changes no
+     behaviour, so nothing in ci.yml's roster is touched. With `SHOT=<prefix>` the level writes
+     `<prefix>-L<n>-<arm>-off.png` and `<prefix>-L<n>-<arm>-ship.png`, and the line prints how many pixels
+     of the pair differ - which IS the defect, since at or under the ceiling line the two arms are the same
+     frame by construction. An identical pair says so plainly instead of reading as a before/after. */
+  const SHOTP = process.env.SHOT || '';
   let pxRefused = 0, pxLevels = 0;
   for (let li = 0; li < NL; li++) {
     seedRng(9507 + li * 101);                       // one deal, the seed the placement row above used
@@ -5244,6 +5256,9 @@ if (MODE === 'vert') {
       bodyFitEnabled = true;
       for (const e of ENEMIES) { e.state = 'sleep'; e.movingAmt = 0; e.anim = 0.25; e.air = false; }
       const topOf = e => bodyAlt(e) + e.scale;
+      const CAP = ${JSON.stringify(SHOTP)};
+      const shotRef = {tgt: null, seat: null, cap: 0, arm: null};   // the seat whose ABSENT number is the row's
+      let bestCap = -1;
       const keep = ENEMIES.slice();                 // ONE body in the frame: the mask is then unambiguous
       if (!COV || COV.length !== BW * BH) COV = new Uint8Array(BW * BH);
 
@@ -5269,7 +5284,7 @@ if (MODE === 'vert') {
         return {cap: cap, top: top, n: cand.length, shots: shots};
       };
 
-      const shoot = (clip, tgt, s, cap) => {
+      const shoot = (clip, tgt, s, cap, snap) => {
         bodyTopClip = clip;
         ENEMIES.length = 0; ENEMIES.push(tgt);
         P.x = s.x; P.y = s.y; P.z = floorAt(s.x, s.y); P.air = false;
@@ -5278,6 +5293,7 @@ if (MODE === 'vert') {
         S.t = 3.5;
         if (typeof VM !== 'undefined') { VM.ang = P.ang; VM.lag = 0; VM.vy = 0; }
         renderWorld();
+        if (snap) globalThis[snap] = px.slice();     // the frame the counts below are read from
         let drawn = 0, above = 0, mx = 0;
         for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
           const i = y * BW + x;
@@ -5301,6 +5317,9 @@ if (MODE === 'vert') {
           if (b.above > onAbove) onAbove = b.above;
           if (!off || a.above > off.above || (a.above === off.above && a.drawn > off.drawn)) {
             off = a; on = b; arm = sh.arm; seat = sh.s;
+          }
+          if (CAP && a.above > bestCap) {
+            bestCap = a.above; shotRef.tgt = tgt; shotRef.seat = sh.s; shotRef.cap = g.cap; shotRef.arm = sh.arm;
           }
         }
         return {cap: +g.cap.toFixed(2), top: +g.top.toFixed(2), n: g.n, arm: arm,
@@ -5338,9 +5357,22 @@ if (MODE === 'vert') {
           forced.kind = q.kind; forced.cell = [q.x | 0, q.y | 0]; forced.air = +best.air.toFixed(2);
         }
       }
+      /* clause 3's pair, re-shot at the seat that won the row's number. Both arms are rendered here and
+         nowhere else, so the pictures and the row cannot disagree about which body, which seat or which
+         ceiling they are talking about. ENEMIES is emptied by shoot() and restored just below, so a
+         captured run differs from an uncaptured one by renders only, never by the level. */
+      let shot = null;
+      if (CAP && shotRef.seat) {
+        const a = shoot(false, shotRef.tgt, shotRef.seat, shotRef.cap, '__shotOff');
+        const b = shoot(true, shotRef.tgt, shotRef.seat, shotRef.cap, '__shotOn');
+        bodyTopClip = true;
+        shot = {arm: shotRef.arm, kind: shotRef.tgt.kind, cell: [shotRef.tgt.x | 0, shotRef.tgt.y | 0],
+          seat: [+shotRef.seat.x.toFixed(1), +shotRef.seat.y.toFixed(1), +shotRef.seat.d.toFixed(1)],
+          cap: +shotRef.cap.toFixed(2), top: +topOf(shotRef.tgt).toFixed(2), off: a, on: b};
+      }
       ENEMIES.length = 0; for (const q of keep) ENEMIES.push(q);
       bodyTopClip = true;
-      return JSON.stringify({pop: pop, dealt: dealt, forced: forced,
+      return JSON.stringify({pop: pop, dealt: dealt, forced: forced, shot: shot,
         kind: tgt ? tgt.kind : null, cell: tgt ? [tgt.x | 0, tgt.y | 0] : null, over: +over.toFixed(2),
         name: LEVELS[${li}].name, auth: !!LEVELS[${li}].authored});
     })()`));
@@ -5364,6 +5396,25 @@ if (MODE === 'vert') {
       (r.forced ? ` | FORCED body ${r.forced.kind} ${r.forced.cell[0]},${r.forced.cell[1]} (column air ${r.forced.air} m, made by this row): ${armTxt(r.forced)}` : '') +
       (r.auth ? ' | AUTHORED plan seats' : '') +
       `  ${ok ? (leaked.length ? 'FAIL' : 'ok') : 'FAIL'}`);
+    /* clause 3's pair, written by the arm the row above was just scored on. Unset SHOT and none of this
+       runs. The differing-pixel count IS the defect: at or under the ceiling line the two arms are the
+       same frame by construction, so a pair that comes back identical is a pose showing nothing. */
+    if (SHOTP && r.shot) {
+      const pOff = SHOTP + '-L' + li + '-' + r.shot.arm + '-off.png',
+        pOn = SHOTP + '-L' + li + '-' + r.shot.arm + '-ship.png';
+      const A = new Uint32Array(run('globalThis.__shotOff')), B = new Uint32Array(run('globalThis.__shotOn'));
+      let sdiff = 0;
+      for (let i = 0; i < A.length; i++) if (A[i] !== B[i]) sdiff++;
+      writePNG(pOff, run('BW'), run('BH'), toRGBA(A), 2);
+      writePNG(pOn, run('BW'), run('BH'), toRGBA(B), 2);
+      console.log('  level ' + li + ' ' + r.name + ' SHOT the drawn-top pair, from the seat this row is scored on: '
+        + pOff + ' (bodyTopClip ABSENT) and ' + pOn + ' (SHIPPED) - ' + r.shot.kind + ' at '
+        + r.shot.cell[0] + ',' + r.shot.cell[1] + ', top ' + r.shot.top + ' m against ceiling ' + r.shot.cap
+        + ' m, seen from ' + r.shot.seat[0] + ',' + r.shot.seat[1] + ' at ' + r.shot.seat[2] + ' m (' + r.shot.arm
+        + ' arm), ' + r.shot.off.above + ' body px above that ceiling absent -> ' + r.shot.on.above + ' shipped, '
+        + sdiff + ' of ' + A.length + ' px differ'
+        + (sdiff ? '' : ' - THE PAIR IS IDENTICAL: this pose delivers nothing above the ceiling, so it is NOT the pair'));
+    }
   }
   if (pxRefused === 0) {
     bad++;
