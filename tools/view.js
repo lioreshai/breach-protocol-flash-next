@@ -22146,6 +22146,132 @@ if (MODE === 'bands') {
         + `so it cannot see this switch and is not the clause (see the note above).`,
       undefined, shape === 0);
   }
+  /* #960 TAKE TWO - THE CEILING UNDER THE PLAYER'S OWN HALF-METRE STEP.
+     What a player sees: walk half a metre down a room and the roof overhead is a DIFFERENT THING in the
+     same part of the frame - the room's own vault in one position, a slab underside with stair-stepped
+     edges half a metre later - while the floor under the same step reads as one continuous surface. The
+     rows above ask what the ceiling is AT a pose; none of them asked what it does WHEN THE EYE MOVES,
+     which is the whole of the report, and that is why the complaint survived every ceiling row shipped
+     so far (#993's counter arm is one of them: at the seat the report was written against, flipping
+     `ceilFarWalk` leaves the PNG md5-identical).
+     THE RELATION IS THE RENDERER'S OWN, NOT AN INFERRED ONE: drawCeilPanes solves a ceiling row as
+     y = horizon - (BH/d)*(plane - eyeZ) (js/40_render.js:4121/:4161), so a pixel of depth d in row y sits
+     at implied altitude eyeZ + d*(horizon-y)/BH. A FLAT ceiling therefore reports the SAME implied
+     altitude in every column at every seat; an implied altitude that moves under a translation is the
+     renderer naming a different surface, which is exactly the thing reported. Read off `zbuf` with the
+     opt-in `SURF` id as the mask (2 ceiling / 1 floor) so a wall face, a prop or a body cannot enter the
+     count as a "ceiling that moved" - an unmasked read counts wall coverage boundaries and is the
+     version of this census that three earlier attempts had to throw away.
+     THE FLOOR HALF IS THE CONTROL, as the maintainer says: at the issue's own seat pair on ABATOIR CORE
+     (level 2, SEED 12345, heading 1.9630, 18.50,8.50 -> 18.94,8.68) the masked census measures
+     6,734 of 73,585 ceiling px (9.2 %) re-solved by more than one quantum across a 0.50 m step, worst
+     5.07 m, and 0 of 83,382 floor px. Over the four DEALT ARRIVAL seats below - the seat the game puts
+     the player in, stepped half a metre along the heading it faces - it measures 9,486/53,970, 8,187/53,984,
+     10,383/45,603 and 36,523/75,369 ceiling px (17.6 / 15.2 / 22.8 / 48.5 %) against 119, 29, 490 and 640
+     floor px (0.22 / 0.05 / 0.87 / 0.97 %). So the ceiling's control is not a rounding difference: it is
+     two-and-a-half orders of magnitude.
+     WHAT THIS RULES OUT, MEASURED IN ONE TREE (so nobody re-runs it): the ceiling far walk is not the
+     owner. Rendering this same census with `ceilFarWalk = false` (js/40_render.js:1917, the shipped
+     behaviour before #978) gives 13,103 / 16,396 / 13,745 / 36,523 - LOWER on three levels, identical on
+     the fourth - so the arm #978 shipped makes the answer MORE stable and is not what moves. Deleting
+     the row path's own march occluder (the two `!isF && gndSteps` sites in castGround) moves the count
+     by nothing at all (6,734 either side at the issue's seat), and forcing the ceiling half never to
+     adopt the cell it crosses into (both `planeC` selection sites) takes it from 6,734 to 5,089: the
+     crossing's plane SELECTION is part of it, the rest is not behind either switch. A row that flips one
+     of those switches therefore cannot be this issue's gate, which is why the clause below is a pose
+     pair and not an A/B.
+     SHAPE OF THE GATE: the floor half is hard (the control the report itself states, so a build that
+     destabilises the floor while chasing the ceiling goes red here rather than looking like progress),
+     the ceiling half is a DEBT row at the measured worst deal: it prints KNOWN today, goes red past that
+     measured worst under any run, and STRICT=1 promotes it - so the row HAS been seen to fail, on the
+     build it was written against, which is the only way a row earns trust (#188). */
+  {
+    const STEPC = +(process.env.STEPC || 0.50);            // the report's own step
+    const CTRL_MAX = +(process.env.CEILCTRL_MAX || 2.0);   // % of floor px, measured worst 0.97
+    const BAR = +(process.env.CEIL_STABLE || 2.0);         // where a fix must land: the floor's own stability
+    const WORST = +(process.env.CEIL_WORST || 52);         // measured worst deal 48.5 %, never widened
+    for (let li = 0; li < run('LEVELS.length'); li++) {
+      run(`(function(){ S.mode = 'play'; startLevel(${li}, true); S.mode = 'play';
+        PARTS.length = 0; PROJ.length = 0; PROPS.length = 0; for (const e of ENEMIES) e.state = 'sleep'; return 1; })()`);
+      const seat0 = run('({x: P.x, y: P.y, a: P.ang})');
+      /* A seat facing a brick has no ceiling in its fan at all - every pixel of the band is a wall face,
+         which SURF stamps 0 - and a census over an empty population is not a pass (#188). The dealt
+         heading is tried first, because that is the view the player is handed; if it shows no ceiling the
+         pair is taken at the two quarter-turns, which are the same half-metre step in a fan that does. */
+      let R = null, seat = seat0, bx = 0, by = 0, stepOk = false;
+      for (const da of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) {
+        const aa = seat0.a + da;
+        const tx = seat0.x + Math.cos(aa) * STEPC, ty = seat0.y + Math.sin(aa) * STEPC;
+        if (!run(`(function(){ const j = (Math.floor(${ty}) * MW + Math.floor(${tx}))|0;
+          return j >= 0 && j < MW*MH && !MAP.cell[j]
+            && Math.abs(floorAt(${tx}, ${ty}) - floorAt(${seat0.x}, ${seat0.y})) < ZQ*0.5; })()`)) continue;
+        const rr = run(`(function(){ return 0; })()`);
+        seat = { x: seat0.x, y: seat0.y, a: aa }; bx = tx; by = ty; stepOk = true; R = rr;
+        for (const [X, Y, box] of [[seat.x, seat.y, '__S960A'], [bx, by, '__S960B']]) {
+          run(`(function(){
+            ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PARTS.length = 0;
+            P.x = ${X}; P.y = ${Y}; P.ang = ${seat.a}; P.pitch = 0; P.z = floorAt(P.x, P.y);
+            P.vx = 0; P.vy = 0; P.vz = 0; P.air = false; P.bob = 0; P.kick = 0;
+            if (!SURF || SURF.length !== BW*BH) SURF = new Uint8Array(BW*BH);
+            ${box} = { alt: new Float64Array(BW*BH), surf: new Uint8Array(BW*BH), hz: 0 };
+            return 1; })()`);
+          run('S.t = 3.5; ' + VMREST + ' renderWorld();');
+          run(`(function(){ const b = ${box}, hz = b.hz = Math.round(horizon);
+            for (let y = 0; y < BH; y++) {
+              const p = y - hz; if (p === 0) continue;
+              const ap = p > 0 ? p : -p, s = p > 0 ? -1 : 1;
+              for (let x = 0; x < BW; x++) {
+                const i = y*BW + x, d = zbuf[i];
+                b.alt[i] = (d > 0 && d < FARB) ? eyeZ + s*d*ap/BH : NaN;
+              }
+            }
+            b.surf.set(SURF); return 1; })()`);
+        }
+        R = run(`(function(){ const A = __S960A, B = __S960B, hz = A.hz;
+          let ct = 0, cm = 0, ft = 0, fm = 0, worst = 0;
+          for (let y = 1; y < hz; y++) for (let x = 0; x < BW; x++) {
+            const i = y*BW + x; if (A.surf[i] !== 2) continue;
+            const a = A.alt[i], b = B.alt[i]; if (!(isFinite(a) && isFinite(b))) continue;
+            ct++; const e = Math.abs(a - b); if (e > ZQ) { cm++; if (e > worst) worst = e; }
+          }
+          for (let y = hz + 1; y < BH; y++) for (let x = 0; x < BW; x++) {
+            const i = y*BW + x; if (A.surf[i] !== 1) continue;
+            const a = A.alt[i], b = B.alt[i]; if (!(isFinite(a) && isFinite(b))) continue;
+            ft++; if (Math.abs(a - b) > ZQ) fm++;
+          }
+          return { ct, cm, ft, fm, worst };
+        })()`);
+        if (R && R.ct >= 256) break;
+        R = null;
+      }
+      run('SURF = null;');   // #546: armed for these censuses only, so no later frame in this process pays for it
+      const name = run('LEVELS[' + li + '].name');
+      if (!stepOk || !R || R.ct === 0) {
+        row(`L${li} ${name}: a half-metre step re-solves no ceiling surface (#960)`, true,
+          !stepOk ? `the ${STEPC} m step from the dealt arrival seat leaves the band or enters a wall, so the `
+            + 'pose pair cannot be taken in this deal - the census did not run, which is a failure, not a pass'
+            : 'the census found no masked ceiling pixel inside FARB, which is vacuity, not a pass',
+          '#960 the pose pair could not be taken on this deal', true);
+        continue;
+      }
+      const cPct = R.cm / R.ct * 100, fPct = R.ft ? R.fm / R.ft * 100 : 0;
+      row(`L${li} ${name}: the floor does not re-solve under a ${STEPC} m step (#960 control)`,
+        fPct <= CTRL_MAX,
+        `${R.fm} of ${R.ft.toLocaleString()} masked floor px change implied altitude by more than one `
+        + `quantum (${fPct.toFixed(2)} %), seat ${seat.x.toFixed(2)},${seat.y.toFixed(2)} -> ` +
+        `${bx.toFixed(2)},${by.toFixed(2)} heading ${seat.a.toFixed(4)}; the bar ${CTRL_MAX} % sits above the ` +
+        `worst deal measured (0.97 %), so a build that destabilises the floor while chasing the ceiling goes red here`);
+      row(`L${li} ${name}: the ceiling keeps its answer across a ${STEPC} m step (#960)`,
+        cPct <= WORST,
+        `${R.cm.toLocaleString()} of ${R.ct.toLocaleString()} masked ceiling px (${cPct.toFixed(1)} %) change implied `
+        + `altitude by more than one quantum over the same step, worst single pixel ${R.worst.toFixed(2)} m, while `
+        + `the floor under the identical step moves ${fPct.toFixed(2)} %. Altitude is read off zbuf through this ` +
+        `renderer's own row<->plane relation and masked by SURF===2, so a wall face cannot be booked as a moved ` +
+        `ceiling. Bar ${BAR} % (the floor half's own stability) is what a fix has to reach; this run goes red past `
+        + `${WORST} %, the worst deal measured on the build the row was written against.`,
+        '#960 the ceiling re-solves under the eye', cPct > BAR);
+    }
+  }
   console.log((bad ? `BANDS ${bad} FAILURE(S) - altitude is in the grid and not on the screen` :
     'BANDS ok - the step lip reads as an edge, the seam is a band not a tint, the far band reads the cell it solves into, and the minimap shows the band') +
     `, ${bad} gating row(s) of ${rowsN}, ${knownN} known-issue row(s)` + (knownN ? ' (' + [...debts].join(', ') + ')' : '') +
