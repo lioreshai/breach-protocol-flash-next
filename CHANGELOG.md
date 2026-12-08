@@ -20,8 +20,9 @@
 
 ### Changed
 
-Nothing else in this release moves a pixel on screen; the four changes below are what the project can now
-measure about the picture, which is how the next round of fixes gets aimed.
+Nothing else in this release moves a pixel on screen - six of the seven merged PRs touched the harness and
+the evidence behind the picture rather than the picture itself, which is how the next round of fixes gets
+aimed.
 
 - **A mezzanine's near edge is graded by how far the light steps across it, not which way** (#421,
   PR #1017). Standing under a raised deck, the census row scoring that slab's edge was voting on the median
@@ -51,6 +52,13 @@ measure about the picture, which is how the next round of fixes gets aimed.
   does the same at the look-up seat where the slab-edge row is graded. Both print how many pixels of the
   pair differ and say out loud when that count is zero, so a pose that holds nothing can no longer be posted
   as a before/after. Off by default: a normal census run writes no file.
+- **Every sector now has a frame that actually shows a floor above you** (#421, PR #1022). Three of the four
+  had one; THE STACK never did, because the seat its census poses looks at a slab that ends half a metre
+  out, so its "before" and "after" were the same picture twice. The *capture* now searches for a bearing
+  where an underside runs long enough to fill the frame - a lip closer than 0.75 m is refused, as is a
+  bearing with no end in 12 m - and at that seat 99,925 of 203,138 pixels separate the shipped soffit from
+  the build where a floor above you still draws as a ceiling. The graded rows deliberately still vote on the
+  old seat: a census that aims itself at its own evidence is a census that cannot fail.
 
 ### Still open
 
