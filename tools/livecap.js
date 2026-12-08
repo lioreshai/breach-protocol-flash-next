@@ -191,6 +191,66 @@ const FRAMES = [
   { name: 'level2-abatoir-ceiling', level: 2, cam: 'P.x, P.y, undefined, P.ang, BH*0.25' },
 ];
 
+/* THE FORCED POPULATION (#959's closing clause).
+ *
+ * The shipped placement rule (`seatHostilesToGrid` / `bodyFits`, js/20_level.js) refuses a column
+ * shorter than the body, so on any build that carries the fix a DEALT level never puts a brute under
+ * a one-metre ceiling. That is the fix working, and it is also why `cap --body` cannot photograph the
+ * state the issue is about: the dealt population no longer contains it. So this route manufactures it
+ * the way `tools/view.js vert` does, and says so in its own row: pick the LOWEST-clearance walkable
+ * column on the map that the chosen kind does NOT fit, put one body there by hand, then march the
+ * camera outward until the shipped sight rule says he is visible and his own draw paints a real
+ * silhouette. Nothing here changes a level: no height, no dice, no seat of the deal is touched, and
+ * the body is removed with the load. The row prints FORCED beside the cell and the column's clearance
+ * so a reader cannot mistake the frame for one the generator dealt.
+ */
+function lowBlock(o) {
+  const kind = o.low.kind || 'brute';
+  const rad = (o.low.dist || '3,4,5,6,8,10').split(',').map(s => +s).filter(v => isFinite(v));
+  return `DEV.spawn('${kind}',1,3);
+  var e=ENEMIES[0];
+  if(!e){e=makeEnemy('${kind}',P.x+1.5,P.y);ENEMIES.push(e);}   // openAlong refused a body on the view line: take one anyway
+  var H=e.scale,VIS=Math.max(8,Math.round(BW*BH*${MIN_COV_FRAC})),
+      cand=[],seat=null,tried=[],RAD=[${rad.join(',')}];
+  for(var c=0;c<MAP.cell.length;c++){
+    if(MAP.cell[c])continue;
+    var bx=(c%MAP.w)+0.5, by=((c/MAP.w)|0)+0.5, air=ceilAt(bx,by)-floorAt(bx,by);
+    // a column he FITS is not the picture; a slot under 0.6 m of air is a pipe, not a room
+    if(air>=H-0.02||air<0.6)continue;
+    cand.push({x:bx,y:by,air:air});
+  }
+  cand.sort(function(a,b){return a.air-b.air;});
+  var low=null;
+  for(var ci=0;ci<Math.min(cand.length,12)&&!seat;ci++){
+    best=cand[ci];
+    e.x=best.x;e.y=best.y;e.z=floorAt(best.x,best.y);e.air=false;
+    e.state='sleep';e.movingAmt=0;e.anim=0.25;   // he stands still: the clock is frozen anyway
+    out.low={cell:[best.x|0,best.y|0],air:+best.air.toFixed(2),
+      floor:+floorAt(best.x,best.y).toFixed(2),ceil:+ceilAt(best.x,best.y).toFixed(2),
+      top:+(floorAt(best.x,best.y)+e.scale).toFixed(2)};
+    for(var r=0;r<RAD.length&&!seat;r++)for(var d=0;d<16&&!seat;d++){
+      var a2=d*Math.PI/8, sx=best.x+Math.cos(a2)*RAD[r], sy=best.y+Math.sin(a2)*RAD[r], why='ok';
+      if(isSolid(sx,sy))why='solid cell';
+      else if(blocked(sx,sy,best.x,best.y))why='geometry on the line';
+      else{
+        DEV.cam(sx,sy,undefined,Math.atan2(best.y-sy,best.x-sx));
+        e.ang=Math.atan2(sy-best.y,best.x-sx);
+        COV=new Uint8Array(BW*BH);DEV.tick(1);
+        var v2=0,x0=BW,y0=BH,x1=0,y1=0;
+        for(var z=0;z<BW*BH;z++)if(COV[z]){v2++;var zx=z%BW,zy=(z/BW)|0;
+          if(zx<x0)x0=zx;if(zx>x1)x1=zx;if(zy<y0)y0=zy;if(zy>y1)y1=zy;}
+        COV=null;
+        if(v2<VIS)why='only '+v2+' px of him painted';
+        else{out.cropf=[x0/BW,y0/BH,(x1+1)/BW,(y1+1)/BH];
+          seat={x:+sx.toFixed(2),y:+sy.toFixed(2),d:+Math.hypot(sx-best.x,sy-best.y).toFixed(2),vis:v2};}
+      }
+      tried.push({r:RAD[r],b:d,why:why});
+    }
+  }
+  if(!seat){ENEMIES.length=0;out.body=null;out.noSeat=tried;}
+  else{out.body={x:seat.x,y:seat.y,d:seat.d,off:0,vis:seat.vis};out.kind=e.kind;out.tried=tried;}`;
+}
+
 /* ---------------------------------------------------------------- the DEV route */
 
 /* One page load is one deal (js/90_dev.js refuses a second DEV.boot() on the same load), so every
@@ -208,7 +268,7 @@ function devRoute(o) {
   DEV.set('grain',0);
   ${pose}
   DEV.clear();
-  ${o.body ? `DEV.spawn('${o.body.kind}',1,${+o.body.dist || 10});
+  ${o.low ? lowBlock(o) : o.body ? `DEV.spawn('${o.body.kind}',1,${+o.body.dist || 10});
   /* A seat is usable when the cell he stands in is air AND the LINE from the camera to him is air.
      Testing only the candidate cell accepts a seat behind a wall or a shelving run: the arm then draws
      no enemy, the two arms differ by grade dither alone, and fg reports that dither as a figure-ground
@@ -415,6 +475,27 @@ function decodePNG(file) {
     }
   }
   return { w, h, d: rgb };
+}
+
+/* Crop by fractions of the frame (the form the page can hand back without knowing the canvas size),
+ * padded by 45 % of the box's own height so the ceiling line the body is cut against is IN the crop.
+ * Decoded and re-encoded here rather than in the page: toDataURL gives the composited canvas and the
+ * padding is a question about the artifact, not about the render. */
+function cropPNG(src, dst, f, pad) {
+  const im = decodePNG(src);
+  let x0 = Math.floor(f[0] * im.w), y0 = Math.floor(f[1] * im.h);
+  let x1 = Math.ceil(f[2] * im.w), y1 = Math.ceil(f[3] * im.h);
+  const p = pad === undefined ? Math.max(48, Math.round(0.45 * (y1 - y0))) : pad;
+  x0 = Math.max(0, x0 - p); y0 = Math.max(0, y0 - p);
+  x1 = Math.min(im.w, x1 + p); y1 = Math.min(im.h, y1 + p);
+  const w = x1 - x0, h = y1 - y0, d = Buffer.alloc(w * h * 3);
+  if (w < 1 || h < 1) throw new Error(src + ': the crop box is empty');
+  for (let y = 0; y < h; y++) {
+    const row = (y0 + y) * im.w;
+    im.d.copy(d, y * w * 3, (row + x0) * 3, (row + x1) * 3);
+  }
+  writePNG(dst, d, w, h);
+  return [w, h, [x0, y0]];
 }
 
 function writePNG(file, rgb, w, h) {
@@ -1393,6 +1474,13 @@ async function cap(o) {
           delete v.m;
         }
       }
+      /* --crop: the body's own box, from the coverage mask his draw stamped, padded out into the room
+         around him. A full 1440x620 frame makes a 1.52 m body in a 1.00 m column a detail; the crop is
+         the artifact the issue's acceptance names, and the mask (not a guess about where he is) sets it. */
+      if (shot.crop && v.cropf && fs.existsSync(file)) {
+        const cb = cropPNG(file, path.join(out, shot.name + '-crop.png'), v.cropf);
+        v.crop = { file: path.join(out, shot.name + '-crop.png'), w: cb[0], h: cb[1] };
+      }
       rows.push(Object.assign({ name: shot.name, file, mask: r_mask }, v));
     }
   } finally {
@@ -1404,6 +1492,10 @@ async function cap(o) {
       (r.layout !== undefined ? '  layout ' + r.layout + ' mode ' + r.mode + ' canvas ' + r.canvas +
         (r.sampleRate ? ' audio ' + r.sampleRate + 'Hz' : '') +
         (r.p ? ' seat ' + r.p.x.toFixed(2) + ',' + r.p.y.toFixed(2) + ' hdg ' + r.p.ang.toFixed(4) : '') +
+        (r.low ? ' FORCED body ' + r.kind + ' in the ' + r.low.air + ' m column at ' + r.low.cell.join(',') +
+          ' (floor ' + r.low.floor + ', ceiling ' + r.low.ceil + ', top ' + r.low.top + ') placed by this tool'
+          + (r.crop ? ' -> crop ' + path.relative(process.cwd(), r.crop.file) + ' ' + r.crop.w + 'x' + r.crop.h : '')
+          : '') +
         ' lum ' + (r.lum ? r.lum.mean + '/' + r.lum.mid : '?') +
         (r.body ? ' body ' + r.kind + ' @ ' + r.body.d + ' m off ' + r.body.off + ' m, ' + r.body.vis +
           ' raster px of him painted' +
@@ -1529,6 +1621,25 @@ async function main() {
        dealt arrival will not necessarily visit - #517's two (on the band, and on the deck under it)
        are both seats the deal never hands the player. */
     const pose = arg('pose', '');
+    const lowkind = arg('lowcell', '');
+    if (lowkind) {
+      for (const l of levels) {
+        shots.push({ name: arg('name', 'l' + l + '-lowcell'), level: l,
+          low: { kind: lowkind === '1' ? 'brute' : lowkind, dist: arg('dist', '3,4,5,6,8,10') },
+          crop: flag('crop') });
+      }
+      const rows = await cap({ url, out, shots, timeout: arg('timeout', 180) });
+      let nlow = 0;
+      for (const r of rows) {
+        if (r.error || !r.low) { if (!r.error) console.log('LOWCELL L' + r.level + ': no column shorter than the body has a seat that paints him - nothing was placed'); nlow++; }
+        if (r.error) process.exitCode = 1;
+      }
+      if (nlow) process.exitCode = 1;
+      console.log('LOWCELL ' + shots.length + ' sector(s) on ' + url.replace(/\?.*/, '') + ' - each frame shows a body THIS TOOL put in '
+        + 'the lowest column on the map, which the shipped placement rule refuses to deal. The row prints the cell, the '
+        + 'column clearance and the body top against the ceiling it is drawn under.');
+      return;
+    }
     if (pose) {
       for (const l of levels) shots.push({ name: arg('name', 'l' + l + '-pose'), level: l, cam: pose });
       const rows = await cap({ url, out, shots, timeout: arg('timeout', 180), why: flag('why') });
