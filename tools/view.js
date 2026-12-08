@@ -25228,6 +25228,52 @@ if (MODE === 'stats') {
           + `${edgeN + sameN === roofN ? `altitudes attributed for every roof-owned step, none lost`
               : `ALTITUDE SPLIT INERT: ${edgeN + sameN} of ${roofN}`}.`);
       } else console.log('  far edge, storey: this build exposes no MAP.ceilPlane, so no step can be called geometry');
+      /* #1006 THE EDGE ASKED OF THE DEPTH, NOT OF THE PALETTE. The three rows above attribute a step; none
+         of them can say whether the column's dark row is the ROOF'S FAR EDGE at all. This row defines the
+         edge the way the renderer does: a column's far edge is the first row of the band whose last writer
+         is the CEILING and whose OWN solve is past `FARB` -- i.e. the row from which the roof's answer IS
+         the far field. That definition contains no luma, so it cannot be moved by the ceiling's paint, and
+         it cannot be moved by the census's threshold either.
+         WHAT IT ANSWERED AT `scene 1 0`, and it is the answer #1006's "what is not yet known" asked for:
+         the roof's own depth-defined far edge steps in **0 of 601** columns here (61 columns carry one at
+         all), while the luma proxy counts 24 steps -- and every one of those 24 step pairs has at least one
+         edge pixel whose OWN solve is past the radius, i.e. the proxy put its "edge" deep in the band, on
+         the far wash rows, where a row or two of luma decides the row number. Neither the storey test
+         (#1011: 7 of 9 are ONE plane) nor this depth test calls those columns geometry, and no arm on
+         `js/10_assets.js` and no far-band arm can straighten them, because there is no far edge there to
+         straighten. #941's seat figure for THIS seat is therefore 0 far-edge steps in 601.
+         CAN FAIL, in the same tree and with a shipped knob rather than an edited file: `SET='FARB=8'` puts
+         the radius inside the room and this row reads 2 stepped columns, worst 62 px, because the roof then
+         genuinely hands to the far field mid-frame. `withEdge` is the vacuity floor beside it -- a run that
+         carries no past-FARB ceiling pixel at all says the row saw nothing, not that the edge is straight. */
+      {
+        const ge = run(`(()=>{const T=(BH*0.45)|0,o=new Array(BW).fill(-1);`
+          + `for(let x=0;x<BW;x++)for(let y=0;y<T;y++){const i=y*BW+x;`
+          + `if(SURF[i]===2&&isFinite(zbuf[i])&&zbuf[i]>FARB){o[x]=y;break;}}return o})()`);
+        const zFar = run(`(()=>{const e=[${Array.from(edge).join(',')}];`
+          + `const F=FARB;return e.map((y,i)=>y<0?0:(isFinite(zbuf[y*BW+i])&&zbuf[y*BW+i]>F?1:0))})()`);
+        let dSt = 0, dWorst = 0, dWx = -1, dEnds = 0, dWith = 0, insideN = 0;
+        for (let x = 0; x < BW; x++) if (ge[x] >= 0) dWith++;
+        for (let x = 1; x < BW; x++) {
+          const a = ge[x - 1], b = ge[x];
+          if ((a < 0) !== (b < 0)) { dEnds++; continue; }
+          if (a < 0) continue;
+          const d = Math.abs(b - a);
+          if (d <= 2) continue;
+          dSt++;
+          if (!zFar[x - 1] && !zFar[x]) insideN++;
+          if (d > dWorst) { dWorst = d; dWx = x; }
+        }
+        console.log(`  far edge, depth: asked of the renderer's own depth (the first band row whose last writer`
+          + ` is the ceiling and whose OWN solve is past FARB=${run('FARB')} m), the roof's far edge steps in `
+          + `${dSt} of ${BW} columns (worst ${dWorst} px at x${dWx < 0 ? '-' : dWx}, ${dEnds} column(s) where`
+          + ` it ends), while the luma census above counts ${stepped} steps and ${insideN} of those ${stepped} `
+          + `step pairs sit INSIDE the radius on both sides -- the proxy is putting its "edge" on the far `
+          + `wash rows, a row or two of luma from its own cut-off, not on a boundary the renderer answers `
+          + `differently in the two columns. `
+          + `${dWith ? `${dWith} column(s) carry a past-FARB ceiling pixel, so the row can see an edge`
+              : `VACUOUS: no column carries a past-FARB ceiling pixel, so nothing here can move this row`}.)`);
+      }
     } else console.log('  far edge owner: this build defines no SURF, so the census cannot name an owner');
     run('if (typeof SURF === "undefined") 0; else SURF = null;');            // disarm: this frame only
   }
