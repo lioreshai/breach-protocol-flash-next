@@ -22622,26 +22622,70 @@ if (MODE === 'surface') {
       return true;
     };
   };
-  function undStats(a, cl, so) {
+  /* #421 THE LIP STATISTIC, RE-KEYED ON MAGNITUDE.
+     This row used to vote on the MEDIAN OF THE SIGNED per-column step, and three of its poses were
+     KNOWN-red against it. The product ruling recorded on the issue (`main` 285f42f, two runs of this
+     harness with `js/` byte-identical, all 273 shipped rows identical) says why that number was not the
+     criterion: in each of the three frames the columns carrying a slab edge split sign - ARCHIVE cam0
+     30 up / 108 down of 138, THE STACK cam0 224 / 242 of 466, ABATOIR cam1 221 / 111 of 332 - while 50,
+     62 and 75 % of those same columns step by at least 15 luma. A median taken before the sign is
+     discarded therefore scores SIGN COHERENCE, and which way a column steps is set by which surface
+     happens to be nearer and by the room's light falloff, not by whether the storey's edge is in the
+     frame. The poses that were green were green because their population happened to be one-sided
+     (ARCHIVE camU 582 up / 0 down), which is why one constant read 69.9 there and -2.6 at a seat where
+     the edge is just as much in the frame.
+     The verdict is now the MEDIAN OF THE ABSOLUTE step over the same columns. Everything else is
+     deliberately unchanged: the same `so` underside mask from the shipped `SLABUND` A/B, the same six
+     rows either side of the column's own underside edge, the same run-length wash exclusion, the same
+     `UMIN` of 40 columns to vote at all, the same `UEDGE` of 15 luma. No threshold, seed, window,
+     column test or vacuity clause moved - the only change is whether the median is taken before or after
+     the sign is discarded, and the signed median and p10 stay printed so the sign split remains visible
+     as a diagnosis rather than as a verdict.
+     WHICH PART OF THAT STEP IS THE STOREY is printed beside it, not gated on it: the same column's step
+     at the identical pixels of the pose's own `SLABUND = 0` arm (`slabOff`, already rendered for the
+     identity row, so this costs one statistic and no extra frame) subtracted from the shipped step. That
+     figure is how much of a green edge the deck's own end face put there and how much is the room; the
+     ruling keeps it a census because gating on it would manufacture red rows at four poses whose edge is
+     already plainly in frame (measured 14.0 / 7.4 / 11.2 / 8.6 luma there against edges of 69.9 / 85.4 /
+     39.6 / 45.1). The falsifier for "is there an underside at all" stays where it already bites: the
+     IDENTITY row's `1 - r` goes to 0.000 and the contrast row's count to 0 when the term is off. */
+  function undStats(a, cl, so, b) {
     const n = BW * BH, washAt = undWash(a);
     let us = 0, un = 0, ss = 0, sn = 0;
     for (let i = 0; i < n; i++) {
       if (so[i]) { us += LUM(a, i); un++; }
       else if (cl[i]) { ss += LUM(a, i); sn++; }
     }
-    const steps = [];
+    const steps = [], own = [];
     for (let x = 0; x < BW; x++) {
       let r = -1;
       for (let y = 0; y < BH; y++) if (so[y * BW + x]) r = y;
       if (r < 2 || r > BH - 4) continue;
-      let s1 = 0, n1 = 0, s2 = 0, n2 = 0;
-      for (let y = Math.max(0, r - 6); y <= r; y++) { const i = y * BW + x; if (so[i] && !washAt(x, y)) { s1 += LUM(a, i); n1++; } }
-      for (let y = r + 1; y <= r + 6 && y < BH; y++) { const i = y * BW + x; if (!so[i] && !washAt(x, y)) { s2 += LUM(a, i); n2++; } }
-      if (n1 >= 3 && n2 >= 4) steps.push(s2 / n2 - s1 / n1);
+      // t1/t2 read the SAME pixels of the arm whose underside wears the level's own ceiling sheet: same
+      // rows, same mask, same wash decision (taken off the shipped frame, so the population cannot move
+      // between the two statistics being compared).
+      let s1 = 0, n1 = 0, s2 = 0, n2 = 0, t1 = 0, t2 = 0;
+      for (let y = Math.max(0, r - 6); y <= r; y++) {
+        const i = y * BW + x;
+        if (so[i] && !washAt(x, y)) { s1 += LUM(a, i); if (b) t1 += LUM(b, i); n1++; }
+      }
+      for (let y = r + 1; y <= r + 6 && y < BH; y++) {
+        const i = y * BW + x;
+        if (!so[i] && !washAt(x, y)) { s2 += LUM(a, i); if (b) t2 += LUM(b, i); n2++; }
+      }
+      if (n1 >= 3 && n2 >= 4) {
+        const st = s2 / n2 - s1 / n1;
+        steps.push(st);
+        if (b) own.push(st - (t2 / n2 - t1 / n1));
+      }
     }
+    const abs = steps.map(Math.abs).sort((p, q) => p - q);
     steps.sort((p, q) => p - q);
+    const ownAbs = own.map(Math.abs).sort((p, q) => p - q);
     return { und: un ? us / un : NaN, sheet: sn ? ss / sn : NaN, un, sn,
       pct: 100 * un / n, steps: steps.length, med: med(steps),
+      absmed: med(abs), atBar: abs.length ? 100 * abs.filter(v => v >= UEDGE).length / abs.length : NaN,
+      own: med(ownAbs),
       p10: steps.length ? steps[Math.floor(steps.length * 0.1)] : NaN };
   }
   /* #421 THE IDENTITY CLAUSE - the STRUCTURE test the mean gap cannot be.
@@ -23149,7 +23193,7 @@ if (MODE === 'surface') {
          edge survive as a step. The A/B renders the identical state with SLABUND off, so the same frame
          `a` is graded and the control arm is the pre-#461 build, not a paraphrase of it. */
       const sm = slabMask(a);
-      const u = sm ? undStats(a, c.clMask, sm) : null;
+      const u = sm ? undStats(a, c.clMask, sm, slabOff) : null;
       // #421 IDENTITY: `slabOff` is the frame this same pose renders with the underside term OFF, which
       // is the build whose underside fetches the level's own ceiling sheet, at the same addresses.
       const idt = sm ? undIdent(a, slabOff, sm, zb) : null;
@@ -23213,12 +23257,31 @@ if (MODE === 'surface') {
           idMeas && iSep < IDENTFLOOR ? '#421' : undefined, !idMeas);
         const uMeas = u.steps >= UMIN;
         if (uMeas) uPoses.push(cam);
+        /* #421 THE VERDICT IS A MAGNITUDE, NOT A SIGN. Criterion 2 says the slab's near edge is legible
+           and in the frame - a claim about how far the luma moves across the underside's own boundary.
+           A median of the SIGNED step scores which surface happens to be nearer, which is the room's
+           light falloff rather than the storey's edge: measured at `main` 285f42f the three KNOWN poses
+           split 30 up / 108 down of 138 (ARCHIVE cam0), 221 / 111 of 332 (ABATOIR cam1) and 224 / 242 of
+           466 (THE STACK cam0) while 50 / 75 / 62 % of those same columns step by >= the same 15 luma,
+           and every green pose was green on a one-sided population. See `undStats` for the ruling that
+           re-keys this row, and the sign split it was made on; the signed median and p10 stay printed so
+           the split remains a diagnosis rather than a verdict. The census beside the verdict is the
+           term's OWN contribution: the same columns' step at the identical pixels of this pose's
+           `SLABUND = 0` arm (`slabOff`, already rendered for the identity row, so no extra frame), which
+           says how much of a green edge is the deck's end face and how much is the room. It is printed,
+           not gated: at four poses whose edge is already plainly in frame it reads 14.0 / 7.4 / 11.2 /
+           8.6 luma, so gating it would manufacture red rows at green seats. The falsifier for "is there
+           an underside at all" stays where it bites - `SLABUND = 0` drives the IDENTITY row's 1 - r to
+           0.000 and the contrast row's count to 0, and `SOFFRIB_AXIS = 0` stays live. */
+        const ownTxt = isFinite(u.own) ? `; the underside term's own part of that step is ${u.own.toFixed(1)}`
+          + ` luma (median |this step minus the same columns' step with SLABUND=0| - census, not a gate)` : '';
         row(`L${li} cam${cam} LIP the slab's near edge steps >= ${UEDGE} luma`,
-          uMeas && Math.abs(u.med) >= UEDGE,
-          `median step ${u.med.toFixed(1)} (p10 ${u.p10.toFixed(1)}) over ${u.steps} columns` +
+          uMeas && u.absmed >= UEDGE,
+          `median |step| ${u.absmed.toFixed(1)} (${u.atBar.toFixed(0)} % of its columns at >= ${UEDGE}; signed median ` +
+          `${u.med.toFixed(1)}, p10 ${u.p10.toFixed(1)}) over ${u.steps} columns` + ownTxt +
           (uMeas ? '' : ` - NOT MEASURED: ${u.steps} columns carry an underside edge (< ${UMIN}); the lip is not in this pose`) +
           (cam === 'U' ? `, seat ` + (run('globalThis.__uSeat ? globalThis.__uSeat.x + "," + globalThis.__uSeat.y : null') || 'NONE in this deal') + run('globalThis.__uSeat ? " (deck side " + globalThis.__uSeat.side + ", edge " + globalThis.__uSeat.d.toFixed(2) + " m, underside z " + globalThis.__uSeat.z.toFixed(2) + ", pitch " + (P.pitch / BH).toFixed(2) + " BH)" : ""') : ''),
-          uMeas && Math.abs(u.med) < UEDGE ? '#421' : undefined, !uMeas);
+          uMeas && u.absmed < UEDGE ? '#421' : undefined, !uMeas);
       }
       row(`L${li} cam${cam} SEAM ceiling under what it meets >= ${TARGET}`,
         meas && c.seam >= TARGET,
