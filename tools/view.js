@@ -22554,6 +22554,21 @@ if (MODE === 'surface') {
   const Udark = process.env.UDARK !== undefined ? +process.env.UDARK : 15;      // darkest-level floor
   const Ulit = process.env.ULIT !== undefined ? +process.env.ULIT : 25;         // lit-room floor
   const UlitDeck = process.env.ULITDECK !== undefined ? +process.env.ULITDECK : 40;
+  /* #421 THE OVERLOOK PAIR, TAKEN FROM THE POSE THAT SCORES THE ROW (`SHOT=<prefix>`).
+     Criterion 3 is a pair of frames at an overlook seat, and a camera aimed by eye can satisfy the words
+     while showing nothing: an earlier pass captured two BYTE-IDENTICAL frames at such a pose, which says
+     the lens held no underside at all, not that the two builds agree. So the capture lives in this census
+     and takes its frames from the same `seatU` pose the `LIP` row is scored on, whose seat, edge distance,
+     underside altitude and pitch the row already prints.
+     Off by default: a normal run of `surface` writes no file and changes no behaviour, so nothing in
+     ci.yml's roster is touched. With `SHOT=<prefix>` the look-up pose of each level writes
+     `<prefix>-L<n>-ship.png`, the graded frame, and `<prefix>-L<n>-off.png`, the same deal at the same
+     seat rendered with `SLABUND = 0` - the build whose underside fetches the LEVEL's ceiling sheet, which
+     is the picture #421 was filed against. `slabOff` is the frame the IDENTITY row already renders, so the
+     pair costs no extra render and the two arms cannot be two different worlds. The line prints how many
+     pixels of the pair differ and says so plainly when that number is zero, because an identical pair
+     posted as a before/after is the failure mode this knob exists to remove. */
+  const SHOT = process.env.SHOT || '';
   /* The look-up seat. Reads the mask the renderer reads, so the pose exists exactly where the term does.
      Returns the seat it chose and the distance it marched to the slab's edge, so the row states its pose
      instead of pointing a camera by luck (AGENTS.md: name the config that exercises the mechanism). */
@@ -23197,6 +23212,23 @@ if (MODE === 'surface') {
       // #421 IDENTITY: `slabOff` is the frame this same pose renders with the underside term OFF, which
       // is the build whose underside fetches the level's own ceiling sheet, at the same addresses.
       const idt = sm ? undIdent(a, slabOff, sm, zb) : null;
+      /* #421 criterion 3's pair, at the pose the LIP row above is scored on. See the `SHOT` note: the
+         point of doing it here is that the frames and the verdict cannot disagree about the seat. */
+      if (SHOT && isU && sm && slabOff) {
+        const pA = SHOT + '-L' + li + '-ship.png', pB = SHOT + '-L' + li + '-off.png';
+        let sdiff = 0;
+        for (let i = 0, nn = BW * BH; i < nn; i++) if (a[i] !== slabOff[i]) sdiff++;
+        writePNG(pA, BW, BH, toRGBA(a), 2);
+        writePNG(pB, BW, BH, toRGBA(slabOff), 2);
+        console.log(`  L${li} cam${cam} SHOT the overlook pair, from this census's own look-up seat: `
+          + `${pA} (shipped) and ${pB} (this deal with SLABUND=0, the underside on the level's own sheet) - `
+          + (run('globalThis.__uSeat ? ("seat " + globalThis.__uSeat.x + "," + globalThis.__uSeat.y'
+            + ' + ", deck side " + globalThis.__uSeat.side + ", edge " + globalThis.__uSeat.d.toFixed(2)'
+            + ' + " m, underside z " + globalThis.__uSeat.z.toFixed(2) + ", pitch " + (P.pitch / BH).toFixed(2)'
+            + ' + " BH") : "no slab column in this deal"') || 'n/a')
+          + `, ` + sdiff + ` of ${BW * BH} px differ`
+          + (sdiff ? '' : ' - THE PAIR IS IDENTICAL: this pose paints no underside, so it is not the pair'));
+      }
       if (cam === CAMS[0]) firstHash = fhash(a);
       poseCols.push(c.cols);
       dropCols.push(c.drop);
