@@ -274,7 +274,59 @@ function devRoute(o) {
    * so the sample rate is part of the instrument a frame's layout signature was dealt on. Read off the
    * page that drew the frame, never carried forward from the row being replaced. */
   out.sampleRate=(window.SND&&SND.ac)?SND.ac.sampleRate:null;
+  /* THE OVERLOOK POSE (#421's last acceptance row: a frame off the build a player actually runs, at the
+     seat where a deck ends over your head). Two things are searched for here rather than assumed: a
+     column a body can stand in with somebody's FLOOR over it, and one of the four bearings whose run of
+     MAP.ceilSlab STOPS inside 12 m - because criterion 3 is about seeing WHERE the slab ends, and a
+     bearing whose underside never stops has no edge in the frame to see. Candidates are scored by the
+     height of frame that run occupies: a soffit at distance d answers row f*(z-eye)/d above the horizon,
+     so a run to a lip at de covers (zU-eye)*(1/0.75 - 1/de); a lip nearer than 0.75 m is the deck's END
+     FACE and not a soffit, which is the failure a hand-aimed camera of an earlier pass ran into (it
+     posted two byte-identical frames as a before/after). This is the same search tools/view.js's surface
+     census uses for its own SHOT pair, so the picture and the census cannot disagree about where the
+     camera was; the search only ever runs when the caller asked for a soffit frame. Distance to the
+     dealt seat breaks ties only. Index bounds are checked on gx and gy SEPARATELY - "gy*N+gx" with
+     gx === -1 is a valid index into the row above (AGENTS.md).
+     The arms are THREE frames of ONE load: the shipped frame, the same load with the slab-underside
+     fetch off (SLABUND = 0 - the picture #421 was filed against, where a floor above you wears the
+     level's ceiling sheet), then the shipped frame again with nothing changed. That third frame is the
+     weather control: one load disagrees with itself by several thousand pixels - the rig, the dither,
+     the lamp flicker - so a pair that beats nothing but its own weather is not a pair. */
+  ${o.soffit ? `out.sof=null;
+  var N=MAP.w,n=MAP.cell.length,DX=[1,-1,0,0],DY=[0,0,1,-1],best=null;
+  for(var i4=0;i4<n;i4++){
+    if(!(MAP.ceilSlab[i4]&1))continue;
+    var cx4=i4%N,cy4=(i4/N)|0,px4=cx4+0.5,py4=cy4+0.5,dd4=Math.hypot(px4-P.x,py4-P.y);
+    if(isSolid(px4,py4)||dd4>24)continue;
+    var zU=ceilAt(px4,py4),dz=zU-(floorAt(px4,py4)+cfg.eye);
+    if(dz<0.2)continue;
+    for(var s4=0;s4<4;s4++){var dx4=DX[s4],dy4=DY[s4],de=0,stop=0;
+      for(var t4=0.25;t4<=12;t4+=0.25){
+        var gx=Math.floor(px4+dx4*t4),gy=Math.floor(py4+dy4*t4);
+        if(gx<0||gy<0||gx>=N||gy>=N)break;
+        if(MAP.cell[gy*N+gx])break;                       // a wall ends the view, not the deck
+        if(!(MAP.ceilSlab[gy*N+gx]&1)){de=t4;stop=1;break;}
+      }
+      if(!stop||de<0.75)continue;
+      var sc=dz*(1/0.75-1/de)-0.004*dd4;
+      if(!best||sc>best.sc)best={x:cx4,y:cy4,dx:dx4,dy:dy4,de:de,zU:zU,dd:dd4,sc:sc};
+    }
+  }
+  if(best){
+    P.x=best.x+0.5;P.y=best.y+0.5;P.z=floorAt(P.x,P.y);
+    P.vx=P.vy=P.vz=0;P.air=false;P.crouch=0;P.recoil=0;P.bob=0;
+    P.ang=Math.atan2(best.dy,best.dx);
+    P.pitch=Math.min(1.1*BH,Math.max(0.25*BH,(best.zU-eyeH())*BH/Math.max(0.75,best.de)));
+    DEV.tick(2);
+    out.sof={x:best.x,y:best.y,z:+best.zU.toFixed(2),d:+best.de.toFixed(2),
+             side:best.dx>0?'+x':best.dx<0?'-x':best.dy>0?'+y':'-y',hdg:+P.ang.toFixed(4),
+             pitch:+(P.pitch/BH).toFixed(2),dd:+best.dd.toFixed(1)};
+  }` : ''}
   out.png=cv.toDataURL('image/png').split(',')[1];
+  ${o.soffit ? `var SB=SLABUND;SLABUND=0;DEV.tick(1);
+  out.off=cv.toDataURL('image/png').split(',')[1];
+  SLABUND=SB;DEV.tick(1);
+  out.again=cv.toDataURL('image/png').split(',')[1];` : ''}
   /* THE CLEAR ARM COMES FROM THIS SAME LOAD (#611). The two arms used to be two page loads of one url
      - same seed, clock frozen, grain off. They are NOT the same frame: two loads of ARCHIVE SUBLEVEL
      with no body in either one differ by 3814 kept px (Rec.709 summed |dRGB| > 18), boxed at
@@ -1373,6 +1425,12 @@ async function cap(o) {
       const file = v.b ? path.join(out, shot.name + '-0.png') : path.join(out, shot.name + '.png');
       if (v.png) fs.writeFileSync(file, Buffer.from(v.png, 'base64'));   // the pair path puts it in b[0]
       delete v.png;
+      /* The soffit arms ride along with the frame they belong to: same load, same dealt world, same
+         frozen clock, so the only thing between the three files is the underside fetch and the load's
+         own weather. */
+      if (v.off) fs.writeFileSync(path.join(out, shot.name + '-off.png'), Buffer.from(v.off, 'base64'));
+      if (v.again) fs.writeFileSync(path.join(out, shot.name + '-again.png'), Buffer.from(v.again, 'base64'));
+      delete v.off; delete v.again;
       if (v.b) {                                      // the same-load arms (#611): K frames, not one
         if (!armsNote) {
           armsNote = true;
@@ -1657,6 +1715,49 @@ async function main() {
     return;
   }
 
+  if (cmd === 'soffit') {
+    /* #421 criterion 3, at the stage the player is served. The census pair in tools/view.js surface is
+     * the raycaster's framebuffer BEFORE bloom, grade and grain; this writes the composited canvas - cv,
+     * the display surface - at the same kind of pose, so the frames say what a screen shows rather than
+     * what the world pass produced. Three frames of ONE page load: the shipped picture, the same load
+     * with the slab-underside fetch off, and the shipped picture again. The third is the weather control,
+     * and the verdict compares the pair against it: a pair that beats nothing but its own weather is not
+     * a pair, which is the failure an earlier pass hit with two byte-identical frames. */
+    const levels = (arg('levels', '0,1,2,3') + '').split(',').map(Number);
+    const shots = levels.map(l => ({ name: 'l' + l + '-soffit', level: l, soffit: true }));
+    const rows = await cap({ url, out, shots, timeout: arg('timeout', 300) });
+    let bad = 0;
+    for (let i = 0; i < shots.length; i++) {
+      const s = shots[i], r = rows[i] || {};
+      const fA = path.join(out, s.name + '.png'), fB = path.join(out, s.name + '-off.png'), fC = path.join(out, s.name + '-again.png');
+      if (!fs.existsSync(fA) || !fs.existsSync(fB)) { console.log('SOFFIT L' + levels[i] + ' NO FRAMES - ' + (r.error || 'nothing came back')); bad++; continue; }
+      if (!r.sof) { console.log('SOFFIT L' + levels[i] + ' NO OVERLOOK POSE in this deal - no standable column has a floor over its head whose underside ends inside 12 m'); bad++; continue; }
+      const A = decodePNG(fA), B = decodePNG(fB), C = fs.existsSync(fC) ? decodePNG(fC) : null;
+      let dAB = 0, dAC = 0, dsum = 0, n = Math.min(A.d.length, B.d.length);
+      for (let k = 0; k < n; k += 3) {
+        const e = Math.abs(A.d[k] - B.d[k]) + Math.abs(A.d[k + 1] - B.d[k + 1]) + Math.abs(A.d[k + 2] - B.d[k + 2]);
+        if (e > 18) { dAB++; dsum += e; }
+        if (C && k < C.d.length) { const f = Math.abs(A.d[k] - C.d[k]) + Math.abs(A.d[k + 1] - C.d[k + 1]) + Math.abs(A.d[k + 2] - C.d[k + 2]); if (f > 18) dAC++; }
+      }
+      const px = A.w * A.h, weather = C ? dAC : -1;
+      const stronger = C ? dAB > dAC : dAB > 0;
+      if (!dAB || !stronger) bad++;
+      console.log('SOFFIT L' + levels[i] + ' ' + (r.name || '?') + ' seat ' + r.sof.x + ',' + r.sof.y + ' deck side ' + r.sof.side
+        + ', edge ' + r.sof.d.toFixed(2) + ' m, underside z ' + r.sof.z.toFixed(2) + ', heading ' + r.sof.hdg
+        + ', pitch ' + r.sof.pitch + ' BH - COMPOSITED ' + A.w + 'x' + A.h + ': ' + dAB + ' of ' + px + ' px differ'
+        + ' from the same load with SLABUND=0 (mean ' + (dAB ? (dsum / dAB / 3).toFixed(1) : 0) + ' per channel), against '
+        + (C ? weather + ' px of self-disagreement between two identical frames of one load' : 'no weather arm')
+        + (dAB ? (stronger ? ' - the pair is a pair' : ' - THE PAIR IS WEATHER: the two arms differ by no more than the load differs from itself')
+          : ' - THE PAIR IS IDENTICAL: the underside term painted nothing here, so this is not a before/after')
+        + '\n   ' + path.relative(process.cwd(), fA) + ' (shipped)  ' + path.relative(process.cwd(), fB) + ' (SLABUND=0)'
+        + (C ? '  ' + path.relative(process.cwd(), fC) + ' (weather)' : ''));
+    }
+    console.log('LIVECAP-SOFFIT ' + (levels.length - bad) + ' of ' + levels.length + ' sector(s) framed an overlooked deck on '
+      + url.replace(/\?.*/, '') + ' at the COMPOSITED stage; ' + bad + ' sector(s) painted no edge, posed nothing, or came back weather.');
+    if (bad) process.exitCode = 1;
+    return;
+  }
+
   if (cmd === 'sweep') {
     const levels = (arg('levels', '0,1,2,3') + '').split(',').map(Number);
     await sweep({ url, levels, deals: +arg('deals', 12), seed: +arg('seed', 60), step: +arg('seedstep', 1013),
@@ -1680,6 +1781,14 @@ async function main() {
     '                              [--yawSamples 8] [--passes 1]   yawFrames = FRAMES PER SAMPLE; the',
     '                              circle heading count is --yawSamples, not --yawFrames (#728)',
     '  node tools/livecap.js sweep [--url <dev page>] [--levels 0,1,2,3] [--deals 12] [--seed 60] [--dist 10]',
+    '  node tools/livecap.js soffit [--url <dev page>] [--levels 0,1,2,3] [--out DIR]',
+    '',
+    'soffit = #421 criterion 3 off the RUNNING page: find the seat where a deck ends over the lens, then',
+    'write three frames of ONE load - shipped, SLABUND=0 (the build where a floor above you wears the',
+    "level's own ceiling sheet), and shipped again. The full-frame differing-pixel count is printed beside",
+    'the count two identical frames of the same load disagree by, because a pair that beats only its own',
+    'weather is not a pair. These are COMPOSITED frames: cv after bloom/grade/grain, which is what the',
+    'screen shows and what tools/view.js surface deliberately is not.',
     '',
     'sweep = #611 bullet 2 on the deployed build: 12 dealt rooms per level, one page load per deal (the',
     'generator is cut from the URL, so a deal costs a load), a body at the 10 m seat that deal allows, and',
