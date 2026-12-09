@@ -25207,6 +25207,67 @@ if (MODE === 'stats') {
       `${Math.round(TOP / BH * 100)} % delivered under luma 1.5; band area ${dark} px under luma 25 ` +
       `of ${TOP * BW} (${(dark / (TOP * BW) * 100).toFixed(2)} %) -- the AREA that pairs with the edge ` +
       `count, so an arm that deletes the band cannot read as one that straightened it`);
+    /* #1006 THE SAME STEPS PRICED AS PICTURE. Everything above this line answers WHERE a column's edge is;
+       none of it answers the question the issue still owned, which is whether an eye can see anything at
+       that boundary. A step is only a tear if the two columns deliver different PICTURE at the row where
+       they disagree, so this block re-reads the same buffer at each stepped pair's own deeper edge row and
+       prices the DELIVERED luma difference between the two columns there. The scale is the band's own, not a
+       constant chosen here: one pass over the whole top band measures what an ordinary pair of neighbouring
+       columns differs by at the same row, and a step is called a visible boundary only when its own seam is
+       brighter than that band's 99th percentile - i.e. brighter than the texture edges and surface boundaries
+       the frame draws everywhere. A build whose roof really tears prints steps above the percentile; this
+       one, measured below, prints none - so the row is capable of failing and its verdict is a read of the
+       frame, not a restatement of the luma census above it. The clause at the end is the vacuity control: a
+       band whose 99th percentile sits on its own median is a flat field, and this census cannot see a tear
+       in one either way. Nothing gates: no threshold, window, seed, seat or reference reads these figures. */
+    {
+      const dH = new Int32Array(64);
+      let dn = 0, lp = 0;
+      for (let y = 0; y < TOP; y++) {
+        const rowF = y * BW;
+        lp = lum2(buf, rowF);
+        for (let x = 1; x < BW; x++) {
+          const l = lum2(buf, rowF + x);
+          let dd = l - lp; if (dd < 0) dd = -dd;
+          dH[Math.min(63, dd | 0)]++; dn++; lp = l;
+        }
+      }
+      let acc = 0, dMed = 0, d99 = 0;
+      for (let v = 0; v < 64; v++) {
+        acc += dH[v];
+        if (!dMed && acc >= dn * 0.5) dMed = v;
+        if (!d99 && acc >= dn * 0.99) d99 = v;
+      }
+      let visN = 0, sumD = 0, wD = 0, wCx = -1, pairs = 0, wPct = 0;
+      const visAt = [];
+      for (let x = 1; x < BW; x++) {
+        if ((edge[x] < 0) !== (edge[x - 1] < 0) || edge[x] < 0) continue;
+        if (Math.abs(edge[x] - edge[x - 1]) <= 2) continue;
+        const y = edge[x] > edge[x - 1] ? edge[x] : edge[x - 1];
+        let sd = lum2(buf, y * BW + x) - lum2(buf, y * BW + x - 1); if (sd < 0) sd = -sd;
+        pairs++; sumD += sd;
+        if (sd > wD) {
+          wD = sd; wCx = x;
+          let b = 0; for (let v = 0; v < Math.min(64, sd | 0); v++) b += dH[v];
+          wPct = dn ? b / dn * 100 : 0;
+        }
+        if (sd > d99) { visN++; if (visAt.length < 8) visAt.push('x' + x + ' ' + sd.toFixed(0)); }
+      }
+      const verdict = visN
+        ? visN + ' of them do (' + visAt.join(', ') + ' luma), column pairs the frame draws brighter than its '
+          + 'own texture edges: THAT is the part of the count a player can see, and the rest of the '
+          + stepped + ' are the luma-25 cut-off crossing a boundary the picture does not draw'
+        : 'NONE of them does. The steps are this census\'s luma-25 cut-off crossing a surface boundary, not a '
+          + 'tear: at the row where adjacent columns disagree the picture is continuous, and the ' + stepped
+          + '-column figure above is a threshold census rather than a defect in the delivered frame';
+      console.log('  far edge, picture: at the row where the two columns disagree, the ' + pairs + ' stepped '
+        + 'pair(s) deliver ' + (pairs ? (sumD / pairs).toFixed(1) : '0') + ' luma of seam on average, worst '
+        + wD.toFixed(1) + ' at x' + wCx + ' - the ' + wPct.toFixed(1) + 'th percentile of this band\'s own '
+        + 'neighbouring-column difference (' + dMed + ' luma median, ' + d99 + ' at its 99th percentile, over '
+        + dn + ' pairs) - and ' + visN + ' of ' + pairs + ' sit above that percentile, so ' + verdict
+        + (d99 <= dMed ? ' -- INERT: the band\'s 99th percentile sits on its own median, a flat field this '
+          + 'row cannot read either way' : ''));
+    }
     /* #1006 WHOSE EDGE IS IT, ASKED OF THE RENDERER AND NOT OF THE PALETTE. The census above calls a
        column's far edge its deepest row under luma 25 - a PROXY, and at RING TRANSPORT's arrival seat two
        different things cross it, which is why every arm on `CEILS.PANEL` recorded under #987 left the count
