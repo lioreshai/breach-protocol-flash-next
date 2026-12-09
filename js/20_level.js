@@ -1506,6 +1506,12 @@ function propYaw(x, y) {
    `alt`'s "off the datum is reachable up AND down" row about a pit rather than about this deck. */
 const BAND_UP = 8;                                          // two units above the datum, in quanta
 const BAND_DOWN = -4;                                       // one unit below it
+/* #421 THE TWO RANGES THE ARRIVAL FRAME CAN SHOW, hoisted out of `authorVolume` so the AUTHORED plan can
+   ask its own volume the same question with the same numbers (see `authoredBandCand`). The reach is what
+   `surface`'s SEAT row scores within; the near range is how far a one-quantum underside still projects a
+   readable band above the horizon. Values and meaning are exactly what `authorVolume` local-held. */
+const SEAT_REACH_M = 12;
+const SEAT_NEAR_M = 6;
 const CZ_TALL = 12;                                         // three units of headroom; the gate is 2
 const CZ_SPAWN_TALL = 16;                                   // 4 units: the rung the #15 M4 shape ladder
 //   measured to fit the 16 ms raster gate at the arrival seat (+0.9 ms paired, N=8); CZ_TALL's 3 units
@@ -1867,12 +1873,12 @@ function authorVolume(cell, N, rooms, fz, vb, feat, cz, atSeat) {
      untouched), ranked by how much of that reach they cover. A fallback that finds no legal band puts
      the shipped one back: this term can change WHICH plateau rises, never WHETHER the level has one,
      and it authors no new geometry rule and no new paint. */
-  const SEAT_REACH = 12;                  // metres = cells: the reach `surface`'s SEAT row scores within
+  const SEAT_REACH = SEAT_REACH_M;        // metres = cells: the reach `surface`'s SEAT row scores within
   /* The range a one-quantum underside can still project into. A BAND_UP deck puts its soffit one unit over
      the datum, so the band it throws above the horizon is (underside - eye) / distance: at 12 m that is a
      couple of rows, at 4 m it is thousands. `surface`'s SEAT-RANGE row calls the same horizon SEATNEAR and
      measures it from the frame; this is the authoring side asking the same question of the candidate set. */
-  const SEAT_NEAR = 6;
+  const SEAT_NEAR = SEAT_NEAR_M;
   const N2 = N >> 1;
   const rects = [];
   for (const q of [[0, 0], [1, 0], [0, 1], [1, 1]]) rects.push({
@@ -3968,6 +3974,49 @@ const AUTHORED = {
    absorbed shots and splash forever while index.html promises "Barrels are not your friends." */
 const BARREL_HP = 26;
 
+/* #421 WHAT THE AUTHORED PLAN PUTS OVER ITS OWN ARRIVAL SEAT. `bandCand` is the placement census
+   `surface`'s SEAT-PLACE row reads, and it used to exist on one code path only: `authorVolume` fills it
+   from the eight candidate rects, and an authored plan returns from `buildAuthored` before that pass runs,
+   so THE STACK - the one sector in the game that authors a second storey by hand - printed "NO placement
+   record on this deal, so nothing was measured" while the same run read 8 flagged columns within 6 m of
+   its seat. A row that measures nothing is a FAILURE, not a debt (AGENTS.md), and the fix is the record,
+   not the grid: nothing here writes a floor, a wall, a `vb` or a `steps` bit and it draws no RNG, so no
+   frame and no deal moves.
+   A PLAN HAS NO CANDIDATE SET, so this record carries ONE region: the deck the plan places, taken as the
+   open cells that stand a full unit or more above the band the arrival seat is on - the authored form of
+   "a floor you can stand on over somebody else's head". The height is read off the PLAN's own authored
+   digits (`MAP.fz`), NOT off `MAP.ceilSlab`, which is what the row measures as delivered: prediction and
+   delivery must be able to disagree, or the row cannot fail. The reach test is the same one `authorVolume`
+   scores its rects with - a column whose own ceiling a raised 4-neighbour's floor reaches - applied to the
+   cells that already carry their height in `fz` instead of a not-yet-committed mask, and over the seat
+   room's own cells too, which is the whole point: the band may not cover the arrival floor but it CAN
+   overhang it. */
+function authoredBandCand(seatX, seatY) {
+  const N = MAP.w, cell = MAP.cell, fz = MAP.fz, cz = MAP.cz;
+  const d0 = fz[(seatY | 0) * N + (seatX | 0)];      // the band the player arrives on
+  const sel = new Uint8Array(N * N);
+  let n = 0;
+  for (let i = 0; i < N * N; i++)
+    if (!cell[i] && fz[i] >= d0 + 4) { sel[i] = 1; n++; }   // one unit up: a storey, not a tread
+  const overSeat = (range) => {
+    const RR = range === undefined ? SEAT_REACH_M : range;
+    let k = 0;
+    for (let y = Math.max(1, (seatY | 0) - RR); y <= Math.min(N - 2, (seatY | 0) + RR); y++)
+      for (let x = Math.max(1, (seatX | 0) - RR); x <= Math.min(N - 2, (seatX | 0) + RR); x++) {
+        const i = y * N + x;
+        if (sel[i] || cell[i]) continue;                  // no air, or the deck is under its feet
+        const own = fz[i] * ZQ + Math.max(ZQ, cz[i] * ZQ);
+        for (let d = 0; d < 4; d++) {
+          const nx = x + DIRX[d], ny = y + DIRY[d];
+          if (nx < 1 || ny < 1 || nx >= N - 1 || ny >= N - 1) continue;
+          if (sel[nx + ny * N] && fz[nx + ny * N] * ZQ >= own - 1e-9) { k++; break; }
+        }
+      }
+    return k;
+  };
+  return [{ tag: 'plan', n, reach: overSeat(), near: overSeat(SEAT_NEAR_M) }];
+}
+
 function buildAuthored(li) {
   const authSeats = {};   // #355: the plan's own enemy seats per kind, so difficulty can scale the count
   const cfgL = LEVELS[li], A = AUTHORED, N = A.size;
@@ -4225,6 +4274,7 @@ function buildAuthored(li) {
   }
   exitX = ex + 0.5; exitY = ey + 0.5;
   P.x = sp[0]; P.y = sp[1]; P.ang = sang; P.vx = P.vy = 0; P.z = floorAt(sp[0], sp[1]);  // probes read P
+  bandCand = authoredBandCand(sp[0], sp[1]);   // #421: the plan's own record, read by probes only
   buildTint();
   return true;
 }

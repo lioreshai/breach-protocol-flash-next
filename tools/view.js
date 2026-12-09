@@ -23310,7 +23310,14 @@ if (MODE === 'surface') {
        expected count is read off the deal - 8 centre-line regions, plus the seat region when the switch
        that authors it is on - so a deal that scored nothing, or scored one region fewer than the pass
        says it offered, still reads as vacuity. */
-    const candWant = run('8 + (typeof seatRegionEnabled === "function" && seatRegionEnabled() ? 1 : 0)');
+    /* #421 AN AUTHORED PLAN OFFERS ONE REGION, NOT NINE. The nine above are the generated path's candidate
+       rects; a plan places its storey by hand, so the record it carries is the deck the plan puts down -
+       one region (`authoredBandCand`, js/20_level.js). The count is still read off the DEAL rather than
+       hard-coded, and the rest of the clause is shared: an authored sector with no record, or with a record
+       whose deck holds no cells, is vacuity and fails; a plan whose deck stands nothing near a seat that the
+       census says is covered is the same placement/prediction disagreement the generated arm reports. */
+    const candWant = run(`LEVELS[${li}].authored ? 1
+      : 8 + (typeof seatRegionEnabled === "function" && seatRegionEnabled() ? 1 : 0)`);
     const candOK = Array.isArray(candT) && candT.length === candWant && candT.some(c => c[1] > 0);
     const bestNear = candOK ? candT.reduce((m, c) => Math.max(m, c[3]), 0) : 0;
     const bestReach = candOK ? candT.reduce((m, c) => Math.max(m, c[2]), 0) : 0;
