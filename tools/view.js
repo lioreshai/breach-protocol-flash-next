@@ -22915,14 +22915,37 @@ if (MODE === 'surface') {
   const SHOT = process.env.SHOT || '';
   /* The look-up seat. Reads the mask the renderer reads, so the pose exists exactly where the term does.
      Returns the seat it chose and the distance it marched to the slab's edge, so the row states its pose
-     instead of pointing a camera by luck (AGENTS.md: name the config that exercises the mechanism). */
+     instead of pointing a camera by luck (AGENTS.md: name the config that exercises the mechanism).
+     #421 THE POSE NEEDS AN UNDERSIDE TO STAND IN. The pick used to be the flagged column NEAREST the
+     spawn, full stop. On a deal whose nearest flagged column is one cell deep that column is the deck's
+     own lip: MEASURED on THE STACK at (3,5), the run ends at the NEXT boundary (edge 0.50 m), the pitch
+     that centres a lip half a metre out is 0.67 BH, and the frame came back ceiling 0 % / floor 0 % with
+     a wall 0.5 m ahead - five `n/a` rows and a sector whose underside was never graded from a lens that
+     could see it. The guard is GEOMETRY, NOT EVIDENCE: a candidate's run length is the same march the row
+     already prints as `edge .. m`, over `MAP.ceilSlab`, and no frame is rendered to choose it, so a build
+     that paints nothing still scores its own nothing and the rows keep their teeth (`UEDGE=60` turns them
+     red on any pose this rule picks). Preference order: a column whose underside runs at least URUN metres
+     in the direction the deck stands on, then the nearest such column to the spawn, then - when the deal
+     has no such column - the nearest flagged column exactly as before. `URUN=0` is the attribution arm:
+     it reproduces the old pick, and on the three sectors whose nearest flagged deck already runs past a
+     metre it is the same column by construction, so their rows must come back byte-identical. */
+  const URUN = process.env.URUN !== undefined ? +process.env.URUN : 1.0;   // metres of underside a graded look-up pose needs
   const seatU = () => run(`(function(){
     const N = MAP.w, n = MAP.cell.length, sx = globalThis.__spawn[0], sy = globalThis.__spawn[1];
-    let bi = -1, bd = 1e9;
+    let bi = -1, bd = 1e9, bok = -1;
     for (let i = 0; i < n; i++) {
       if (!(MAP.ceilSlab[i] & 1)) continue;
-      const x = i % N, y = (i / N) | 0, d = Math.hypot(x + 0.5 - sx, y + 0.5 - sy);
-      if (d < bd) { bd = d; bi = i; }
+      const x = i % N, y = (i / N) | 0, m = MAP.ceilSlab[i];
+      let dx = 0, dy = 0;
+      if (m & 2) dx = 1; else if (m & 8) dx = -1; else if (m & 4) dy = 1; else if (m & 16) dy = -1; else dx = 1;
+      let t = 0.25;                                       // how far the UNDERSIDE runs from this column
+      for (; t <= 12; t += 0.25) {
+        const gx = Math.floor(x + 0.5 + dx * t), gy = Math.floor(y + 0.5 + dy * t);
+        if (gx < 0 || gy < 0 || gx >= N || gy >= N) break;
+        if (!(MAP.ceilSlab[gy * N + gx] & 1)) break;
+      }
+      const d = Math.hypot(x + 0.5 - sx, y + 0.5 - sy), ok = t >= ${URUN} ? 1 : 0;
+      if (ok > bok || (ok === bok && d < bd)) { bok = ok; bd = d; bi = i; }
     }
     if (bi < 0) { globalThis.__poseD = -1; globalThis.__uSeat = null; return 0; }
     const x = bi % N, y = (bi / N) | 0, m = MAP.ceilSlab[bi];
