@@ -293,6 +293,14 @@ const MESH = (function () {
      calls it, and at the filing seat the arm it removes is NOT the sheet - see the row in `stats`.
      CEN stays null in play, so the loop carries one predictable branch, not counters. */
   let CEN = null, BFC = false;
+  /* #983 THE FACE-EXTENT GATE and its census, same shape as #985's pair above and for the same reason:
+     the row that has to show this gate failing needs an arm that puts the shipped behaviour back WITHOUT
+     deleting the measurement, so the gate's geometry question (is this face's own projected width under
+     its own projected period?) is computed whether or not the answer is acted on. `FGON` is true in play
+     and the shipped path never calls the setter; `FCS` is null in play, so the triangle loop carries one
+     predictable branch and nothing per pixel. */
+  let FGON = true, FCS = null;
+  const newFcs = () => ({ faces: 0, engaged: 0, pxUng: 0 });
   const newCen = () => ({ tris: [0, 0], proj: [0, 0], del: [0, 0], lostBody: [0, 0], lostWorld: [0, 0], culled: [0, 0] });
   let ALPHA = 1, FLASH = 0, TINT = null;               // per-draw terms the enemy list carries
   let EMIS = false, DIM = 0, EM = null;                // the light-exempt registers: entry-wide, per-vertex
@@ -2603,6 +2611,28 @@ const MESH = (function () {
     ALPHA = o.alpha === undefined ? 1 : o.alpha;
     FLASH = o.flash ? 1 : 0;
     TINT = o.tint || null;
+    /* #983 ONE AMBUSH, READ PER FACE: how much screen room this face has for the detail it carries.
+       The seam's projected period `TPR` is priced at the DRAW centre, so it is the period of a face
+       turned square at that depth. A face seen at an oblique bearing is foreshortened: its own
+       projected width collapses while the seam's authored swing does not, and the whole +-amplitude
+       lands inside a few columns. That is the torn sheet this issue files at the frame edge - a body
+       beside the frustum projects his front-to-back depth sideways (the `tXc / tYc^2` term above), so
+       at that bearing the SAME period buys far fewer columns than the draw centre reports, and every
+       one of his faces is foreshortened at once. The previous passes proved this is a per-face
+       property no per-draw register can express: the same correction taken off the draw's own bearing
+       or its own facing moved the mass 0.974x and 0.999x of itself - the flanks and the front differ
+       by a factor of five in projected width and one number cannot answer for both.
+         The fix is the law this renderer already obeys twice - a ground pixel past FARB answers the
+       mip-mean wash (#19), a seam whose own period projects under TS_MINP steps to one coarsening
+       (#416) - asked of a FACE for the first time. A face with less than one period of screen room
+       gives the detail up; a face with two periods carries it whole; between them the swing is BLENDED
+       toward the face's own mean, never capped, so a face that keeps its detail keeps the shipped bytes
+       exactly and the centred frame is identical by construction rather than by a tuned rail.
+       Cost is three divides and one clamp per BODY triangle, nothing per pixel, and props and the view
+       model never take it (`FEG`) - the one-read-site argument #407 makes. `TPR > 0` is the vacuity
+       guard: a mesh with no torso coords has no term to gate. A face straddling the near plane is
+       beside the eye, where the projection stops meaning width, and is left alone. */
+    const FEG = BODY && !MDL;
     const PD = m.p, T = m.t, nV = Math.min(m.nV, MAXV);
     if (nV !== m.nV) console.warn('MESH: ' + m.kind + ' has ' + m.nV + ' verts, over MAXV ' + MAXV + ' - it will be drawn truncated');
     cam.x = camX; cam.y = camY; cam.dirX = dirX; cam.dirY = dirY; cam.planeX = planeX; cam.planeY = planeY;
@@ -2881,6 +2911,21 @@ const MESH = (function () {
       toCam(VX[i1], VY[i1], VZ[i1], cam); CX[1] = cam.tx; CY[1] = cam.ty; CZ[1] = cam.tz;
       toCam(VX[i2], VY[i2], VZ[i2], cam); CX[2] = cam.tx; CY[2] = cam.ty; CZ[2] = cam.tz;
       if (CY[0] < NEAR && CY[1] < NEAR && CY[2] < NEAR) { trisCulled++; continue; }
+      /* #983 the face's own projected width against its own projected period; see FEG above. The width
+         is the face's OWN extent in the same projected units TPR is priced in - the screen-space span of
+         its three corners, so a flank seen edge-on reports the width it actually delivers, not the
+         draw's width. `FGON` is the probe's A/B the way #985's `setCullBack` is: true in play, false only
+         inside the row that has to show this gate failing, and the census below runs either way so the
+         row can bill the pixels the gate was supposed to coarsen. */
+      let FGS = 1, FPU = false;
+      if (FEG && TPR > 0 && CY[0] >= NEAR && CY[1] >= NEAR && CY[2] >= NEAR) {
+        const q0 = CX[0] / CY[0], q1 = CX[1] / CY[1], q2 = CX[2] / CY[2];
+        const wr = (BW * 0.5) * (Math.max(q0, q1, q2) - Math.min(q0, q1, q2));
+        const v = wr / TPR - 1;
+        const g = v <= 0 ? 0 : v >= 1 ? 1 : v;
+        FGS = FGON ? g : 1;                     // the revert arm leaves the terms exactly as shipped
+        if (FCS && wr < TPR) { FCS.faces++; if (FGS < 1) FCS.engaged++; else FPU = true; }
+      }
       const dc = (CY[0] + CY[1] + CY[2]) / 3;
       const fog = fogAt(dc), inv = 1 - fog;
       let lr, lg, lb;
@@ -2942,6 +2987,17 @@ const MESH = (function () {
            is neutral for what the eye receives at every range - #371's `PROP_DMEAN` trick has no value to
            sit at for a body, because a body's FACE MIX moves with range and a box's does not. That is why
            this centres on 0.5 and lets the distance rows measure what the pixels actually average. */
+        /* #983 ASKED AND REFUSED, by this issue's own mean-hold clause. The same factor read off the KEY
+           ramp - `1 + R1 * FGS * (d - 0.5)` - is stronger than the seam read (0.794x of the left mass's
+           gradient against 0.889x) and it is not shippable: +7.1 luma on that mass's mean and purple
+           pixels +36 %, because a face's key term has NO detail inside it to give up (a flat-shaded face
+           delivers one colour), so "the face's own mean" is the face's own `d` and the only thing a
+           per-face gate can do to this term is pull it to the ramp's CENTRE, 0.5. The shipped mean of d
+           over the faces a body puts on screen is not 0.5 - #922 measured 0.43 at 4-6 m and 0.69 at 8 m -
+           so the gate moves the mean, and moves it the other way at another range. The seam read is mean
+           neutral by construction (the seam is already zero-mean, tkc); this term is not. What is left of
+           this term is #954's question - the face MIX, not a constant in the ramp - and the measurement
+           that says so is in this PR, not a tuned rail. */
         const sh = MDL || !BODY || !BODYSHADE ? R0 + R1 * d : 1 + R1 * (d - 0.5);
         const fk = FL ? FL * 1.1 * Math.exp(-dc * 0.30) : 0;
         /* #371: on a PROP the form term scales the WHOLE light, ambient included, and it is centred on
@@ -3021,7 +3077,7 @@ const MESH = (function () {
         const hh = HD[i0], amp = hh ? TAMPH : TAMP;
         if (amp && (sa !== 0 || sb !== 0 || sz !== 0)) {
           const q = 1 - Math.min(1, vd / Math.max(1e-6, Math.hypot(evx, evy, evz)));
-          TK = amp * (TF + (1 - TF) * q);
+          TK = FGS * amp * (TF + (1 - TF) * q);   // #983 FGS: the detail this face has room to carry
           const tcy = hh ? TCYH : TCYC;
           TQ0 = sa * tcy; TQ1 = sb * tcy; TQ2 = sz * tcy;
         } else TK = 0;
@@ -3031,7 +3087,9 @@ const MESH = (function () {
       // the hit flash the billboard applied per pixel is per triangle here: a flat-shaded face has
       // one colour, so the same 0.72 pull toward white after fog lands in the three registers
       if (FLASH) { CR = (CR + (250 - CR) * 0.72) | 0; CG = (CG + (242 - CG) * 0.72) | 0; CB = (CB + (236 - CB) * 0.72) | 0; }
+      const px0 = FCS ? pxFilled : 0;                // #983 census: pixels THIS face delivers, read once per face
       tri();
+      if (FPU) FCS.pxUng += pxFilled - px0;
     }
     /* #611 THE MEASURED STEP, and the push it owes. `own` is the pixels this draw took over - the ones
        whose DEPTH came down - which is his silhouette as the frame actually received it, not an estimate
@@ -3080,6 +3138,13 @@ const MESH = (function () {
        counters and cull are keyed on BODY, so a prop or the rig cannot enter the split. */
     setCensus: v => { CEN = v ? newCen() : null; return !!v; },
     census: () => CEN,
+    /* #983 probe-only, and the same shape: `faceGate(false)` is the arm with the gate OFF (the shipped
+       bytes of the head before this fix), `faceCensus(true)` arms the count of faces whose OWN projected
+       width falls under their own projected period and the pixels those faces delivered while still
+       carrying ungated contrast. Both are keyed on BODY, so no prop or the rig enters the split. */
+    setFaceGate: v => { FGON = !!v; return FGON; },
+    setFaceCensus: v => { FCS = v ? newFcs() : null; return !!v; },
+    faceCensus: () => FCS,
     setCullBack: v => { BFC = !!v; return BFC; },
     setWRaw: v => { WRAW = !!v; return WRAW; },          // probe-only (#186): make the key serve nothing
     setHands: v => { VHANDS = !!v; WEPO.clear(); wBytes = 0; return VHANDS; },
