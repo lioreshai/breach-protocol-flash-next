@@ -124,10 +124,15 @@ from both trees — that build's scripts out of git, this checkout's own, one ha
 pixels cannot be asked — a shallow CI checkout has no history to read the other tree from — it prints `FRAME-STALE`
 naming the blobs and says the render did not run. A pass aged badly once, binding `bd2441a` while two
 render commits landed while a pass was in review, and the tool exists so it cannot age quietly again. On the tree that
-carries these frames that row reads `SHIP-BIND` for `3fb2843`, the deployed page at build `3fb2843` these eight frames
+carries these frames that row reads `SHIP-BIND` for `743887c`, the deployed page at build `743887c` these eight frames
 are the picture of: all twelve blobs the page serves are byte-identical here — and the live page serves those same
-twelve bytes today — so these eight are this checkout's own picture and no re-take is owed. The pixels were photographed off
-that same page: `index.html` and the eleven scripts it loads — twelve blobs — sha256-matched
+twelve bytes today — so these eight are this checkout's own picture and no re-take is owed. #1015 moved that record.
+The ABATOIR CORE pair was photographed again off that deploy and came back the frame the page already carries — 10 px
+and 0 px of 1,098,720, the means unchanged to four decimals — so the right border of that frame is the masonry and deck
+this build draws, not the sheet of body paint the older bytes left there; the six rows the arbiter spoke for were
+carried, which is the verdict that asks for a re-key and no second shutter (#910). The pixels of the pass that first
+put these eight here were photographed off
+that page: `index.html` and the eleven scripts it loads — twelve blobs — sha256-matched
 `git show 3fb2843:<file>` twelve for twelve before the shutter. A shutter was owed here rather than a re-key because the
 verdict this pass inherited was `FRAME-MOVED`, not `FRAME-EQUIV`: one of the twelve shipped blobs had moved under the
 build those rows bound and it paints — `js/40_render.js`, the deck underside's rib phase above (#421) — and the arbiter's
