@@ -17,8 +17,8 @@ from an already-advanced generator and the camera ends up in another room. Measu
 at `01755885`: with `boot=0` the layout signature is `2343219222`, the crop box 415x385, 3349 pixels of the
 body painted, and the re-take matches this committed PNG at 89.10 vs 89.08 mean luma with 99.02 % of pixels
 within 12/765; without it the signature is `3797556183`, the box 446x402 and 7079 pixels painted — a different
-room, not a worse photograph of this one. Leaving `--url` out reproduces the row on its own: the default URL
-in `tools/livecap.js` already carries `boot=0`.
+room, not a worse photograph of this one (#1028 holds that measurement). Leaving `--url` out reproduces the row
+on its own: the default URL in `tools/livecap.js` already carries `boot=0`.
 
 **FORCED is in the name on purpose.** The shipped placement rule (`seatHostilesToGrid` / `bodyFits`,
 `js/20_level.js`) refuses a column shorter than the body, so a build that carries the fix does not deal
