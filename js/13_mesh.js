@@ -300,8 +300,8 @@ const MESH = (function () {
      acted on. `FGON` is true in play
      and the shipped path never calls the setter; `FCS` is null in play, so the triangle loop carries one
      predictable branch and nothing per pixel. */
-  let FGON = true, FCS = null;
-  const newFcs = () => ({ faces: 0, engaged: 0, pxUng: 0 });
+  let FGON = true, KON = true, FCS = null;
+  const newFcs = () => ({ faces: 0, engaged: 0, pxUng: 0, keyEng: 0, pxKey: 0 });
   const newCen = () => ({ tris: [0, 0], proj: [0, 0], del: [0, 0], lostBody: [0, 0], lostWorld: [0, 0], culled: [0, 0] });
   let ALPHA = 1, FLASH = 0, TINT = null;               // per-draw terms the enemy list carries
   let EMIS = false, DIM = 0, EM = null;                // the light-exempt registers: entry-wide, per-vertex
@@ -2921,6 +2921,41 @@ const MESH = (function () {
       toCam(VX[i2], VY[i2], VZ[i2], cam); CX[2] = cam.tx; CY[2] = cam.ty; CZ[2] = cam.tz;
       if (CY[0] < NEAR && CY[1] < NEAR && CY[2] < NEAR) { trisCulled++; continue; }
       let FPU = false;                            // #983 census flag: this face was over its own ceiling, arm off
+      let FKU = false;                            // #984 census flag: no room, and the arm left the key charged
+      /* #984 ONE SCREEN-ROOM READING PER FACE, SHARED BY BOTH PAINT TERMS. `fpr` is one authored seam
+         period measured ON THIS FACE's own projected corners; `TPR` is the same period priced at the DRAW
+         centre. Their ratio is therefore a pure ROOM term with no new constant: 1 wherever the face has at
+         least the room the draw was given, and under 1 wherever the face is foreshortened to a sliver.
+         #1032 shipped this reading as a ceiling on the SEAM only. The seam could afford a ceiling because
+         it is zero-mean: capping a swing repaints inside the face and moves nothing on average. The KEY
+         ramp is the other half of the same flank and has never been given the reading, which is why a
+         grazing hostile still arrives as a torn sheet: its facets are one Lambert step apart and they land
+         in a band of a few pixels, so the step is not form, it is crumple. So read it ONCE here and let
+         both terms use it. `sh` blends its own deviation toward the centre the ramp is already built on
+         (`d -> 0.5`, i.e. `sh -> 1`, the ramp's mean over its domain) rather than toward `d = 1`, which
+         would answer the light instead of gating the detail and lift the mass's mean (#983 measured 16
+         luma for that form). Where the face has room the factor is exactly 1 and the multiply is the
+         shipped byte; props and the view model cannot reach this branch (`FEG`), so nothing else pays.
+         The census answers the geometry in BOTH arms: `keyEng` counts faces with no room, and `pxKey`
+         bills the pixels the arm-off build delivers through them while still charging the un-blended d. */
+      let fpr = 0, roomK = 1;
+      if (FEG && ST && TPR > 0 && CY[0] >= NEAR && CY[1] >= NEAR && CY[2] >= NEAR) {
+        const sa = ST[i0], sb = ST[i1], sz = ST[i2];
+        if (sa !== 0 || sb !== 0 || sz !== 0) {
+          const tcy = HD[i0] ? TCYH : TCYC;
+          const iz0 = 1 / CY[0], iz1 = 1 / CY[1], iz2 = 1 / CY[2], hx2 = BW * 0.5;
+          const e1x = hx2 * (CX[1] * iz1 - CX[0] * iz0), e1y = BH * ((eyeZ - CZ[1]) * iz1 - (eyeZ - CZ[0]) * iz0);
+          const e2x = hx2 * (CX[2] * iz2 - CX[0] * iz0), e2y = BH * ((eyeZ - CZ[2]) * iz2 - (eyeZ - CZ[0]) * iz0);
+          const du1 = (sb - sa) * tcy, du2 = (sz - sa) * tcy;
+          const det = e1x * e2y - e1y * e2x;
+          const gl = Math.hypot(du1 * e2y - du2 * e1y, du2 * e1x - du1 * e2x);
+          if (det !== 0 && gl > 1e-9) {
+            fpr = (det < 0 ? -det : det) / gl;
+            const rm = fpr / TPR;
+            if (rm < 1) { roomK = KON ? rm : 1; if (FCS) { FCS.keyEng++; if (!KON) FKU = true; } }
+          }
+        }
+      }
       const dc = (CY[0] + CY[1] + CY[2]) / 3;
       const fog = fogAt(dc), inv = 1 - fog;
       let lr, lg, lb;
@@ -2993,7 +3028,7 @@ const MESH = (function () {
            neutral by construction (the seam is already zero-mean, tkc); this term is not. What is left of
            this term is #954's question - the face MIX, not a constant in the ramp - and the measurement
            that says so is in this PR, not a tuned rail. */
-        const sh = MDL || !BODY || !BODYSHADE ? R0 + R1 * d : 1 + R1 * (d - 0.5);
+        const sh = MDL || !BODY || !BODYSHADE ? R0 + R1 * d : 1 + R1 * (d - 0.5) * roomK;
         const fk = FL ? FL * 1.1 * Math.exp(-dc * 0.30) : 0;
         /* #371: on a PROP the form term scales the WHOLE light, ambient included, and it is centred on
            one so the mean is held by construction instead of by re-pairing R0 against R1.
@@ -3098,18 +3133,10 @@ const MESH = (function () {
              is still answered with the arm off so the census can bill the pixels it was supposed to coarsen
              (`FPU`). A face whose coord is flat in projection has no detail to give up; a face straddling
              the near plane is beside the eye, where projection stops meaning width, and is left alone. */
-          if (FEG && CY[0] >= NEAR && CY[1] >= NEAR && CY[2] >= NEAR) {
+          if (fpr > 0) {                                                   // #984: the room reading above
             if (FCS) FCS.faces++;
-            const iz0 = 1 / CY[0], iz1 = 1 / CY[1], iz2 = 1 / CY[2];
-            const hx2 = BW * 0.5;
-            const e1x = hx2 * (CX[1] * iz1 - CX[0] * iz0), e1y = BH * ((eyeZ - CZ[1]) * iz1 - (eyeZ - CZ[0]) * iz0);
-            const e2x = hx2 * (CX[2] * iz2 - CX[0] * iz0), e2y = BH * ((eyeZ - CZ[2]) * iz2 - (eyeZ - CZ[0]) * iz0);
-            const du1 = TQ1 - TQ0, du2 = TQ2 - TQ0;
-            const det = e1x * e2y - e1y * e2x;
-            const nx = du1 * e2y - du2 * e1y, ny = du2 * e1x - du1 * e2x;
-            const gl = Math.hypot(nx, ny);
-            if (det !== 0 && gl > 1e-9) {
-              const cap = TS_SLOPE * 0.25 * (det < 0 ? -det : det) / gl;    // TS_SLOPE fpr / 4, px per period
+            {
+              const cap = TS_SLOPE * 0.25 * fpr;                           // TS_SLOPE fpr / 4, px per period
               if (TK > cap) {
                 if (FCS) FCS.engaged++;
                 if (FGON) TK = cap; else FPU = true;                         // the revert arm leaves the byte shipped
@@ -3126,6 +3153,7 @@ const MESH = (function () {
       const px0 = FCS ? pxFilled : 0;                // #983 census: pixels THIS face delivers, read once per face
       tri();
       if (FPU) FCS.pxUng += pxFilled - px0;
+      if (FKU) FCS.pxKey += pxFilled - px0;           // #984 the same pixels charged the un-blended key
     }
     /* #611 THE MEASURED STEP, and the push it owes. `own` is the pixels this draw took over - the ones
        whose DEPTH came down - which is his silhouette as the frame actually received it, not an estimate
@@ -3180,6 +3208,9 @@ const MESH = (function () {
        those faces delivered while the arm left them ungated. Both are keyed on BODY, so no prop or the rig
        enters the split, and nothing in play reads either register. */
     setFaceGate: v => { FGON = !!v; return FGON; },
+    /* #984 the same shape for the KEY half: `setKeyGate(false)` leaves the shipped byte while the shared
+       room reading is still taken, so the census can bill the pixels it was supposed to quiet. */
+    setKeyGate: v => { KON = !!v; return KON; },
     setFaceCensus: v => { FCS = v ? newFcs() : null; return !!v; },
     faceCensus: () => FCS,
     setCullBack: v => { BFC = !!v; return BFC; },
