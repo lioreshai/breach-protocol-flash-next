@@ -290,6 +290,19 @@
        the same frame as `DEV.set('gndfade', 0)` (identical floor-streak digits on all four sectors, #952).
        To restore the shipped fetch exactly, set 1. */
     if (name === 'gndwalk') { GWALK = value === undefined ? 1 : value | 0; return { gndwalk: GWALK }; }
+    /* #952 take twenty-three's A/B. 0 (shipped) = the coarse share reads the strip's TWO ENDS, two texels
+       of the level it is read from; 1 = THREE texels, both ends at a quarter each and the pixel's OWN texel
+       in that level at a half. The pair sits at `+/- half the footprint`, so at 0 the middle of the strip
+       is never loaded - which is a mechanism none of `gndwalk` (more levels, the same two points) or
+       `gndbox` (interpolation at the same two points) touches. MEASURED NULL on the deck: grazing floor
+       streak 31/30/43/39 against the shipped 31/31/45/39, two points on one sector inside the +-3 this
+       metric carries, with the pixels moving (the deck census shifts ~2 %). The comb is not the strip's
+       under-sampling; see js/40_render.js. NO-ARGUMENT READS, it does not switch - the rule #969 set. */
+    if (name === 'gndmid') {
+      if (value === undefined) return { gndmid: GNDMD };
+      GNDMD = value > 0 ? 1 : 0;
+      return { gndmid: GNDMD };
+    }
     /* #952 take twenty-one's A/B. 0 (shipped) = the coarse share's two ends are read as WHOLE texels of
        their level, which is what the shipped deck is. 1 = the same two ends, each read as a bilinear
        quartet in its own level, so the box no longer snaps to a coarse texel boundary. Measured: one point
