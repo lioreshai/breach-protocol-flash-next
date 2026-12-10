@@ -5019,7 +5019,24 @@ function genLevel(li) {
          is NOT a spacing artifact and the shipped picture keeps 0.9 untouched. `view.js mip` runs the
          declaration at 4x every frame and reports the number as a KNOWN row, with THE STACK's authored
          ceiling as the byte-identical control; that row retires the day the fan is actually gone. */
-      floorTile: 1.15, ceilTile: cfgL.ceilTile || 0.9,
+      /* #952 THE DECK'S AUTHORED TILE COMES DOWN TO 0.75 m (was 1.15). The fetch has now been priced
+         four times on this surface - walk depth, the tap box, the tap reach, and the coarse pair read as
+         bilinear quartets - and every arm moved the streak by a point or left it alone, because all four
+         change HOW a fixed sheet is fetched and none changes what the sheet carries per metre of world.
+         `mip` says the consequence plainly: at 1.15 m the deck's own grain octave is a twelfth of a tile,
+         so within arm's reach a deck feature is metres across and the surface reads as a smeared wash.
+         One tile = 0.75 m puts a FLOORS.STONE flagstone at ~0.25 m and a grain feature under a decimetre,
+         which is the axis no earlier arm touched. Measured with `node tools/view.js mip`, shipped side
+         this tree's own js, the four named seats: the near-band FLOOR excess over a textureless roof comes
+         down +36 -> +29 on ARCHIVE SUBLEVEL and +107 -> +88 on ABATOIR CORE - the two sectors this issue
+         names - and the floor streak at the pitch-0 grazing seat comes down 35 -> 31 and 50 -> 45, with
+         along-row detail HELD (16/24/27/19 against 16/23/27/19) and the textureless `mush` frame rising
+         rather than falling (17/16/16/18 -> 20/17/17/18), so what quietened the deck is detail the fetch
+         can carry, not a blur that beats the shipped frame. THE STACK comes back byte-identical (its
+         authored path keeps the shipped scale through `renderWorld`'s own default), which is the
+         level-scoped control on the run; `mip` exits 0 with its ceiling fan, 1-D control, mush margin and
+         band census clauses all unmoved, and no threshold, seat, seed or reference tolerance moved here. */
+      floorTile: 0.75, ceilTile: cfgL.ceilTile || 0.9,
       fz: fzTry, cz: czTry,
       vb: vbTry, feat: featTry,
       ceilPlane: new Float64Array(N * N), ceilSlab: new Uint16Array(N * N) };
