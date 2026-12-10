@@ -135,10 +135,14 @@ from both trees — that build's scripts out of git, this checkout's own, one ha
 pixels cannot be asked — a shallow CI checkout has no history to read the other tree from — it prints `FRAME-STALE`
 naming the blobs and says the render did not run. A pass aged badly once, binding `bd2441a` while two
 render commits landed while a pass was in review, and the tool exists so it cannot age quietly again. On the tree that
-carries these frames that row reads `SHIP-BIND` for `dd083a9`, the deployed page at build `dd083a9` these eight frames
-are the picture of: `index.html` and the eleven scripts that page serves were read back off the wire and each sha256 equals
-this checkout's, twelve for twelve, so these eight are this checkout's own picture and no re-take is owed. #1015, #1036 and
-the deck tile that landed after v1.4.45 moved that record.
+carries these frames that row reads `SHIP-BIND` for `1894fce`, the deployed page at build `1894fce` these eight frames
+are the picture of. The camera looked at the page while it served `dd083a9`; main then moved one shipped blob —
+`js/20_level.js`, THE STACK declaring for itself the deck tile #952 had left it inheriting (#1039) — and that declaration
+computes the value the inherited default already did, so the record was re-keyed and not re-shot: the arbiter painted
+`L0c0`, `L2c0` and `L3c0` out of both trees and got frames back byte-identical, which is the verdict that asks for a
+re-key and no second shutter (#910). `index.html` and the eleven scripts that page serves were read back off the wire and
+each sha256 equals this checkout's, twelve for twelve, so these eight are this checkout's own picture and no re-take is
+owed. #1015, #1036 and the deck tile that landed after v1.4.45 moved that record.
 The ABATOIR CORE pair was photographed again off that deploy and came back the frame the page already carries — 10 px
 and 0 px of 1,098,720, the means unchanged to four decimals — so the right border of that frame is the masonry and deck
 this build draws, not the sheet of body paint the older bytes left there; the six rows the arbiter spoke for were
