@@ -217,6 +217,26 @@ const LEVELS = [
     // seam the level already had, which is the order the top of this file authors and `surface` reads.
     // `wall2` stays TECH: already another family, and the room-scale face the finale's fit-out is made of.
     name: 'THE STACK', size: 20, authored: true, wall: WT.SLAB, wall2: WT.TECH,
+    /* #952 THE STACK'S OWN DECK TILE, DECLARED AND HELD AT 1.15 m. Until this line the authored path
+       declared NOTHING (`buildAuthored` built its own `MAP` with no `floorTile`), so the finale took
+       `renderWorld`'s default and a reader could not tell an authored choice from an inherited one. It is
+       authored now, at the inherited number, because the arm was measured and the measurement does not fund
+       it: the three GENERATED sectors came down to 0.75 m in PR #1037, and running the same tile on this
+       deck at `mip`'s own pitch-0 grazing seat (14.50,6.50 heading 1.18) moves the sector's near-band floor
+       excess over a textureless roof DOWN +57 -> +49 and its 4-12 m band +7 -> +0, while the FIGURE THIS
+       ISSUE IS ABOUT - the grazing floor streak - goes the WRONG WAY on the one sector the acceptance names,
+       39 -> 41 against an accepted <=39+4. The mush control moves with it (17 -> 21), so a finer sheet on a
+       level that authors `lamps: 0` is buying near-band grain and paying for it in the strings #952 exists
+       to remove. That is the fifth shape on this surface falsified by its own currency, and the same
+       arithmetic priced four times before it (walk depth, the tap box, the tap reach, the bilinear quartet)
+       was priced on the FETCH; this one is the authored-material axis, and on this deck it does not pay.
+       So the number stays 1.15 and the declaration stays, inert by construction - `renderWorld`'s
+       `MAP.floorTile || 1.15` computes the same value either way, which `flatparity`, `heights`, `bands` and
+       the CZBAND lane confirm to the byte. The arm itself is commit ed61e76 on this branch; re-run it by
+       editing the 1.15 below, and read the two digits beside this comment before funding it again. No
+       light, height, bias, lamp, threshold or authored geometry is touched here, and no recorded reference
+       moves, because no pixel does. */
+    floorTile: 1.15,
     floor: 'STONE', ceil: 'VAULT', amb: 0.2, lampCol: [255, 196, 120], fogCol: [17, 13, 10],    /* #369 the DECK half: 0.18 -> 0.12. The rule this level authors is that a vault may not lead the
        floor it covers, and the term that fixed it overcorrected: at the finale's own scene seat the deck
        delivered 121 luma with its own pool past the showable top, so the largest surface in the shot lost
@@ -4082,6 +4102,10 @@ function buildAuthored(li) {
     accent: cfgL.accent || null,            // #466: a level's one deliberate accent, painted on a slab edge
     wallFam: cfgL.wall || 0,                // #518: the level's PRIMARY wall family, worn by a slab's drop face
     floorTex: FLOORS[cfgL.floor], ceilTex: CEILS[cfgL.ceil],
+    // #952: an authored plan declares its OWN deck spacing. Undefined here falls through to `renderWorld`'s
+    // single default (js/40_render.js `tileF`), which is the one place that number lives - the authored path
+    // used to declare nothing at all, which is how THE STACK stayed on 1.15 m after the rest of the game moved.
+    floorTile: cfgL.floorTile,
     fz, cz, vb: new Uint16Array(N * N), feat, ceilPlane: new Float64Array(N * N),
     ceilSlab: new Uint16Array(N * N)
   };
