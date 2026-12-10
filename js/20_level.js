@@ -5778,6 +5778,15 @@ function genLevel(li) {
     for (const o of ENEMIES) occupied[((o.y | 0) * N) + (o.x | 0)] = 1;
     occupied[(((exitY | 0) * N) + (exitX | 0))] = 1;
     occupied[((P.y | 0) * N) + (P.x | 0)] = 1;
+    /* #631 rework: a WALL-MOUNTED fitting's own cell. A sconce's source is `stat: 1`, so the line above
+       deliberately skips it - a static lamp in an open cell is not a body in the way - and that is correct
+       for the pier pass and for the doorway-wall that runs early, both of which run before the fittings are
+       hung and so can never meet one. The LAST-CHANCE wall runs after them, and a rank that writes a cell a
+       sconce stands in leaves a lamp inside rock, which is what `exposure`'s wall-fitting debt counts (the
+       reviewed head read 2 against a measured baseline of 1). `wfixCell` is therefore asked of the last-chance
+       offer only, so no line main already accepts changes cells because of it. */
+    const wfixCell = new Uint8Array(N * N);
+    for (const o of LIGHTS) if (o.wfix) wfixCell[((o.y | 0) * N) + (o.x | 0)] = 1;
 
     // A pier may stand only in a full ring of open datum floor: see the clause above.
     const ringOpen = (x, y) => {
@@ -6149,6 +6158,8 @@ function genLevel(li) {
             }
             if (near) { hard = 'a feature cell'; break; }
             if (occupied[i]) { hard = 'a prop, lamp or enemy already owns the cell'; break; }
+            // the late offer runs after the fittings are hung: see `wfixCell` above (#631 rework)
+            if (bandOk && wfixCell[i]) { hard = 'a wall-mounted fitting stands in the cell'; break; }
             put.push(i); ks.push(k);
           }
           return { put: put, ks: ks, open: open, hard: hard, full: full ? 1 : 0 };
@@ -6537,15 +6548,53 @@ function genLevel(li) {
          in it instead of by nothing at all, which is the difference between "an empty box" and a room with
          a way onward in it - the exact complaint in the issue.
 
-         It is offered BEFORE the tread so a room gets the member that says "go here" when it can, and the
-         tread stays as the fallback unchanged. It is NOT offered in the room the player wakes in: a solid
-         rank there is a bright face 3-5 m from the spawn camera, which is the measured cost that keeps the
-         wake room on its one-quantum break (#644, #505). No RNG draw, so no prop, lamp, enemy or seat
-         moves, and `bfsReach` before/after inside `tryWall` is the stranding proof." */
-      if (!gotHere && !inRoom)
-        for (const c of cands) if (tryWall(c[0], c[1], 1)) { frameGap(r, c[0], c[1], inRoom, seatAng); gotHere = 1; break; }
-      if (!gotHere)
-        for (const c of cands) if (tryLine(c[0], c[1], c[2], 1)) { gotHere = 1; break; }
+         WHICH ORDER, AND WHY THE TREAD GOES FIRST (#631 rework, measured). The census that named those
+         three rooms counted CELLS WRITTEN, and a tread writes no cell - it moves one floor up by one
+         quantum. Read against `cell`, a room wearing a tread is indistinguishable from a room wearing
+         nothing, and the truth on the shipped seed is that those rooms already wear their one-quantum
+         break: `bands` finds 179 of 300 columns at 3.5 m crossing a walk lip in RING TRANSPORT where the
+         wall-first ordering finds 0 of 300, because a rank asked FIRST does not fill an empty room, it
+         REPLACES the lip the player steps over with a face in front of it. Nothing drawn where something
+         was is a failure, not a debt to re-record. So the tread is dealt first, exactly as main deals it,
+         and the wall is then asked as the room's SECOND member - on a candidate the tread did not raise,
+         because a rank standing in its own tread's cells buries the one edge that row measures. A room
+         that can hold both gets both: the step you walk over and the wall with an opening in you walk
+         through. A room that holds only the tread keeps exactly main's geometry, which is why every
+         `fz`-only lock - `heights`, `bands`' seam frames and `exposure`'s seeded medians - is read again
+         below rather than assumed. It is NOT offered in the room the player wakes in: a solid rank there is
+         a bright face 3-5 m from the spawn camera, the measured cost that keeps the wake room on its
+         one-quantum break (#644, #505). No RNG draw, so no prop, lamp, enemy or seat moves, and `bfsReach`
+         before/after inside `tryWall` is the stranding proof. One more proof belongs to this offer alone:
+         the fitting cells marked below. A sconce is `stat: 1`, so `occupied` deliberately does not carry it
+         and a rank asked this late can stand a lamp inside rock; `wfixCell` is the refusal main's earlier
+         wall offer never needed, because it runs before the fittings are hung." */
+      if (!gotHere && !inRoom) {
+        let treadAx = -1, treadPos = -1;
+        for (const c of cands) if (tryLine(c[0], c[1], c[2], 1)) { gotHere = 1; treadAx = c[0]; treadPos = c[1]; break; }
+        /* The rank, and WHERE it may stand relative to the lip the tread just raised (#631 rework). A
+           crossing wall hides everything behind it along the view, so a rank asked at a line NEARER the
+           room's march than the lip deletes that lip from the frame without deleting it from the grid -
+           which is exactly the `bands` failure this rework is about: 0 of 300 columns cross a walk lip at
+           3.5 m in RING TRANSPORT where main finds 179. So where a tread was just dealt, the wall is
+           offered only on a crossing the room's own deepest march reaches AFTER it - you step up over the
+           lip and then through the doorway, and both members stay on screen. A room whose lip runs along
+           the march is not offered a rank at all: a crossing anywhere hides some of that lip, and a member
+           that costs an existing one is not the increment this issue asks for. Where no tread could be
+           dealt the offer is unchanged, because there is nothing there to hide. */
+        if (treadPos < 0) {
+          for (const c of cands) if (tryWall(c[0], c[1], 1)) { frameGap(r, c[0], c[1], inRoom, seatAng); gotHere = 1; break; }
+        } else if (roomMarches() && marches.length) {
+          let deep = marches[0];
+          for (const m of marches) if (m.d > deep.d) deep = m;
+          const along = Math.abs(deep.vx) >= Math.abs(deep.vy);
+          const sgn = (along ? deep.vx : deep.vy) >= 0 ? 1 : -1;
+          if (along === !!treadAx)
+            for (const c of cands) {
+              if (!!c[0] !== treadAx || (c[1] - treadPos) * sgn <= 0) continue;    // not in front of the lip
+              if (tryWall(c[0], c[1], 1)) { frameGap(r, c[0], c[1], inRoom, seatAng); gotHere = 1; break; }
+            }
+        }
+      }
     }
     /* #631 THE DECLINE IS NAMED, NOT IMPLIED. If this sector ran the pass and stands no doorway-wall, the
        rejection that killed the most candidates is what a reviewer has to see: "it keeps main's pier line" is
