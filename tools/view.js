@@ -9474,16 +9474,29 @@ if (MODE === 'mip') {
       ck: ck };
   };
   let bad = 0, bandBad = 0, spBad = 0, magBad = 0, magPx = 0, fanBad = 0, combBad = 0, resBad = 0;
-  /* #952's grazing-deck figures, MEASURED by this row on the tree that carries the comment above (the
-     `shipped` column, SEED 12345, the probe's own longest-sight-line seat pitched to 0): 30 / 37 / 49 /
-     39, against a coarse-share-off control of 35 / 44 / 57 / 46 and a textureless deck of 16 / 17 / 18 /
-     17. They are CEILINGS, and the shape is the point: the fetch can only sit under them by running the
-     coarse share, which is the term the strings belong to. The `share off` column on the row below IS that
-     arm - the same frame, the same seat, one register switched - and it is the falsification: a build that
-     deletes the blend from js/40_render.js lands at those digits and cannot get under this figure by
-     filtering better. CEIL_REG 4 is reused unmoved: one point past the +-3 cross-process wobble #19
-     records for this metric. */
-  const FLOOR_ACCEPT = [30, 37, 49, 39];
+  /* #952's grazing-deck figures, RE-DERIVED from THIS row's own shipped column on this tree (SEED 12345,
+     the probe's own longest-sight-line seat pitched to 0): 31 / 31 / 45 / 39, against a coarse-share-off
+     control of 36 / 38 / 53 / 46 and a textureless deck of 19 / 18 / 19 / 17 - all three columns read in
+     ONE run, because the whole point of the figure is its distance from the control.
+     WHY THIS IS A TIGHTENING AND NOT AN EXCUSE. The previous table was 30 / 37 / 49 / 39, measured on the
+     tree that wrote it, and it had rotted: the shipped deck had got QUIETER (L1 37 -> 31, L2 49 -> 45) and
+     the table had not, so on L1 and L2 the negative control - the arm whose entire job is to land OUTSIDE
+     the figure - sat UNDER it (38 <= 37+4, 53 <= 49+4). A build that deleted js/40_render.js's coarse share
+     outright, keeping the strings and losing the anti-aliasing, printed `ok` on two of the four levels.
+     The row was reporting a debt it could no longer see. This is the same rot #631/#353 document for
+     CEIL_ACCEPT, arriving from the opposite direction: a ceiling figure rots when the picture improves.
+     L1 -6, L2 -4, L3 UNMOVED, and L0 +1, which is not a widening to buy a pass - 31 IS this row's shipped
+     digit on this tree, the shipped arm was green under the old 30+4 all along, and recording 30 under a
+     deck that measures 31 would put the ceiling below the thing it prices.
+     THE FALSIFICATION, and the honest margin. The `share off` column on the row below is the same frame,
+     the same seat, one register switched, and the accepted ceiling now sits BELOW it on every level:
+     31+4 < 36, 31+4 < 38, 45+4 < 53, 39+4 < 46 - by 1, 3, 4 and 3 points. A build that deletes the blend
+     lands at the control's digits and cannot get under this figure by filtering better. L0's 1-point margin
+     is the thin one and is stated rather than hidden; it is the margin of the FIGURE against the CONTROL,
+     not of the shipped arm against the figure, which holds +-4 (one point past the +-3 cross-process wobble
+     #19 records for this metric) on all four levels, so the row cannot fire on run noise. CEIL_REG 4 is
+     reused UNMOVED; no seed, seat, pitch, mush margin, spacing arm or vacuity clause moved. */
+  const FLOOR_ACCEPT = [31, 31, 45, 39];
   const DEF = run('({ax:MIPAX,ar:MIPAR})');
   if (process.env.AR) DEF.ar = +process.env.AR;          // sweep the ratio clamp to re-justify MIPAR
   // longest sight line, then the same cell turned 45 deg: the axis-aligned heading is where the
@@ -9781,9 +9794,17 @@ if (MODE === 'mip') {
     const cbSeat = run('({x:P.x,y:P.y,a:P.ang})');
     const cbOk = cbShip.streakF <= FLOOR_ACCEPT[li] + CEIL_REG;
     if (!cbOk && process.env.STRICT) combBad++;
+    /* TEETH, printed. The figure is only worth what its distance from the control is worth, so the row prints
+       that distance instead of leaving it in a comment: how far the NEGATIVE CONTROL still sits above the
+       accepted ceiling. It is not a gate - the gate on this term is REACH, and the picture figure is a debt
+       STRICT promotes - it is the rot detector. The last time this figure was re-recorded the control ended up
+       UNDER the ceiling on two of four levels and the row carried on printing `ok`; a reader who sees `-N` here
+       is reading exactly that state, and the fix is to re-derive the figure from this run's shipped column. */
+    const cbTeeth = cbOff.streakF - (FLOOR_ACCEPT[li] + CEIL_REG);
     console.log(`         grazing deck  floor streak ${cbShip.streakF.toFixed(0)} (share off ${cbOff.streakF.toFixed(0)} `
       + `${cbOff.streakF > cbShip.streakF ? '+' : ''}${(100 * (cbOff.streakF / cbShip.streakF - 1)).toFixed(0)}%, mush ${cbMush.streakF.toFixed(0)})`
       + `  seat ${cbSeat.x.toFixed(2)},${cbSeat.y.toFixed(2)} heading ${cbSeat.a.toFixed(2)} pitch ${CB_PITCH}  accepted <=${FLOOR_ACCEPT[li]}+${CEIL_REG} ${cbOk ? (process.env.STRICT ? 'ok' : 'reported, not gated') : (process.env.STRICT ? 'FAIL past the recorded figure' : 'KNOWN past the recorded figure (STRICT gates)')}`
+      + `  control clears the figure by ${cbTeeth >= 0 ? '+' : ''}${cbTeeth.toFixed(0)}${cbTeeth > 0 ? '' : '  FAIL the negative control reaches UNDER the figure - it is no longer falsifiable, re-derive FLOOR_ACCEPT from this run\'s shipped column'}`
       + `\n         ${cbD.floor} px of the DECK differ, max ${cbD.mx.toFixed(1)} luma  frame ${cbShip.ck === cbOff.ck ? 'UNCHANGED' : 'MOVED'}  off-on-off ${cbClean ? 'restores the shipped byte' : 'FAIL arm leaks state'}`
       + `  ${cbReach ? 'ok the coarse share reaches this seat (the strings are the share\'s, not the walk\'s: GWALK ships at 1)'
         : `FAIL vacuous: switching the coarse share off moved ${cbD.floor} deck pixel(s) on a seat pitched to ${CB_PITCH} - the term is gone from both copies of the ground pixel body`}`);
