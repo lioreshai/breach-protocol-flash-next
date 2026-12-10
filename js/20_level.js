@@ -6080,7 +6080,18 @@ function genLevel(li) {
         }
         return 0;
       };
-      const tryWall = (alongX, pos) => {
+      /* `bandOk` (#631) relaxes ONE test - the rule that no cell of the line may stand on an off-datum
+         deck - and is passed by exactly ONE call site, the last-chance offer below. WHY IT IS SOUND FOR A
+         WALL AND NOT FOR A PIER: the datum rule exists for the members that DELETE an open cell (a pier
+         column, `ringOpen`, and a full-height line). A solid member writes a cell where open floor was, so
+         it cannot strand a column by taking it out of the walkable set any further than it already does,
+         and the proof that actually governs it is the one this function already runs - `bfsReach` from the
+         seat before and after the write, rewinding if any reachable open cell goes dark. So a wall may
+         stand ON a room's own raised deck (a wall at a step, which is a shape a player reads as a wall)
+         where a hole in that deck may not. Everything else the member proves - feature and prop cells, the
+         shot lanes, two cells of wall on each side of the opening, an opening on a screen this room
+         actually gives, no stranding - is asked of it unchanged. */
+      const tryWall = (alongX, pos, bandOk) => {
         /* THE WALL CROSSES THE MARCH; IT DOES NOT RUN ALONGSIDE IT (#631, the review's third row). The
            candidate list this offer walks is built for the PIER pass, and a pier that runs along the room's
            sight line is still an edge the eye reads and walks past. A SOLID line that runs alongside the
@@ -6129,7 +6140,7 @@ function genLevel(li) {
             if (x < 1 || y < 1 || x >= N - 1 || y >= N - 1) { hard = 'a line off the room'; break; }
             const i = y * N + x;
             if (cell[i]) { hard = 'a cell of the line is already solid'; break; }
-            if (fzTry[i] !== 0) { hard = 'a cell of the line stands on a band edge'; break; }
+            if (fzTry[i] !== 0 && !bandOk) { hard = 'a cell of the line stands on a band edge'; break; }
             if (shotRun[i]) { open++; continue; }                   // stays air: the shot lane still flies
             let near = featTry[i] !== FEAT_NONE;
             for (let d = 0; d < 4 && !near; d++) {
@@ -6508,6 +6519,23 @@ function genLevel(li) {
          so this clause runs only in a room the pass would otherwise leave untouched. It draws no RNG, so
          no prop, lamp, enemy or seat moves, and it adds no CELL - the flat senses of `flatparity` flatten
          `fz` and therefore stay main's bytes." */
+      /* A ROOM THE CHEAP MEMBER ALSO FAILED IN ASKS THE WALL, ON DECK THE PIER WAS REFUSED (#631's third
+         criterion, and the room census that names it). A census of the dealt grid at this head says three
+         rooms on the shipped seed stand NOTHING - ARCHIVE 6x8 at 2,4, RING TRANSPORT 7x5 at 17,16, ABATOIR
+         CORE 8x5 at 3,9 - and every one of their candidate lines dies because the room's own band edge
+         crosses it: an off-datum cell sits in the line, which `ringOpen` and `build` both refuse. That
+         refusal is correct for a hole in a deck and wrong for a wall ON one, so this is the one place
+         `tryWall` is offered with `bandOk`. The room's open plan is then broken by a face with an opening
+         in it instead of by nothing at all, which is the difference between "an empty box" and a room with
+         a way onward in it - the exact complaint in the issue.
+
+         It is offered BEFORE the tread so a room gets the member that says "go here" when it can, and the
+         tread stays as the fallback unchanged. It is NOT offered in the room the player wakes in: a solid
+         rank there is a bright face 3-5 m from the spawn camera, which is the measured cost that keeps the
+         wake room on its one-quantum break (#644, #505). No RNG draw, so no prop, lamp, enemy or seat
+         moves, and `bfsReach` before/after inside `tryWall` is the stranding proof." */
+      if (!gotHere && !inRoom)
+        for (const c of cands) if (tryWall(c[0], c[1], 1)) { frameGap(r, c[0], c[1], inRoom, seatAng); gotHere = 1; break; }
       if (!gotHere)
         for (const c of cands) if (tryLine(c[0], c[1], c[2], 1)) { gotHere = 1; break; }
     }
