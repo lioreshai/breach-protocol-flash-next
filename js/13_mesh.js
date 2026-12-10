@@ -1973,6 +1973,28 @@ const MESH = (function () {
     b.rgY = 2 / ((shTop - hipY) * b.tcy);
     b.box(0, (hipY + shTop) * 0.5, 0, s.shLat * 1.05, (shTop - hipY) * 0.5, s.torso * 0.42, sk);
     b.rg = 0; b.rgY = 0;                             // the coord register stays: only torso vertices carry one
+    /* #983 THE FLANK WAS A CARD, SO IT GOT A FRONT AND A BACK. A hostile 4-6 m off to one side used to
+       put one flat prism face across the eye: the torso box's ±x faces, seen edge-on, are a band whose
+       whole front-to-back depth is ONE authored number (`torso*0.42`) and whose entire silhouette is that
+       one face. The ruling that funds this part is #984's: five shading/count mechanisms were priced at
+       the two edge seats and none of them separates a grazing flank from a body you are aiming at,
+       because at play range a face is 1-4 px across at EVERY seat — so the readable flank is authored
+       geometry, not another term. Three parts, all inside the torso box's own outline:
+         a CHEST PLATE forward, a BACK PACK aft — both offset along the body's ±z, so the broadside
+       silhouette gains a front lobe and a back lobe instead of one rectangle, and the pair is INVISIBLE
+       from the front: both are narrower than the torso box (`shLat*0.80` and `shLat*0.66` against its
+       `shLat*1.05`), so the centred silhouette is the shipped one; and a SHOULDER YOKE across the top,
+       no wider than the torso either, which is what makes a broadside body read as a T rather than a
+       card.
+       None of them carries the structure coord — they are emitted under `rg = 0`, so the torso seam wave
+       and its zero-mean construction (#922) are untouched, and the FEG face-extent ceiling (#1032)
+       prices each of their faces by its own projected span like every other body face. They are emitted
+       in a FIXED order for every pose, which is what keeps the cached vertex sets sharing colour and
+       index arrays. */
+    const tZ = s.torso * 0.42, tH = shTop - hipY, tMid = hipY + tH * 0.52;
+    b.box(0, hipY + tH * 0.78, 0, s.shLat, tH * 0.075, tZ * 1.02, sk);          // the shoulder line
+    b.box(0, tMid + tH * 0.10, tZ, s.shLat * 0.80, tH * 0.30, tZ * 0.30, sk);   // the chest plate
+    b.box(0, tMid - tH * 0.16, -tZ * 0.94, s.shLat * 0.66, tH * 0.34, tZ * 0.26, dk);  // the back pack
     b.box(0, hipY + 0.02, 0, s.hipLat * 1.3, 0.045, s.torso * 0.34, dk);
     /* The neck. The torso box's top face now sits SHOULDER_LIFT*headR above the shoulder line and the
        head box starts above it, so the band this tube has to fill is shorter than the gap between the
