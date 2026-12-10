@@ -217,6 +217,22 @@ const LEVELS = [
     // seam the level already had, which is the order the top of this file authors and `surface` reads.
     // `wall2` stays TECH: already another family, and the room-scale face the finale's fit-out is made of.
     name: 'THE STACK', size: 20, authored: true, wall: WT.SLAB, wall2: WT.TECH,
+    /* #952 THE STACK'S OWN DECK TILE, 0.75 m (was: nothing declared, so `renderWorld`'s default 1.15). The
+       three GENERATED sectors came down to 0.75 m in PR #1037 and this is the fourth, the one that run
+       deliberately left alone because it comes down a different path: `buildAuthored` builds its own `MAP`
+       and declared no `floorTile`, so the finale's deck kept being fetched at 1.15 m while the other three
+       decks moved. `mip` priced the two of them that read washed at this scale - ARCHIVE SUBLEVEL and THE
+       STACK - and THE STACK is the sector whose arrival frame the direction ruling calls "a smooth tan wash;
+       nothing in it tells you how big the room is or how fast you are crossing it". At 1.15 m a
+       FLOORS.STONE flagstone is ~0.38 m and a grain feature is metres across; at 0.75 m the flagstone is
+       ~0.25 m and the grain is under a decimetre, which is the authored-material axis the ruling funds and
+       no fetch arm ever touched. The wall family stays exactly as #369 authored it (WT.SLAB, a DIFFERENT
+       family from this STONE deck, for the lip's edge) - only the deck's metres-per-tile move. This level
+       authors no `ceilTile`, so the roof keeps the renderer's 0.9 and #19's ceiling fan is out of this
+       increment's scope; no light, height, bias, lamp or threshold is touched here, and the authored
+       geometry is byte-identical - `flatparity`'s dealt GEOMETRY census and this level's lightmap digests
+       are the controls that say so. */
+    floorTile: 0.75,
     floor: 'STONE', ceil: 'VAULT', amb: 0.2, lampCol: [255, 196, 120], fogCol: [17, 13, 10],    /* #369 the DECK half: 0.18 -> 0.12. The rule this level authors is that a vault may not lead the
        floor it covers, and the term that fixed it overcorrected: at the finale's own scene seat the deck
        delivered 121 luma with its own pool past the showable top, so the largest surface in the shot lost
@@ -4082,6 +4098,10 @@ function buildAuthored(li) {
     accent: cfgL.accent || null,            // #466: a level's one deliberate accent, painted on a slab edge
     wallFam: cfgL.wall || 0,                // #518: the level's PRIMARY wall family, worn by a slab's drop face
     floorTex: FLOORS[cfgL.floor], ceilTex: CEILS[cfgL.ceil],
+    // #952: an authored plan declares its OWN deck spacing. Undefined here falls through to `renderWorld`'s
+    // single default (js/40_render.js `tileF`), which is the one place that number lives - the authored path
+    // used to declare nothing at all, which is how THE STACK stayed on 1.15 m after the rest of the game moved.
+    floorTile: cfgL.floorTile,
     fz, cz, vb: new Uint16Array(N * N), feat, ceilPlane: new Float64Array(N * N),
     ceilSlab: new Uint16Array(N * N)
   };
