@@ -514,16 +514,52 @@
         "js/90_dev.js": "5221c97eddd1d73adcdbed6e2859e88409a6476ddd67150512b0cd263f4371cd"
       },
       "note": "The twelve blobs this page serves - index.html plus every script it loads - read off the live page at https://lioreshai.github.io/breach-protocol-flash-next/ before the shutter, each sha256 equal to this checkout. #1015 bound all eight front-page rows to this build: the ABATOIR CORE pair was photographed off that deploy and came back the frame the page already carries, and the six the arbiter spoke for were carried."
+    },
+    "0888df9": {
+      "at": "2026-12-10",
+      "files": {
+        "index.html": "c886aca0138047584edd4ee7023c504da19d3d559a6e6bb33833a9290169d557",
+        "js/00_core.js": "c8efed5e574006b174e2893a519050b6ba6a31448a854743c806837363302dd6",
+        "js/05_paint.js": "a5ec9c69ad6aebd6ca18ad1f0d8256418e88e6b019d70bcfeab5e5e88d65f5ae",
+        "js/10_assets.js": "9747dede1bc56dd597adac55c0cd37280d19aeb8f885ad8a59be6aba417b8209",
+        "js/11_rig.js": "e4a6ef3f1c939e4a5e8a7e13a82d8319210253eac7562c9348bfc86d12ed042a",
+        "js/12_sprites.js": "b3088cda462e24cda63f00902f9aed279310279d0c582d255c6c9d4bb90fcaba",
+        "js/13_mesh.js": "976258c4772dcafb53da036bb23334ce83a0784b0fd1992c2847729c660590b4",
+        "js/20_level.js": "6b766551e3eb0fff7a19b171382d5510d831f9dd9a9f6063cd48d7ad2e733801",
+        "js/30_entities.js": "3d36592e858761b67e308571843a3c06bb47c68aa263e2f7c8f8b9473a0aa7a4",
+        "js/40_render.js": "2677d2eb8f735a8abf257c814dd44f38f988e6900fa49fe17cf751a2692b4ce8",
+        "js/50_ui_input.js": "b8c096cda417bf85819d7415f3d02a04d07de390a0a1668c23ed102c218404d2",
+        "js/90_dev.js": "5221c97eddd1d73adcdbed6e2859e88409a6476ddd67150512b0cd263f4371cd"
+      },
+      "note": "The twelve blobs this page serves - index.html plus every script it loads - read from this checkout, which is v1.4.45, and eleven of them (every script) re-read byte-for-byte off the live page at https://lioreshai.github.io/breach-protocol-flash-next/ before the shutter. index.html itself could not be hashed off the wire by that route because a browser re-serialises the document it dumps; what was hashed is the eleven it lists, and this tree's copy is the file those eleven are named in. #1036 bound all eight front-page rows to this build: the eight poses were photographed again off this deploy, one page load and one DEV.boot per pose, because the record bound 743887c while js/13_mesh.js had moved (#983, the seam ceiling read on a face's own period) and the arbiter had come back FRAME-MOVED - the verdict that asks for a camera, not a re-key (#910)."
+    },
+    "dd083a9": {
+      "at": "2026-12-10",
+      "files": {
+        "index.html": "c886aca0138047584edd4ee7023c504da19d3d559a6e6bb33833a9290169d557",
+        "js/00_core.js": "c8efed5e574006b174e2893a519050b6ba6a31448a854743c806837363302dd6",
+        "js/05_paint.js": "a5ec9c69ad6aebd6ca18ad1f0d8256418e88e6b019d70bcfeab5e5e88d65f5ae",
+        "js/10_assets.js": "9747dede1bc56dd597adac55c0cd37280d19aeb8f885ad8a59be6aba417b8209",
+        "js/11_rig.js": "e4a6ef3f1c939e4a5e8a7e13a82d8319210253eac7562c9348bfc86d12ed042a",
+        "js/12_sprites.js": "b3088cda462e24cda63f00902f9aed279310279d0c582d255c6c9d4bb90fcaba",
+        "js/13_mesh.js": "976258c4772dcafb53da036bb23334ce83a0784b0fd1992c2847729c660590b4",
+        "js/20_level.js": "a0384bd10fdde3b44741536046c5ec440de0b84084f9df16c3bb9cfa53bbdfac",
+        "js/30_entities.js": "3d36592e858761b67e308571843a3c06bb47c68aa263e2f7c8f8b9473a0aa7a4",
+        "js/40_render.js": "2677d2eb8f735a8abf257c814dd44f38f988e6900fa49fe17cf751a2692b4ce8",
+        "js/50_ui_input.js": "b8c096cda417bf85819d7415f3d02a04d07de390a0a1668c23ed102c218404d2",
+        "js/90_dev.js": "5221c97eddd1d73adcdbed6e2859e88409a6476ddd67150512b0cd263f4371cd"
+      },
+      "note": "The twelve blobs this page serves - index.html plus every script its own index.html loads - read off this checkout, and each one read back off the live page at https://lioreshai.github.io/breach-protocol-flash-next/ on 2026-12-10 with the same sha256, twelve for twelve. This is v1.4.45 plus the deck tile (#952): two blobs have moved under the frames this page carried since 743887c - js/13_mesh.js and js/20_level.js - which is why the eight poses were photographed again rather than re-keyed (#1036, and the rule #536/#910 set)."
     }
   },
   "shots": [
     {
       "file": "level0-enemies",
-      "sha256": "8ab61d7d6e8249fb456d44a9924f55d977216621d802dcc760e57f27f40996aa",
+      "sha256": "6450568aa82261bbe17042b72691ece2ab5f53427d3bde986545d25d5ade94cb",
       "replaces": {
-        "rev": "3fb2843",
-        "sha256": "d00c170956b6e19ac6c9e07adb552f253334471704e6b7e27a80196aff1a4e7e",
-        "mean": 60.4132
+        "rev": "dd083a9",
+        "sha256": "8ab61d7d6e8249fb456d44a9924f55d977216621d802dcc760e57f27f40996aa",
+        "mean": 60.4106
       },
       "canvas": "1440x763",
       "origin": "https",
@@ -532,21 +568,21 @@
       "seed": "60",
       "level": 0,
       "layout": 4083630493,
-      "build": "743887c",
-      "at": "2026-12-09",
+      "build": "dd083a9",
+      "at": "2026-12-10",
       "sampleRate": 44100,
-      "note": "Re-taken off the deployed page for #1010 at build 3fb2843: one page load and one DEV.boot per pose, DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and the frame re-encoded to colour type 2 through tools/png_rgb.js. Pose: the dealt spawn seat with one grunt put 5.64 m down the view line by the cov-gated search. The page the camera looked at was proved off the wire first - index.html and the eleven scripts its own index.html loads, twelve blobs, each sha256 equal to git show 3fb2843:<file> AND to this checkout, twelve for twelve - so this row addresses the picture the shipping page draws. The shutter was armed because recap came back FRAME-MOVED, not FRAME-EQUIV: under the previous bind (80ee6ea) js/40_render.js had moved (#421/#1009 soffit ribs on the underside of a deck) and its dealt seats painted differently, which is the verdict that asks for a camera rather than a re-key (#910). Re-keyed to `743887c` for #1015 without a second shutter: the shipped bytes under this row moved since 3fb2843 (js/13_mesh.js, js/20_level.js, js/40_render.js) and the arbiter painted this sector's seat from both trees in one harness and got back byte-identical frames - the verdict that says the record needs a re-key and no re-take is owed (#910).",
+      "note": "Re-taken off the deployed page for #1036 at build dd083a9: one page load and one DEV.boot per pose at ?dev=1&seed=60&boot=0 (boot=0 is load-bearing - without it the same load deals a second level, #1028), DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and re-encoded to colour type 2 through tools/png_rgb.js. Pose: the dealt spawn seat with one grunt put 5.64 m down the view line by the cov-gated search. The page it looked at was proved off the wire first - index.html and the eleven scripts its own index.html loads, twelve blobs, each sha256 equal to `git show dd083a9:<file>` and to this checkout, twelve for twelve - so this row addresses the picture the shipping page draws. The shutter was armed because recap came back FRAME-MOVED, not FRAME-EQUIV: the bind named 743887c and two of the twelve blobs had moved under it - js/13_mesh.js (the seam ceiling read on the face's own period, #983, shipped in v1.4.45) and js/20_level.js (the deck's authored tile brought down to 0.75 m, #952, merged after that release) - and the arbiter painted these seats from both trees and got frames that paint differently, which is the verdict that asks for a camera (#910). Against the frame this row replaces (dd083a9, 8ab61d7d, mean 60.4106), 129,982 px of 1,098,720 - 11.83% - clear the kept-pixel rule at -0.85 lumas each, 0/24,464/105,518 across the three bands, and the other 968,738 move -0.045 each. Mean 60.2699. The loads carried no audio output device, so SND.init's AudioContext returned before setting SND.ac and sampleRate was never readable off the page; this row carries the 44100 Hz its replaced row recorded, which is the instrument term and not a read (#404).",
       "staleByBuild": null,
-      "_keptPx": 267180,
-      "_keptPct": 24.32
+      "_keptPx": 129982,
+      "_keptPct": 11.83
     },
     {
       "file": "level0-facing-wall",
-      "sha256": "c07aa331c83d109f6c333b547da0096e825a89e2d4865163e7956684098dcb20",
+      "sha256": "fd7a3a1c388f91411a9ff5d8f3bb1a5d552192e16ebe2f3d4c8a3f15ab239838",
       "replaces": {
-        "rev": "3fb2843",
-        "sha256": "da70c55ecc32351c5814343f23c1f59ee1001096d9cfac747cd38e3431e0bb38",
-        "mean": 81.3527
+        "rev": "dd083a9",
+        "sha256": "c07aa331c83d109f6c333b547da0096e825a89e2d4865163e7956684098dcb20",
+        "mean": 81.3514
       },
       "canvas": "1440x763",
       "origin": "https",
@@ -555,21 +591,21 @@
       "seed": "60",
       "level": 0,
       "layout": 4083630493,
-      "build": "743887c",
-      "at": "2026-12-09",
+      "build": "dd083a9",
+      "at": "2026-12-10",
       "sampleRate": 44100,
-      "note": "Re-taken off the deployed page for #1010 at build 3fb2843: one page load and one DEV.boot per pose, DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and the frame re-encoded to colour type 2 through tools/png_rgb.js. Pose: DEV.cam 1.5, 8.5, yaw pi/2, read back at (1.50, 8.50). The page the camera looked at was proved off the wire first - index.html and the eleven scripts its own index.html loads, twelve blobs, each sha256 equal to git show 3fb2843:<file> AND to this checkout, twelve for twelve - so this row addresses the picture the shipping page draws. The shutter was armed because recap came back FRAME-MOVED, not FRAME-EQUIV: under the previous bind (80ee6ea) js/40_render.js had moved (#421/#1009 soffit ribs on the underside of a deck) and its dealt seats painted differently, which is the verdict that asks for a camera rather than a re-key (#910). Re-keyed to `743887c` for #1015 without a second shutter: the shipped bytes under this row moved since 3fb2843 (js/13_mesh.js, js/20_level.js, js/40_render.js) and the arbiter painted this sector's seat from both trees in one harness and got back byte-identical frames - the verdict that says the record needs a re-key and no re-take is owed (#910).",
+      "note": "Re-taken off the deployed page for #1036 at build dd083a9: one page load and one DEV.boot per pose at ?dev=1&seed=60&boot=0 (boot=0 is load-bearing - without it the same load deals a second level, #1028), DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and re-encoded to colour type 2 through tools/png_rgb.js. Pose: DEV.cam(1.5, 8.5, undefined, Math.PI/2). The page it looked at was proved off the wire first - index.html and the eleven scripts its own index.html loads, twelve blobs, each sha256 equal to `git show dd083a9:<file>` and to this checkout, twelve for twelve - so this row addresses the picture the shipping page draws. The shutter was armed because recap came back FRAME-MOVED, not FRAME-EQUIV: the bind named 743887c and two of the twelve blobs had moved under it - js/13_mesh.js (the seam ceiling read on the face's own period, #983, shipped in v1.4.45) and js/20_level.js (the deck's authored tile brought down to 0.75 m, #952, merged after that release) - and the arbiter painted these seats from both trees and got frames that paint differently, which is the verdict that asks for a camera (#910). Against the frame this row replaces (dd083a9, c07aa331, mean 81.3514), 183,685 px of 1,098,720 - 16.72% - clear the kept-pixel rule at +2.05 lumas each, 0/37,921/145,764 across the three bands, and the other 915,035 move +0.028 each. Mean 81.7182. The loads carried no audio output device, so SND.init's AudioContext returned before setting SND.ac and sampleRate was never readable off the page; this row carries the 44100 Hz its replaced row recorded, which is the instrument term and not a read (#404).",
       "staleByBuild": null,
-      "_keptPx": 102353,
-      "_keptPct": 9.32
+      "_keptPx": 183685,
+      "_keptPct": 16.72
     },
     {
       "file": "level0-pitfloor",
-      "sha256": "58fcc111dfdc06e3672e8dd5ad618a7dfdd2c121ed9c3fca2695c8666874c7d0",
+      "sha256": "f15039e010faa996a6392a5866a79819941ac25fc6ab75fb138c45d3d38c2349",
       "replaces": {
-        "rev": "3fb2843",
-        "sha256": "6904d3a851e742e802e6e611e4b590c2d5c1ab1720cdd7a11f5c9993c9cb0e46",
-        "mean": 65.2514
+        "rev": "dd083a9",
+        "sha256": "58fcc111dfdc06e3672e8dd5ad618a7dfdd2c121ed9c3fca2695c8666874c7d0",
+        "mean": 65.2535
       },
       "canvas": "1440x763",
       "origin": "https",
@@ -578,21 +614,21 @@
       "seed": "60",
       "level": 0,
       "layout": 4083630493,
-      "build": "743887c",
-      "at": "2026-12-09",
+      "build": "dd083a9",
+      "at": "2026-12-10",
       "sampleRate": 44100,
-      "note": "Re-taken off the deployed page for #1010 at build 3fb2843: one page load and one DEV.boot per pose, DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and the frame re-encoded to colour type 2 through tools/png_rgb.js. Pose: DEV.cam 19.5, 14.5, yaw 1.1071, read back at (19.50, 14.50). The page the camera looked at was proved off the wire first - index.html and the eleven scripts its own index.html loads, twelve blobs, each sha256 equal to git show 3fb2843:<file> AND to this checkout, twelve for twelve - so this row addresses the picture the shipping page draws. The shutter was armed because recap came back FRAME-MOVED, not FRAME-EQUIV: under the previous bind (80ee6ea) js/40_render.js had moved (#421/#1009 soffit ribs on the underside of a deck) and its dealt seats painted differently, which is the verdict that asks for a camera rather than a re-key (#910). Re-keyed to `743887c` for #1015 without a second shutter: the shipped bytes under this row moved since 3fb2843 (js/13_mesh.js, js/20_level.js, js/40_render.js) and the arbiter painted this sector's seat from both trees in one harness and got back byte-identical frames - the verdict that says the record needs a re-key and no re-take is owed (#910).",
+      "note": "Re-taken off the deployed page for #1036 at build dd083a9: one page load and one DEV.boot per pose at ?dev=1&seed=60&boot=0 (boot=0 is load-bearing - without it the same load deals a second level, #1028), DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and re-encoded to colour type 2 through tools/png_rgb.js. Pose: DEV.cam(19.5, 14.5, undefined, 1.1071). The page it looked at was proved off the wire first - index.html and the eleven scripts its own index.html loads, twelve blobs, each sha256 equal to `git show dd083a9:<file>` and to this checkout, twelve for twelve - so this row addresses the picture the shipping page draws. The shutter was armed because recap came back FRAME-MOVED, not FRAME-EQUIV: the bind named 743887c and two of the twelve blobs had moved under it - js/13_mesh.js (the seam ceiling read on the face's own period, #983, shipped in v1.4.45) and js/20_level.js (the deck's authored tile brought down to 0.75 m, #952, merged after that release) - and the arbiter painted these seats from both trees and got frames that paint differently, which is the verdict that asks for a camera (#910). Against the frame this row replaces (dd083a9, 58fcc111, mean 65.2535), 159,092 px of 1,098,720 - 14.48% - clear the kept-pixel rule at +0.76 lumas each, 0/18,978/140,114 across the three bands, and the other 939,628 move +0.019 each. Mean 65.3793. The loads carried no audio output device, so SND.init's AudioContext returned before setting SND.ac and sampleRate was never readable off the page; this row carries the 44100 Hz its replaced row recorded, which is the instrument term and not a read (#404).",
       "staleByBuild": null,
-      "_keptPx": 276843,
-      "_keptPct": 25.2
+      "_keptPx": 159092,
+      "_keptPct": 14.48
     },
     {
       "file": "level0-props",
-      "sha256": "307cd42041bad592315db47a20b753dde59673f8053df631463465ed02696f84",
+      "sha256": "e0c850a6b8ce70b390dcd38f304999a0223b50a1c787b10f9a68bbae3a5f64b1",
       "replaces": {
-        "rev": "3fb2843",
-        "sha256": "2e058fc87b516650f59f64b1c2f61569ed08f86d1fbc3bbd17b4834dc7165ac8",
-        "mean": 69.0411
+        "rev": "dd083a9",
+        "sha256": "307cd42041bad592315db47a20b753dde59673f8053df631463465ed02696f84",
+        "mean": 69.0418
       },
       "canvas": "1440x763",
       "origin": "https",
@@ -601,21 +637,21 @@
       "seed": "60",
       "level": 0,
       "layout": 4083630493,
-      "build": "743887c",
-      "at": "2026-12-09",
+      "build": "dd083a9",
+      "at": "2026-12-10",
       "sampleRate": 44100,
-      "note": "Re-taken off the deployed page for #1010 at build 3fb2843: one page load and one DEV.boot per pose, DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and the frame re-encoded to colour type 2 through tools/png_rgb.js. Pose: DEV.cam 20.5, 11.5, yaw pi/2, read back at (20.50, 11.50). The page the camera looked at was proved off the wire first - index.html and the eleven scripts its own index.html loads, twelve blobs, each sha256 equal to git show 3fb2843:<file> AND to this checkout, twelve for twelve - so this row addresses the picture the shipping page draws. The shutter was armed because recap came back FRAME-MOVED, not FRAME-EQUIV: under the previous bind (80ee6ea) js/40_render.js had moved (#421/#1009 soffit ribs on the underside of a deck) and its dealt seats painted differently, which is the verdict that asks for a camera rather than a re-key (#910). Re-keyed to `743887c` for #1015 without a second shutter: the shipped bytes under this row moved since 3fb2843 (js/13_mesh.js, js/20_level.js, js/40_render.js) and the arbiter painted this sector's seat from both trees in one harness and got back byte-identical frames - the verdict that says the record needs a re-key and no re-take is owed (#910).",
+      "note": "Re-taken off the deployed page for #1036 at build dd083a9: one page load and one DEV.boot per pose at ?dev=1&seed=60&boot=0 (boot=0 is load-bearing - without it the same load deals a second level, #1028), DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and re-encoded to colour type 2 through tools/png_rgb.js. Pose: DEV.cam(20.5, 11.5, undefined, Math.PI/2). The page it looked at was proved off the wire first - index.html and the eleven scripts its own index.html loads, twelve blobs, each sha256 equal to `git show dd083a9:<file>` and to this checkout, twelve for twelve - so this row addresses the picture the shipping page draws. The shutter was armed because recap came back FRAME-MOVED, not FRAME-EQUIV: the bind named 743887c and two of the twelve blobs had moved under it - js/13_mesh.js (the seam ceiling read on the face's own period, #983, shipped in v1.4.45) and js/20_level.js (the deck's authored tile brought down to 0.75 m, #952, merged after that release) - and the arbiter painted these seats from both trees and got frames that paint differently, which is the verdict that asks for a camera (#910). Against the frame this row replaces (dd083a9, 307cd420, mean 69.0418), 76,784 px of 1,098,720 - 6.99% - clear the kept-pixel rule at +0.25 lumas each, 0/24,755/52,029 across the three bands, and the other 1,021,936 move +0.021 each. Mean 69.0791. The loads carried no audio output device, so SND.init's AudioContext returned before setting SND.ac and sampleRate was never readable off the page; this row carries the 44100 Hz its replaced row recorded, which is the instrument term and not a read (#404).",
       "staleByBuild": null,
-      "_keptPx": 515562,
-      "_keptPct": 46.92
+      "_keptPx": 76784,
+      "_keptPct": 6.99
     },
     {
       "file": "level0-spawn",
-      "sha256": "64190ac827960e4480088d5ad7bb52ec202473fab1d6c19f528cf77763400b2e",
+      "sha256": "a1d7b687e58a06c44c62f318ace44c5488c2b6260780f431e235dc2dca3ec4d9",
       "replaces": {
-        "rev": "3fb2843",
-        "sha256": "27363678a932618609d74bf7ea540e35bc92d680695c7dd64c5be08216c6b468",
-        "mean": 60.426
+        "rev": "dd083a9",
+        "sha256": "64190ac827960e4480088d5ad7bb52ec202473fab1d6c19f528cf77763400b2e",
+        "mean": 60.4254
       },
       "canvas": "1440x763",
       "origin": "https",
@@ -624,21 +660,21 @@
       "seed": "60",
       "level": 0,
       "layout": 4083630493,
-      "build": "743887c",
-      "at": "2026-12-09",
+      "build": "dd083a9",
+      "at": "2026-12-10",
       "sampleRate": 44100,
-      "note": "Re-taken off the deployed page for #1010 at build 3fb2843: one page load and one DEV.boot per pose, DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and the frame re-encoded to colour type 2 through tools/png_rgb.js. Pose: the dealt spawn seat, read back at (10.50, 10.50), heading -1.4711. The page the camera looked at was proved off the wire first - index.html and the eleven scripts its own index.html loads, twelve blobs, each sha256 equal to git show 3fb2843:<file> AND to this checkout, twelve for twelve - so this row addresses the picture the shipping page draws. The shutter was armed because recap came back FRAME-MOVED, not FRAME-EQUIV: under the previous bind (80ee6ea) js/40_render.js had moved (#421/#1009 soffit ribs on the underside of a deck) and its dealt seats painted differently, which is the verdict that asks for a camera rather than a re-key (#910). Re-keyed to `743887c` for #1015 without a second shutter: the shipped bytes under this row moved since 3fb2843 (js/13_mesh.js, js/20_level.js, js/40_render.js) and the arbiter painted this sector's seat from both trees in one harness and got back byte-identical frames - the verdict that says the record needs a re-key and no re-take is owed (#910).",
+      "note": "Re-taken off the deployed page for #1036 at build dd083a9: one page load and one DEV.boot per pose at ?dev=1&seed=60&boot=0 (boot=0 is load-bearing - without it the same load deals a second level, #1028), DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and re-encoded to colour type 2 through tools/png_rgb.js. Pose: the dealt spawn seat, camera left where the deal put it. The page it looked at was proved off the wire first - index.html and the eleven scripts its own index.html loads, twelve blobs, each sha256 equal to `git show dd083a9:<file>` and to this checkout, twelve for twelve - so this row addresses the picture the shipping page draws. The shutter was armed because recap came back FRAME-MOVED, not FRAME-EQUIV: the bind named 743887c and two of the twelve blobs had moved under it - js/13_mesh.js (the seam ceiling read on the face's own period, #983, shipped in v1.4.45) and js/20_level.js (the deck's authored tile brought down to 0.75 m, #952, merged after that release) - and the arbiter painted these seats from both trees and got frames that paint differently, which is the verdict that asks for a camera (#910). Against the frame this row replaces (dd083a9, 64190ac8, mean 60.4254), 131,264 px of 1,098,720 - 11.95% - clear the kept-pixel rule at -0.86 lumas each, 0/24,525/106,739 across the three bands, and the other 967,456 move -0.043 each. Mean 60.2849. The loads carried no audio output device, so SND.init's AudioContext returned before setting SND.ac and sampleRate was never readable off the page; this row carries the 44100 Hz its replaced row recorded, which is the instrument term and not a read (#404).",
       "staleByBuild": null,
-      "_keptPx": 267387,
-      "_keptPct": 24.34
+      "_keptPx": 131264,
+      "_keptPct": 11.95
     },
     {
       "file": "level2-abatoir",
-      "sha256": "eeb8d34040155c5e42e5e6589e7b2e0f2652c3c4b17d451fca0a3842bf390283",
+      "sha256": "43b9492f8b888538ac886f3346dca73adfddbc7ac1b1917770493e1c4867ba49",
       "replaces": {
-        "rev": "3fb2843",
-        "sha256": "e7d01b74df353851195a1a0e61f2ff128bc469edf2998ac97c4f35a374f23359",
-        "mean": 67.2505
+        "rev": "dd083a9",
+        "sha256": "eeb8d34040155c5e42e5e6589e7b2e0f2652c3c4b17d451fca0a3842bf390283",
+        "mean": 67.2738
       },
       "canvas": "1440x763",
       "origin": "https",
@@ -647,21 +683,21 @@
       "seed": "60",
       "level": 2,
       "layout": 2343219222,
-      "build": "743887c",
-      "at": "2026-12-09",
+      "build": "dd083a9",
+      "at": "2026-12-10",
       "sampleRate": 44100,
-      "note": "Re-taken off the deployed page for #1010 at build 3fb2843: one page load and one DEV.boot per pose, DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and the frame re-encoded to colour type 2 through tools/png_rgb.js. Pose: the dealt ABATOIR arrival seat, read back at (22.50, 13.50), heading 2.4228. The page the camera looked at was proved off the wire first - index.html and the eleven scripts its own index.html loads, twelve blobs, each sha256 equal to git show 3fb2843:<file> AND to this checkout, twelve for twelve - so this row addresses the picture the shipping page draws. The shutter was armed because recap came back FRAME-MOVED, not FRAME-EQUIV: under the previous bind (80ee6ea) js/40_render.js had moved (#421/#1009 soffit ribs on the underside of a deck) and its dealt seats painted differently, which is the verdict that asks for a camera rather than a re-key (#910). Re-taken for #1015 off the deploy of `743887c`: one page load, one DEV.boot, clock frozen, grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp. The twelve blobs that page serves sha256-matched this checkout twelve for twelve before the shutter, and the frame came back the picture the page already carries - so the record moved and no pixel did. 10 px of 1,098,720 differ from the bytes on the page (0.001%), mean 67.2738 unchanged.",
+      "note": "Re-taken off the deployed page for #1036 at build dd083a9: one page load and one DEV.boot per pose at ?dev=1&seed=60&boot=0 (boot=0 is load-bearing - without it the same load deals a second level, #1028), DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and re-encoded to colour type 2 through tools/png_rgb.js. Pose: ABATOIR CORE's arrival seat, camera left where the deal put it. The page it looked at was proved off the wire first - index.html and the eleven scripts its own index.html loads, twelve blobs, each sha256 equal to `git show dd083a9:<file>` and to this checkout, twelve for twelve - so this row addresses the picture the shipping page draws. The shutter was armed because recap came back FRAME-MOVED, not FRAME-EQUIV: the bind named 743887c and two of the twelve blobs had moved under it - js/13_mesh.js (the seam ceiling read on the face's own period, #983, shipped in v1.4.45) and js/20_level.js (the deck's authored tile brought down to 0.75 m, #952, merged after that release) - and the arbiter painted these seats from both trees and got frames that paint differently, which is the verdict that asks for a camera (#910). Against the frame this row replaces (dd083a9, eeb8d340, mean 67.2738), 128,073 px of 1,098,720 - 11.66% - clear the kept-pixel rule at +0.06 lumas each, 0/9,113/118,960 across the three bands, and the other 970,647 move -0.007 each. Mean 67.2750. The loads carried no audio output device, so SND.init's AudioContext returned before setting SND.ac and sampleRate was never readable off the page; this row carries the 44100 Hz its replaced row recorded, which is the instrument term and not a read (#404).",
       "staleByBuild": null,
-      "_keptPx": 165727,
-      "_keptPct": 15.08
+      "_keptPx": 128073,
+      "_keptPct": 11.66
     },
     {
       "file": "level2-abatoir-ceiling",
-      "sha256": "3d93f4a685fa00ae66611dbccdd8335c2fed24665127ff5b64c42523e3e8b27a",
+      "sha256": "98f6bbadeeeb40d4982ef1a48c7cafb753e80a5e98be6b7e172c58233be10a67",
       "replaces": {
-        "rev": "3fb2843",
-        "sha256": "2a9a31c2d01afaeb4a1d9c55bf26148551a4969b9de64df8bb864b7127bf98f3",
-        "mean": 64.0717
+        "rev": "dd083a9",
+        "sha256": "3d93f4a685fa00ae66611dbccdd8335c2fed24665127ff5b64c42523e3e8b27a",
+        "mean": 64.0494
       },
       "canvas": "1440x763",
       "origin": "https",
@@ -670,21 +706,21 @@
       "seed": "60",
       "level": 2,
       "layout": 2343219222,
-      "build": "743887c",
-      "at": "2026-12-09",
+      "build": "dd083a9",
+      "at": "2026-12-10",
       "sampleRate": 44100,
-      "note": "Re-taken off the deployed page for #1010 at build 3fb2843: one page load and one DEV.boot per pose, DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and the frame re-encoded to colour type 2 through tools/png_rgb.js. Pose: the same ABATOIR seat with the eye tilted up by DEV.cam P.x, P.y, undefined, P.ang, BH*0.25. The page the camera looked at was proved off the wire first - index.html and the eleven scripts its own index.html loads, twelve blobs, each sha256 equal to git show 3fb2843:<file> AND to this checkout, twelve for twelve - so this row addresses the picture the shipping page draws. The shutter was armed because recap came back FRAME-MOVED, not FRAME-EQUIV: under the previous bind (80ee6ea) js/40_render.js had moved (#421/#1009 soffit ribs on the underside of a deck) and its dealt seats painted differently, which is the verdict that asks for a camera rather than a re-key (#910). Re-taken for #1015 off the deploy of `743887c`: one page load, one DEV.boot, clock frozen, grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp. The twelve blobs that page serves sha256-matched this checkout twelve for twelve before the shutter, and the frame came back the picture the page already carries - so the record moved and no pixel did. 0 px of 1,098,720 differ from the bytes on the page, mean 64.0494 unchanged.",
+      "note": "Re-taken off the deployed page for #1036 at build dd083a9: one page load and one DEV.boot per pose at ?dev=1&seed=60&boot=0 (boot=0 is load-bearing - without it the same load deals a second level, #1028), DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and re-encoded to colour type 2 through tools/png_rgb.js. Pose: the same arrival seat, tilted up by BH*0.25 (DEV.cam(P.x, P.y, undefined, P.ang, BH*0.25)). The page it looked at was proved off the wire first - index.html and the eleven scripts its own index.html loads, twelve blobs, each sha256 equal to `git show dd083a9:<file>` and to this checkout, twelve for twelve - so this row addresses the picture the shipping page draws. The shutter was armed because recap came back FRAME-MOVED, not FRAME-EQUIV: the bind named 743887c and two of the twelve blobs had moved under it - js/13_mesh.js (the seam ceiling read on the face's own period, #983, shipped in v1.4.45) and js/20_level.js (the deck's authored tile brought down to 0.75 m, #952, merged after that release) - and the arbiter painted these seats from both trees and got frames that paint differently, which is the verdict that asks for a camera (#910). Against the frame this row replaces (dd083a9, 3d93f4a6, mean 64.0494), 12,805 px of 1,098,720 - 1.17% - clear the kept-pixel rule at -1.13 lumas each, 0/0/12,805 across the three bands, and the other 1,085,915 move -0.005 each. Mean 64.0318. The loads carried no audio output device, so SND.init's AudioContext returned before setting SND.ac and sampleRate was never readable off the page; this row carries the 44100 Hz its replaced row recorded, which is the instrument term and not a read (#404).",
       "staleByBuild": null,
-      "_keptPx": 222849,
-      "_keptPct": 20.28
+      "_keptPx": 12805,
+      "_keptPct": 1.17
     },
     {
       "file": "level3-stack",
-      "sha256": "1fa57ddcd055ca03d2be9b166bd7be83e095b63dbb2accaa2718278fd3eeb38e",
+      "sha256": "c0b119e7737bf36082c0958dec4d5a084da1eaa519b492ec2b5fda21cf79d30b",
       "replaces": {
-        "rev": "3fb2843",
-        "sha256": "d48e858457c41fdee6990b82efdf4cd867e0fe84ab0c0e2c23f5e34b2289a074",
-        "mean": 72.7957
+        "rev": "dd083a9",
+        "sha256": "1fa57ddcd055ca03d2be9b166bd7be83e095b63dbb2accaa2718278fd3eeb38e",
+        "mean": 72.7961
       },
       "canvas": "1440x763",
       "origin": "https",
@@ -693,13 +729,13 @@
       "seed": "60",
       "level": 3,
       "layout": 3132488476,
-      "build": "743887c",
-      "at": "2026-12-09",
+      "build": "dd083a9",
+      "at": "2026-12-10",
       "sampleRate": 44100,
-      "note": "Re-taken off the deployed page for #1010 at build 3fb2843: one page load and one DEV.boot per pose, DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and the frame re-encoded to colour type 2 through tools/png_rgb.js. Pose: the dealt arrival seat of the authored two-storey level, read back at (1.50, 2.50), heading 0.8761. The page the camera looked at was proved off the wire first - index.html and the eleven scripts its own index.html loads, twelve blobs, each sha256 equal to git show 3fb2843:<file> AND to this checkout, twelve for twelve - so this row addresses the picture the shipping page draws. The shutter was armed because recap came back FRAME-MOVED, not FRAME-EQUIV: under the previous bind (80ee6ea) js/40_render.js had moved (#421/#1009 soffit ribs on the underside of a deck) and its dealt seats painted differently, which is the verdict that asks for a camera rather than a re-key (#910). Re-keyed to `743887c` for #1015 without a second shutter: the shipped bytes under this row moved since 3fb2843 (js/13_mesh.js, js/20_level.js, js/40_render.js) and the arbiter painted this sector's seat from both trees in one harness and got back byte-identical frames - the verdict that says the record needs a re-key and no re-take is owed (#910).",
+      "note": "Re-taken off the deployed page for #1036 at build dd083a9: one page load and one DEV.boot per pose at ?dev=1&seed=60&boot=0 (boot=0 is load-bearing - without it the same load deals a second level, #1028), DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and re-encoded to colour type 2 through tools/png_rgb.js. Pose: THE STACK's own spawn seat, camera left where the deal put it. The page it looked at was proved off the wire first - index.html and the eleven scripts its own index.html loads, twelve blobs, each sha256 equal to `git show dd083a9:<file>` and to this checkout, twelve for twelve - so this row addresses the picture the shipping page draws. The shutter was armed because recap came back FRAME-MOVED, not FRAME-EQUIV: the bind named 743887c and two of the twelve blobs had moved under it - js/13_mesh.js (the seam ceiling read on the face's own period, #983, shipped in v1.4.45) and js/20_level.js (the deck's authored tile brought down to 0.75 m, #952, merged after that release) - and the arbiter painted these seats from both trees and got frames that paint differently, which is the verdict that asks for a camera (#910). Against the frame this row replaces (dd083a9, 1fa57ddc, mean 72.7961), 551 px of 1,098,720 - 0.05% - clear the kept-pixel rule at +1.25 lumas each, 0/18/533 across the three bands, and the other 1,098,169 move +0.000 each. Mean 72.7972. The loads carried no audio output device, so SND.init's AudioContext returned before setting SND.ac and sampleRate was never readable off the page; this row carries the 44100 Hz its replaced row recorded, which is the instrument term and not a read (#404).",
       "staleByBuild": null,
-      "_keptPx": 322995,
-      "_keptPct": 29.4
+      "_keptPx": 551,
+      "_keptPct": 0.05
     }
   ]
 }
