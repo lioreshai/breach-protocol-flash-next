@@ -6517,8 +6517,16 @@ function genLevel(li) {
 
          Nothing here moves a room that already stands structure: `gotHere` is set by both members above,
          so this clause runs only in a room the pass would otherwise leave untouched. It draws no RNG, so
-         no prop, lamp, enemy or seat moves, and it adds no CELL - the flat senses of `flatparity` flatten
-         `fz` and therefore stay main's bytes." */
+         no prop, lamp, enemy or seat moves.
+
+         SCOPE THIS SENTENCE BEFORE READING THE CLAUSE BELOW IT. THE TREAD adds no CELL - it moves one floor
+         up by one quantum and writes no `cell`, and the FLAT senses of `flatparity` flatten `fz`, so a tread
+         alone leaves those two hashes at the recorded bytes (that is what the tread pass measured). THE
+         WALL OFFERED BELOW IS NOT THAT MEMBER: a rank writes `cell` where open floor was, and flattening
+         does not remove a cell, it removes a BAND. So where this pass stands a wall, `flatparity`'s PARITY
+         and LOCK senses re-key and their frame means move by tenths, while DEALT - the level as DEALT, at a
+         seat chosen from the grid - holds all four bytes, and the row's delivered-light sums are unmoved,
+         which is the census that says no lamp, no seat and no deal moved underneath the new face." */
       /* A ROOM THE CHEAP MEMBER ALSO FAILED IN ASKS THE WALL, ON DECK THE PIER WAS REFUSED (#631's third
          criterion, and the room census that names it). A census of the dealt grid at this head says three
          rooms on the shipped seed stand NOTHING - ARCHIVE 6x8 at 2,4, RING TRANSPORT 7x5 at 17,16, ABATOIR
