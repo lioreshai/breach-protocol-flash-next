@@ -9473,7 +9473,7 @@ if (MODE === 'mip') {
          arithmetic on that frame at all, which is the vacuity this row cannot survive. */
       ck: ck };
   };
-  let bad = 0, bandBad = 0, spBad = 0, magBad = 0, magPx = 0, fanBad = 0, combBad = 0, resBad = 0;
+  let bad = 0, bandBad = 0, spBad = 0, magBad = 0, magPx = 0, fanBad = 0, combBad = 0, combFig = 0, resBad = 0;
   /* #952's grazing-deck figures, RE-DERIVED from THIS row's own shipped column on this tree (SEED 12345,
      the probe's own longest-sight-line seat pitched to 0): 31 / 31 / 45 / 39, against a coarse-share-off
      control of 36 / 38 / 53 / 46 and a textureless deck of 19 / 18 / 19 / 17 - all three columns read in
@@ -9784,16 +9784,29 @@ if (MODE === 'mip') {
     const cbReach = cbWas !== 0 && cbD.floor > 0 && cbShip.ck !== cbOff.ck;
     const cbClean = cbBack.ck === cbShip.ck;
     if (!cbReach || !cbClean) combBad++;
-    /* THE DEBT, reported. `FLOOR_ACCEPT` is this row's own shipped figure rounded up to the point, taken
-       from the run that wrote this comment, and CEIL_REG is the same +-4 wobble allowance the ceiling fan
-       clause uses - one point past the +-3 cross-process wobble #19 records for this metric. A deck whose
-       grazing streak rises past it is a deck that combed further than this build was accepted at, which
-       is what the row exists to see; it is gated under STRICT only, because the strings themselves are a
-       picture debt this figure prices only in part. The control cannot reach this figure by being better:
-       it reaches it by switching the fetch off, and the row prints the delta so nobody reads it as one. */
+    /* #952 THE FIGURE, GATED - and what gating it does and does not buy.
+       `FLOOR_ACCEPT` is this row's own shipped column and CEIL_REG is the ceiling fan's own +-4 allowance,
+       one point past the +-3 cross-process wobble #19 records for this metric, so the shipped arm holds
+       with margin 4 on every level and the clause cannot fire on run noise. It used to count only under
+       STRICT=1, which CI never sets (roster.js's env census classes STRICT as B - debt promotion), so
+       for the whole of its life this figure has been PRINTED and never RUN: a build whose deck combed
+       further than the look above was accepted at printed `KNOWN` and exited 0 out of ci.yml's blocking
+       mip step. That gap is #952's "a floor that combs into strings is a printout, not a red row", and it
+       is closed here: the clause now feeds `combFig`, which feeds both the verdict sentence and the exit
+       code, the same shape the ceiling fan's accepted-look clause already has.
+
+       WHAT IT PRICES, stated because the wording must not oversell it. The floor streak measures how much
+       ANTI-ALIASING the coarse share is doing, not how many strings the deck shows - #952's own A/B proves
+       the sign is inverted, since `GNDFA = 0` removes the strings AND raises this figure 16-30 % (the
+       share-off column on the row below is the HIGHER number on all four levels). So the gate is
+       falsifiable in the direction that matters - a fetch that stops averaging a minified deck goes red -
+       and it is NOT a claim that the comb is gone or watched. The strings at the seat this row names stay
+       a reported picture debt, printed on every level row and named in the verdict line, and Product's
+       2026-11-29 disposition funds no further fetch constant on this arithmetic. Both halves of that
+       sentence are load-bearing: a green `combFig` is an anti-aliasing floor holding, never "no strings". */
     const cbSeat = run('({x:P.x,y:P.y,a:P.ang})');
     const cbOk = cbShip.streakF <= FLOOR_ACCEPT[li] + CEIL_REG;
-    if (!cbOk && process.env.STRICT) combBad++;
+    if (!cbOk) combFig++;
     /* TEETH, printed. The figure is only worth what its distance from the control is worth, so the row prints
        that distance instead of leaving it in a comment: how far the NEGATIVE CONTROL still sits above the
        accepted ceiling. It is not a gate - the gate on this term is REACH, and the picture figure is a debt
@@ -9803,11 +9816,12 @@ if (MODE === 'mip') {
     const cbTeeth = cbOff.streakF - (FLOOR_ACCEPT[li] + CEIL_REG);
     console.log(`         grazing deck  floor streak ${cbShip.streakF.toFixed(0)} (share off ${cbOff.streakF.toFixed(0)} `
       + `${cbOff.streakF > cbShip.streakF ? '+' : ''}${(100 * (cbOff.streakF / cbShip.streakF - 1)).toFixed(0)}%, mush ${cbMush.streakF.toFixed(0)})`
-      + `  seat ${cbSeat.x.toFixed(2)},${cbSeat.y.toFixed(2)} heading ${cbSeat.a.toFixed(2)} pitch ${CB_PITCH}  accepted <=${FLOOR_ACCEPT[li]}+${CEIL_REG} ${cbOk ? (process.env.STRICT ? 'ok' : 'reported, not gated') : (process.env.STRICT ? 'FAIL past the recorded figure' : 'KNOWN past the recorded figure (STRICT gates)')}`
+      + `  seat ${cbSeat.x.toFixed(2)},${cbSeat.y.toFixed(2)} heading ${cbSeat.a.toFixed(2)} pitch ${CB_PITCH}  accepted <=${FLOOR_ACCEPT[li]}+${CEIL_REG} ${cbOk ? 'GATED ok' : 'FAIL REGRESSED past the accepted look'}`
       + `  control clears the figure by ${cbTeeth >= 0 ? '+' : ''}${cbTeeth.toFixed(0)}${cbTeeth > 0 ? '' : '  FAIL the negative control reaches UNDER the figure - it is no longer falsifiable, re-derive FLOOR_ACCEPT from this run\'s shipped column'}`
       + `\n         ${cbD.floor} px of the DECK differ, max ${cbD.mx.toFixed(1)} luma  frame ${cbShip.ck === cbOff.ck ? 'UNCHANGED' : 'MOVED'}  off-on-off ${cbClean ? 'restores the shipped byte' : 'FAIL arm leaks state'}`
       + `  ${cbReach ? 'ok the coarse share reaches this seat (the strings are the share\'s, not the walk\'s: GWALK ships at 1)'
-        : `FAIL vacuous: switching the coarse share off moved ${cbD.floor} deck pixel(s) on a seat pitched to ${CB_PITCH} - the term is gone from both copies of the ground pixel body`}`);
+        : `FAIL vacuous: switching the coarse share off moved ${cbD.floor} deck pixel(s) on a seat pitched to ${CB_PITCH} - the term is gone from both copies of the ground pixel body`}
+         #952 debt: the comb at this seat is UNWATCHED - the gated figure above prices the share's anti-aliasing, whose sign against the strings is INVERTED (share off = fewer strings, higher figure), so this row going green says nothing about the strings at all`);
   }
   /* CAMPAIGN-WIDE VACUITY. The per-level clause above can legitimately find a seat with no magnified
      ceiling pixel in frame; what no seat in the campaign can do is move NO pixel anywhere. 0 across all
@@ -9981,13 +9995,15 @@ if (MODE === 'mip') {
     + (spBad ? `  + FAIL: ${spBad} level(s) whose SPACING ARM moved the wrong frames` :
       `  | spacing arm ${+(process.env.SPACING || 4)}x: not a lever on the ceiling fan (reporting; SPACING=1 is the sabotage)`)
     + (combBad ? `  + FAIL: ${combBad} level(s) where the GRAZING DECK row could not see the coarse share, or could not switch it back off (#952)` :
-      `  | grazing deck #952: the deck's strings are the graded blend's coarse share, priced at the four seats above and reported, not gated - GNDFA=0 is the arm that removes them and the fetch's work with them`));
+      `  | grazing deck #952: the deck's strings are the graded blend's coarse share, not the mip walk (GWALK ships at 1) - GNDFA=0 removes them along with the fetch's work`)
+    + (combFig ? `  + FAIL: ${combFig} level(s) whose GRAZING DECK floor streak rose past the accepted look (${FLOOR_ACCEPT.join('/')} +${CEIL_REG}): the coarse share stopped anti-aliasing a minified deck (#952)` :
+      `  | grazing deck figure #952 GATED at ${FLOOR_ACCEPT.join('/')} +${CEIL_REG} - an ANTI-ALIASING floor, promoted out of STRICT by this change; the strings themselves are a picture debt this figure cannot see (its sign against the comb is inverted) and stay named on every level row`));
   /* #980 REVIEW: `resBad` has to reach this expression, not just the string above - exactly the #496 bug
      one counter later. The per-band residual's verdict is a SUBTRACTION, so its only teeth are its
      control; a control that stops being a control while the smoothness floor stays happy printed
      `control FAIL` on every row, the verdict named 4 failing levels, and the process exited 0 - a silent
      green in ci.yml's mip step. Proven by sabotage in one tree on this head (see the PR body). */
-  process.exit(bad || fanBad || bandBad || resBad || spBad || magBad || combBad || !magVac || !markOk || !fetchOk ? 1 : 0);
+  process.exit(bad || fanBad || bandBad || resBad || spBad || magBad || combBad || combFig || !magVac || !markOk || !fetchOk ? 1 : 0);
 }
 
 if (MODE === 'exposure') {
