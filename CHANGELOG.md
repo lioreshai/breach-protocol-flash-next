@@ -1,5 +1,44 @@
 # Changelog
 
+## [v1.4.46] - 2026-12-11
+
+### Changed
+
+- **The floor under you reads as built stone, not as a grey wash** (#952, PRs #1037, #1039). On the
+  three generated sectors - ARCHIVE SUBLEVEL, RING TRANSPORT and ABATOIR CORE - the deck's texture sheet
+  now repeats every 0.75 m instead of every 1.15 m, which puts a flagstone at about a quarter of a metre
+  and its grain under a decimetre. Close to you the deck resolves into separate rounded stones with a lit
+  lip between them as you walk, instead of one smeared plane with a rounding inside it; far down a sight
+  line it is still a wash, which is the distance fade doing its job rather than the old blur. The finale,
+  THE STACK, keeps the sheet it has always had: the finer spacing was measured at that deck's own
+  grazing seat and made it worse, so its spacing is now written down on the authored level at the value
+  it already rendered at instead of being inherited from the renderer - that sector draws the same
+  picture it drew before, by declaration rather than by accident.
+
+- **A room the generator left empty now has a wall across it with a doorway you walk through**
+  (#631, PR #1041). Where a room would otherwise take no structure at all, the generator now deals its
+  one-step tread first, exactly as before, and then stands a solid line with one opening in it on a
+  crossing the room reaches *past* that step. Coming down a room's axis you now step up over the lip and
+  through the doorway behind it, so the room reads as two spaces with a way onward instead of one long
+  box you can see straight through - and neither member erases the other from view. On the shipped seed
+  this stands three such walls in RING TRANSPORT where there was one, and ARCHIVE SUBLEVEL and ABATOIR
+  CORE each keep the one they already had. The wall is never asked for in the room you wake in, and it
+  will not write rock through a cell a wall-mounted lamp already owns.
+
+- **The front page's screenshots are photographed off the build that serves** (#1036, PR #1040). Six of
+  the eight frames now show the finer deck; the record under them names the exact build those pixels came
+  from, so the byte claim the page makes is true of the page you are looking at.
+
+### Still open
+
+- Looking along a dark deck still combs it into thin dark strings (#952). One more explanation for them
+  was measured this cycle - reading the middle of the strip a minified floor pixel covers, not just its
+  two ends - and it came back null, so the strings are not that under-sampling (#1044), and the row that
+  prices them had drifted below its own negative control until that was re-read (#1043). The question now
+  is the blend's weight, which earlier takes showed also carries the deck's anti-aliasing.
+- A wall you walk along still reads as a fence of vertical strings rather than masonry (#1042), and a
+  hostile at the very edge of your vision still smears as he leaves the frame (#983).
+
 ## [v1.4.45] - 2026-12-10
 
 ### Fixed
