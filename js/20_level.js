@@ -6240,7 +6240,51 @@ function genLevel(li) {
            authored HEIGHT, so unwinding it means putting the quanta back, not clearing a cell. */
         const seat0 = ((P.y | 0) * N) + (P.x | 0);
         const wasReach = low ? bfsReach(cell, fzTry, N, seat0, vbTry, featTry) : null;
-        const wrote = [];
+        const wrote = [], wroteCell = [];
+        /* WHICH CELL OF A LOW LINE IS THE OPENING (#631, the half of the issue the tread could not pay).
+           A one-quantum break is air over a step, so it has no jamb FACE: `frameGap` looks for a gap between
+           two SOLID cells and in a low line it never finds one, which is why every arrival room kept showing
+           a lip in the deck where the issue asks for a doorway you walk through. Standing the two cells that
+           FLANK the line's opening is the cheap member - two columns, not a rank - and the opening stays air
+           at its own floor so the frame has jambs to sit on.
+           THE CHOICE COMES BEFORE THE WRITE, and that order is the whole reason this carrier places where the
+           last three cycles could not make it. `ringOpen` - the stranding proof a column needs - demands
+           every neighbour be floor AT THE DATUM. Stand the line first and the two cells flanking the gap are
+           the treads that same loop has just raised by a quantum, so the member poisons the proof of its own
+           jambs and the choice reads `doorK = -1` in six candidates over four sectors. Proving them against
+           the grid as it was BEFORE this pass touches it is both correct (it is the grid `bfsReach` below is
+           compared against) and the only version of the question that has an answer.
+           The opening is asked for in the same order `tryWall` asks: nearest first to the cell `gapAt` names
+           - the one the wake view reaches in the room you wake in, the room's centre elsewhere - so this
+           moves no dice and relocates no prop, lamp, enemy or seat. Cells the pass may not spend (a shot
+           run, a feature's approach, an authored height, a prop, a wall) are refused here exactly as the
+           loop refuses them further down, and the two jambs additionally need `ringOpen`, because unlike a
+           tread a jamb DELETES a walkable cell. */
+        let doorK = -1;
+        if (low) {
+          const spendable = (x, y, needRing) => {
+            if (x < 1 || y < 1 || x >= N - 1 || y >= N - 1) return false;
+            const j = y * N + x;
+            if (cell[j] || fzTry[j] !== 0 || shotRun[j] || occupied[j] || featTry[j] !== FEAT_NONE) return false;
+            for (let d = 0; d < 4; d++) {
+              const j2 = (y + DIRY[d]) * N + x + DIRX[d];
+              if (j2 >= 0 && j2 < N * N && featTry[j2] !== FEAT_NONE) return false;
+            }
+            return !needRing || ringOpen(x, y);
+          };
+          const want0 = gapAt(r, alongX, pos, inRoom, seatAng);
+          const ks = [];
+          for (let k = 1; k < span - 2; k++) ks.push(k);
+          ks.sort((a, b) => Math.abs(a - want0) - Math.abs(b - want0) || a - b);
+          for (const k of ks) {
+            const gx = alongX ? pos : r.x + k, gy = alongX ? r.y + k : pos;
+            if (!spendable(gx, gy, 0)) continue;                    // the opening is air the pass may spend
+            const jx = alongX ? pos : r.x + k - 1, jy = alongX ? r.y + k - 1 : pos;
+            const kx = alongX ? pos : r.x + k + 1, ky = alongX ? r.y + k + 1 : pos;
+            if (!spendable(jx, jy, 1) || !spendable(kx, ky, 1)) continue;   // wall must carry past on BOTH sides
+            doorK = k; break;
+          }
+        }
         for (let k = phase; k < span - 1; k += low ? 1 : 2) {
           const x = alongX ? pos : r.x + k, y = alongX ? r.y + k : pos;
           if (x < 1 || y < 1 || x >= N - 1 || y >= N - 1) continue;
@@ -6270,7 +6314,14 @@ function genLevel(li) {
           /* A TREAD AND A COLUMN ARE PROVED APART, because they strand apart: a column deletes a cell, a
              tread moves one. `treadOk` is that proof and it is the only difference between the two
              branches of this loop - see the clause above it. */
-          if (!(low ? treadOk(x, y) : ringOpen(x, y))) continue;     // the stranding proof, not a hope
+          /* The four cells of the doorway are proved by the choice above, not again here: a jamb is a SOLID
+             neighbour by definition so `treadOk` would refuse the tread standing beside it, and the two cells
+             outside the jambs keep the tread line continuous up to the doorway - that continuity is the
+             `bfsReach` pair's job to catch if it strands anything, same as every other cell of this line. */
+          const isJamb = low && doorK >= 0 && (k === doorK - 1 || k === doorK + 1);
+          const isGap = low && doorK >= 0 && k === doorK;
+          const byJamb = low && doorK >= 0 && (k === doorK - 2 || k === doorK + 2);
+          if (!(isJamb || isGap || byJamb || (low ? treadOk(x, y) : ringOpen(x, y)))) continue;
           /* THE PIER WEARS THE ROOM'S MINORITY FACE, NOT ITS PRIMARY ONE. #369's family rule is that a
              surface standing in the SAME cladding as the wall behind it does not read as a surface, which is
              why `pickWallTex` deals a room's faces 78% `cfgL.wall` / 22% `cfgL.wall2`. A pier written
@@ -6332,7 +6383,9 @@ function genLevel(li) {
              band (figures on #631); it also converts authored HEIGHT into CELLS, which `flatparity`'s flat
              senses cannot see in a tread and do see in a column, so it would re-key the L0 PARITY and L0
              LOCK references. No reference is re-recorded by this head because no byte moves. */
-          if (low) { fzTry[i] = fzTry[i] + 1; wrote.push(i); }
+          if (isGap) continue;                     // the opening stays air, at the floor it already has
+          if (isJamb) { cell[i] = cfgL.wall2; wroteCell.push(i); }
+          else if (low) { fzTry[i] = fzTry[i] + 1; wrote.push(i); }
           else cell[i] = cfgL.wall2;
           placed++; got++;
         }
@@ -6342,12 +6395,14 @@ function genLevel(li) {
            as a run: if the continuous step would strand any cell that was reachable from the seat before
            it was authored, the quanta go back and this candidate is refused like any other. `placed` is
            given back with them, because `placed` is what says a `linkBoundaries()` is owed. */
-        if (low && wrote.length) {
+        if (low && (wrote.length || wroteCell.length)) {
           const nowReach = bfsReach(cell, fzTry, N, seat0, vbTry, featTry);
           for (let c = 0; c < N * N; c++) {
             if (wasReach[c] < 0 || nowReach[c] >= 0 || cell[c] !== 0) continue;
             for (const w of wrote) fzTry[w] = 0;
-            placed -= wrote.length; got -= wrote.length;
+            for (const w of wroteCell) cell[w] = 0;
+            placed -= wrote.length + wroteCell.length;
+            got -= wrote.length + wroteCell.length;
             return 0;
           }
         }
