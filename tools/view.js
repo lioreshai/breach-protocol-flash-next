@@ -24897,6 +24897,114 @@ if (MODE === 'stats') {
     if (!okD) { console.log('STATS FAILED #983: the ceiling engaged but moved no pixel, so the arm is not in the build being measured'); process.exit(1); }
   }
 
+  /* #983 THE HEADING SWEEP AND THE SILHOUETTE AUDIT, CENSUS=1 - criteria 1, 2 and 3 of the edge smear: one
+     seat, one body held still, the camera turned through a full compass.
+       WHY AN AUDIT AND NOT ANOTHER SCREENSHOT: cull proves a body is not missed and not drawn wholly off
+     screen, and livecap's figure-ground rows charge his silhouette at 10 m and centre frame. Neither asks
+     the filed question - do his pixels stay inside the volume his OWN authored geometry occupies when he is
+     beside the frustum. So this turns one held-still body through 36 headings at one fixed seat and asks it,
+     of the pixels, in both arms of the half-on reject: shipped, and armed off by MESH.setEdgeReject(false)
+     - the bytes of the head before the clause, the same A/B shape setCullBack and setFaceGate use. An
+     identical pair would say so plainly instead of reading as a before/after.
+       THE ORACLE ASKS THE PIXEL, the way #959's does. This renderer's inverse projection puts the world
+       point a pixel came from at  cam + dz*(dir + plane*c)  horizontally and  eyeZ - (y - horizon)*dz/BH
+       in altitude. A pixel the body owns must resolve INSIDE the volume his model publishes: spanFor(kind).r
+       times scale in plan (the WIDEST authored vertex, so an outstretched arm is inside it) and span.y0..y1
+       times scale above his feet, plus PAD for the pose bucket. A sheet magnified out of a grazing flank
+       resolves metres outside a body half a metre wide. Nothing here reads the reject's arithmetic, so the
+       clause cannot satisfy the row by agreeing with itself, and the bound is generous - it under-reports
+       (a pixel inside his volume but outside his true silhouette is not billed) and cannot over-report.
+       That is why a correctly drawn body, centred or at the edge, cannot trip it. */
+  if (process.env.CENSUS) {
+    const H = run(`(function(){
+      if (typeof MESH.setEdgeReject !== 'function') return {absent: 'MESH.setEdgeReject is not in this build'};
+      if (!COV || COV.length !== BW * BH) COV = new Uint8Array(BW * BH);
+      startLevel(2, true);
+      for (const e of ENEMIES) { e.state = 'sleep'; e.alert = false; e.movingAmt = 0; e.anim = 0; e.air = false; }
+      const e0 = ENEMIES[0];
+      if (!e0) return {none: 'no enemy on this level'};
+      const keep = ENEMIES.slice(), o = {x: e0.x, y: e0.y, z: e0.z, ang: e0.ang};
+      ENEMIES.length = 0; ENEMIES.push(e0);
+      const sx0 = P.x, sy0 = P.y, sa = P.ang;                  // ONE seat, all 36 headings
+      let bx = sx0 + Math.cos(sa) * 4, by = sy0 + Math.sin(sa) * 4;
+      for (let s = 0; s < 8 && isSolid(bx, by); s++) { bx = sx0 + Math.cos(sa) * (4 - 0.4 * s); by = sy0 + Math.sin(sa) * (4 - 0.4 * s); }
+      e0.x = bx; e0.y = by; e0.z = floorAt(bx, by); e0.die = 0; e0.ang = sa + Math.PI;
+      const sp = MESH.spanFor(e0.kind), r = sp.r * e0.scale, PAD = 0.2;
+      const z0 = sp.y0 * e0.scale, z1 = sp.y1 * e0.scale, N = 36, rows = [];
+      for (let k = 0; k < N; k++) {
+        P.x = sx0; P.y = sy0; P.vx = P.vy = 0; P.bob = 0; P.kick = 0; P.pitch = 0;
+        P.ang = sa + k * 2 * Math.PI / N;                      // the camera turns, the body does not
+        const shot = (rej) => {
+          MESH.setEdgeReject(rej); MESH.setEdgeCensus(true);
+          const t0 = Date.now(); renderWorld(); const ms = Date.now() - t0;
+          const c = MESH.edgeCensus();
+          return {cov: COV.slice(), zb: zbuf.slice(), ms: ms, rej: c.rej, seen: c.seen};
+        };
+        const A = shot(true), B = shot(false);                 // shipped, then the clause armed off
+        MESH.setEdgeReject(true); MESH.setEdgeCensus(false);
+        const audit = (f, bx, by) => {
+          let n = 0, out = 0;
+          for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
+            const i = y * BW + x;
+            if (f.cov[i] !== 1) continue;
+            n++;
+            const dz = f.zb[i];
+            if (!(dz > 0) || !(dz < 1e8)) { out++; continue; }  // stamped with no depth is not his pixel
+            const c = x * 2 / BW - 1;
+            const wx = camX + dz * (dirX + planeX * c), wy = camY + dz * (dirY + planeY * c);
+            const wz = eyeZ - ((y - horizon) / BH) * dz;
+            if (Math.abs(wx - bx) > r + PAD || Math.abs(wy - by) > r + PAD) out++;
+            else if (wz < e0.z + z0 - PAD || wz > e0.z + z1 + PAD) out++;
+          }
+          return {n: n, out: out};
+        };
+        const a = audit(A, e0.x, e0.y), b = audit(B, e0.x, e0.y);
+        /* THE SABOTAGE, RUN IN THE SAME TREE (AGENTS.md). The audit is pointed at a volume one metre to the
+           side of where the body actually stands, and the SHIPPED frame's own pixels are billed against it.
+           Every one of them must be outside. That is what makes this row's zero a measurement: the same
+           audit, the same pixels, a volume a metre wrong, and it fires. A row whose only red case is a live
+           defect is a row that goes quietly inert the day the defect is fixed. */
+        const perp = {x: -Math.sin(P.ang), y: Math.cos(P.ang)};
+        const sab = audit(A, e0.x + perp.x, e0.y + perp.y);
+        let armOnly = 0;
+        for (let i = 0; i < A.cov.length; i++) if (B.cov[i] === 1 && A.cov[i] !== 1) armOnly++;
+        rows.push({deg: Math.round(k * 360 / N) % 360, body: a.n, arm: armOnly, out: b.out, outOn: a.out,
+          sab: sab.out, rej: A.rej, seen: A.seen, tA: A.ms, tB: B.ms});
+      }
+      P.x = sx0; P.y = sy0; P.ang = sa;
+      e0.x = o.x; e0.y = o.y; e0.z = o.z; e0.ang = o.ang;
+      ENEMIES.length = 0; for (const q of keep) ENEMIES.push(q);
+      COV = null;
+      const med = (arr) => arr.slice().sort((u, v) => u - v)[(arr.length / 2) | 0];
+      return {rows: rows, kind: e0.kind, r: +r.toFixed(3), d: +Math.hypot(bx - sx0, by - sy0).toFixed(2),
+        medOn: med(rows.map(q => q.tA)), medOff: med(rows.map(q => q.tB))};
+    })()`);
+    const noB = !H || !!H.absent || !!H.none;
+    const R = noB ? [] : H.rows, N = R.length;
+    const sum = f => R.reduce((s, q) => s + f(q), 0);
+    const bodyTot = sum(q => q.body), armTot = sum(q => q.arm);
+    const outTot = sum(q => q.out), outOnTot = sum(q => q.outOn);
+    const rejTot = sum(q => q.rej), seenTot = sum(q => q.seen);
+    const okAlive = !noB && bodyTot > 0;
+    const okShip = okAlive && outOnTot === 0;                    // criterion 1, at every heading
+    const okTeeth = okAlive && sum(q => q.sab) > 0;              // the audit FIRES when the envelope is wrong
+    const okCost = okAlive && rejTot > 0;                        // criterion 3: it removes draws, never adds
+    const okSweep = okShip && okTeeth && okCost;
+    console.log((okSweep ? '  ok   ' : '  FAIL ') + 'a held-still body stays inside the volume his own model publishes, through a full compass (#983)'
+      + (noB ? ': ' + (H ? (H.absent || H.none) : 'the sweep did not run')
+        : ': ' + N + ' headings, one seat, one ' + H.kind + ' held ' + H.d + ' m along the view axis, published plan radius ' + H.r + ' m; '
+          + bodyTot + ' body px shipped, ' + outOnTot + ' of them resolving OUTSIDE that volume'
+          + '; with the half-on reject armed off the same deal delivers ' + armTot + ' px the shipped frame does not have, '
+          + outTot + ' of them resolving outside it; pointed a metre off the body on purpose the SAME pixels '
+          + 'bill ' + sum(q => q.sab) + ', so the zero above is a measurement and not an inert audit; the clause refused '
+          + rejTot + ' of ' + seenTot + ' body draws, median frame ' + H.medOn + ' ms shipped against ' + H.medOff + ' ms without it'));
+    if (!noB) console.log('       ' + R.filter(q => q.body || q.out).map(q => q.deg + '\u00b0 ' + q.body + 'px' + (q.out ? ' OFF-OUT' + q.out : '') + (q.outOn ? ' SHIP-OUT' + q.outOn : '') + (q.rej ? ' rej' + q.rej : '')).join(' '));
+    if (noB || !okAlive) { console.log('STATS FAILED #983: the heading sweep delivered no body pixels - it is measuring nothing'); process.exit(1); }
+    if (!okShip) { console.log('STATS FAILED #983: ' + outOnTot + ' body pixels resolve outside the volume his own model publishes, at ' + R.filter(q => q.outOn > 0).map(q => q.deg + '\u00b0').join(',') + ' - the smear is in the shipped build'); process.exit(1); }
+    if (!okTeeth) { console.log('STATS FAILED #983: the audit billed nothing even against a volume a metre off the body - it cannot see a pixel, so the zero above means nothing'); process.exit(1); }
+    if (!okCost) { console.log('STATS FAILED #983: the reject refused no draw at any heading - it is not narrowing anything'); process.exit(1); }
+  }
+
   console.log('--- materials ---');
   run('');
   const mats = run('WALLS.map((t,i)=>["W"+(i+1),t]).concat(Object.entries(FLOORS).map(([k,t])=>["F"+k,t]),Object.entries(CEILS).map(([k,t])=>["C"+k,t]));');

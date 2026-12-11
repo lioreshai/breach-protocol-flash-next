@@ -302,6 +302,14 @@ const MESH = (function () {
      predictable branch and nothing per pixel. */
   let FGON = true, FCS = null;
   const newFcs = () => ({ faces: 0, engaged: 0, pxUng: 0 });
+  /* #983 THE HALF-ON REJECT and its census, the same pair of registers for the same reason: the row that has
+     to show the reject FAILING needs the head-before's bytes without deleting the measurement. ERJ is true
+     in play and nothing in the shipped build calls the setter; ECS is null in play, so a BODY draw carries
+     one predictable false branch. seen counts the BODY draws that reached the half-on test (tYc > 0.12) and
+     rej the ones it refuses, so criterion 3 - "shown to remove draws, not add them" - is asked of the build
+     instead of argued. ALLOCATED by the arm only, so play pays neither arrays nor counters. */
+  let ERJ = true, ECS = null;
+  const newEcs = () => ({ seen: 0, rej: 0 });
   const newCen = () => ({ tris: [0, 0], proj: [0, 0], del: [0, 0], lostBody: [0, 0], lostWorld: [0, 0], culled: [0, 0] });
   let ALPHA = 1, FLASH = 0, TINT = null;               // per-draw terms the enemy list carries
   let EMIS = false, DIM = 0, EM = null;                // the light-exempt registers: entry-wide, per-vertex
@@ -2689,7 +2697,9 @@ const MESH = (function () {
       const half = (BW * 0.5) * (hwT / tYn);
       const xlo = sx - half, xhi = sx + half;
       const onPx = Math.min(BW, xhi) - Math.max(0, xlo);
-      if (onPx > 0 && onPx < 0.5 * (xhi - xlo) && onPx < 0.5 * BW) return;
+      const halfOn = onPx > 0 && onPx < 0.5 * (xhi - xlo) && onPx < 0.5 * BW;
+      if (ECS) { ECS.seen++; if (halfOn) ECS.rej++; }        // probe-only: nothing in play reads ECS
+      if (halfOn && ERJ) return;
     }
     /* The pose comes AFTER the cull, for the reason AGENTS.md already states about rigs: work done
        for a body nobody sees is not free. A corpse topples about the contact line its own yaw points
@@ -3182,6 +3192,12 @@ const MESH = (function () {
     setFaceGate: v => { FGON = !!v; return FGON; },
     setFaceCensus: v => { FCS = v ? newFcs() : null; return !!v; },
     faceCensus: () => FCS,
+    /* #983 probe-only, setFaceGate's shape for the half-on reject: setEdgeReject(false) is the arm of the
+       build BEFORE the clause - it computes the same test and does not act on it - and setEdgeCensus(true)
+       counts the BODY draws that reached it and how many it refused. Neither register is read in play. */
+    setEdgeReject: v => { ERJ = !!v; return ERJ; },
+    setEdgeCensus: v => { ECS = v ? newEcs() : null; return !!v; },
+    edgeCensus: () => ECS,
     setCullBack: v => { BFC = !!v; return BFC; },
     setWRaw: v => { WRAW = !!v; return WRAW; },          // probe-only (#186): make the key serve nothing
     setHands: v => { VHANDS = !!v; WEPO.clear(); wBytes = 0; return VHANDS; },
