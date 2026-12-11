@@ -25005,6 +25005,80 @@ if (MODE === 'stats') {
     if (!okCost) { console.log('STATS FAILED #983: the reject refused no draw at any heading - it is not narrowing anything'); process.exit(1); }
   }
 
+  /* #983 THE DEPTH CURRENCY AT THE PIXEL, CENSUS=1 - the row that keeps a body's depth test in ONE currency.
+     Four cycles of this issue have asked whether the body's per-pixel compare (`js/13_mesh.js`, the
+     `occ < z` in `tri`) is losing pixels at the edge of the frame because the body and the frame speak
+     different depths, and the proposed remedy was always a multiply: compare the body's `z` against `zbuf`
+     after scaling it by the length of the pixel's own ray. This row answers that in the frame's own units
+     instead of arguing about them, because the claim is checkable at the pixel.
+       WHAT IT DOES, at the filing seat (the dealt ABATOIR seat `scene 2 0` draws) and once with a single
+     grunt held dead centre 3 m along the view axis: it renders each seat twice, the shipped compare and
+     `MESH.setRayDepth(true)` - the ray-length factor inside the compare, the build the last cycles were
+     asked to ship - and counts, in both, the body pixels REFUSED while `zbuf` sits strictly FARTHER from
+     the eye than the body's own surface. Such a pixel is not a currency disagreement: the frame has already
+     answered "nothing nearer than him is here" and the compare handed the pixel to the wall anyway.
+       WHY THE ZERO IS A MEASUREMENT: the shipped arm's count must be 0 (a body keeps every pixel the frame's
+     own depth awards him) and the ARMED arm's count must be non-zero, or the register is not in the build
+     being measured and the first zero means nothing - so this row goes red on a build that ships the
+     multiply, and red on a build that quietly drops the arm. Neither bound is a threshold on a look; no
+     reference, seat, dice or tolerance moves, because nothing in play reads either register. */
+  if (process.env.CENSUS) {
+    const Z = run(`(function(){
+      if (typeof MESH.setRayDepth !== 'function' || typeof MESH.setRayCensus !== 'function')
+        return {absent: 'MESH.setRayDepth/setRayCensus are not in this build'};
+      /* arm === null leaves the register ALONE, so the shipped render is whatever this build's play path
+         actually runs; only the second render of the pair forces the arm. That is what makes the first
+         render's zero a guard: put a lateral term in the shipped compare and it shows up there. */
+      const shot = (arm) => {
+        if (arm !== null) MESH.setRayDepth(arm);
+        MESH.setRayCensus(true);
+        const t0 = Date.now(); S.t = 3.5; renderWorld(); const ms = Date.now() - t0;
+        const c = MESH.rayCensus(); const f = new Uint32Array(px);
+        MESH.setRayCensus(false); MESH.setRayDepth(false);
+        return {c: c, f: f, ms: ms};
+      };
+      startLevel(2, true);
+      for (const e of ENEMIES) { e.state = 'sleep'; e.alert = false; e.movingAmt = 0; e.anim = 0; }
+      if (!ENEMIES.length) return {none: 'no enemy on this level'};
+      const out = {seat: {}};
+      const A = shot(null), B = shot(true);                   // the filed seat: shipped, then the arm
+      let d = 0; for (let i = 0; i < A.f.length; i++) if (A.f[i] !== B.f[i]) d++;
+      out.seat = {ship: A.c, arm: B.c, diff: d, msShip: A.ms, msArm: B.ms};
+      const keep = ENEMIES.slice(), o = {x: keep[0].x, y: keep[0].y, z: keep[0].z, ang: keep[0].ang};
+      ENEMIES.length = 0; ENEMIES.push(keep[0]);            // the centred control: one body, on the axis
+      const e0 = keep[0];
+      const cx = P.x + Math.cos(P.ang) * 3.0, cy = P.y + Math.sin(P.ang) * 3.0;
+      e0.x = cx; e0.y = cy; e0.z = floorAt(cx, cy); e0.ang = P.ang + Math.PI; e0.die = 0;
+      const C = shot(null), D = shot(true);
+      let dc = 0; for (let i = 0; i < C.f.length; i++) if (C.f[i] !== D.f[i]) dc++;
+      out.ctl = {ship: C.c, arm: D.c, diff: dc};
+      e0.x = o.x; e0.y = o.y; e0.z = o.z; e0.ang = o.ang;
+      ENEMIES.length = 0; for (const q of keep) ENEMIES.push(q);
+      return out;
+    })()`);
+    const noZ = !Z || !!Z.absent || !!Z.none;
+    const S1 = noZ ? null : Z.seat, C1 = noZ ? null : Z.ctl;
+    const okAlive = !noZ && S1.ship.del > 0 && C1.ship.del > 0;
+    const okShip = okAlive && S1.ship.bad === 0 && C1.ship.bad === 0;
+    const okArm = okAlive && S1.arm.bad > 0;   // the arm refuses pixels the frame already gave him
+    const okCtl = okAlive && C1.arm.bad === 0;                   // on the view axis the factor is 1.000
+    const okZ = okShip && okArm && okCtl;
+    console.log((okZ ? '  ok   ' : '  FAIL ') + 'a body keeps every pixel the frame depth already gives him (#983)'
+      + (noZ ? ': ' + (Z ? (Z.absent || Z.none) : 'the census did not run')
+        : ': seat ' + S1.ship.del + '/' + S1.ship.seen + ' body px delivered, ' + S1.ship.bad
+          + ' refused against the frame depth; ray-length arm delivers ' + S1.arm.del + ' and refuses '
+          + S1.arm.bad + ' of which ' + S1.arm.badCentre + ' centre-frame, ' + S1.diff
+          + ' px differ between the two seat renders the arm cut it, plus any per-frame transient; widest factor ' + S1.ship.maxF.toFixed(4)
+          + ' at the border; one timed frame each in that order ' + S1.msShip + ' ms shipped, ' + S1.msArm + ' ms armed'
+          + '; centred control ' + C1.ship.del + ' of ' + C1.ship.seen + ' px delivered shipped with '
+          + C1.ship.bad + ' refused against the frame depth, ' + C1.arm.del + ' delivered and ' + C1.arm.bad
+          + ' refused with the arm, factor at his widest ' + C1.ship.maxF.toFixed(4) + ', ' + C1.diff + ' px differ'));
+    if (noZ || !okAlive) { console.log('STATS FAILED #983: the depth census delivered no body pixel, seat or centred - it is measuring nothing'); process.exit(1); }
+    if (!okShip) { console.log('STATS FAILED #983: ' + (S1.ship.bad + C1.ship.bad) + ' body px are refused in the SHIPPED build while zbuf sits farther than the body - a depth term that is not the frame currency is in the compare'); process.exit(1); }
+    if (!okArm) { console.log('STATS FAILED #983: arming the ray-length factor refused no pixel and moved no byte, so the arm is not in the build and the zero above is inert'); process.exit(1); }
+    if (!okCtl) { console.log('STATS FAILED #983: the ray-length factor refused ' + C1.arm.bad + ' px of a body standing ON the view axis, where its own term is 1.0000 - it is not a lateral correction'); process.exit(1); }
+  }
+
   console.log('--- materials ---');
   run('');
   const mats = run('WALLS.map((t,i)=>["W"+(i+1),t]).concat(Object.entries(FLOORS).map(([k,t])=>["F"+k,t]),Object.entries(CEILS).map(([k,t])=>["C"+k,t]));');

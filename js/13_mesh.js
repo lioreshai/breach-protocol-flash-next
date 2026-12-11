@@ -310,6 +310,22 @@ const MESH = (function () {
      instead of argued. ALLOCATED by the arm only, so play pays neither arrays nor counters. */
   let ERJ = true, ECS = null;
   const newEcs = () => ({ seen: 0, rej: 0 });
+  /* #983 THE RAY-LENGTH DEPTH ARM and its census, the same pair again, for a lead that has to be CLOSED
+     rather than re-argued: the proposal was to compare the body's depth against `zbuf` after multiplying it
+     by `sqrt(1 + planeLen^2 * camX^2)` - the length of the pixel's own ray - on the theory that `zbuf` is
+     written in that currency and the body in the other one. It is not: the wall march stores `perp`, the DDA
+     parameter whose projection on `dir` IS the depth along the view axis (`dir . rdir = 1`, js/40_render.js:5179),
+     and the body's `z` is `1/izi`, the same depth (`toCam`, js/13_mesh.js:2425). Both sides already agree; the
+     factor is `|rdir| >= 1`, so arming it can only make the body LOSE pixels the frame's own test awards it -
+     up to 1.16x at the border with `plane = 0.72`, i.e. a hostile in front of a wall at the edge of frame
+     loses the wall that is BEHIND him. `RDT` is false in play and the shipped build never calls the setter;
+     `RDC` is null in play, so a BODY pixel carries one predictable false branch. `seen`/`del` count the
+     pixels that reached the compare and won them; `drop` counts the ones the shipped build delivers and the
+     arm would take away, and `dropNearer` the ones of those where `zbuf` is strictly FARTHER than the body -
+     pixels the frame itself says he owns. A build that ships the term makes `dropNearer` non-zero, which is
+     exactly what `stats` bills. */
+  let RDT = false, RDC = null;
+  const newRdc = () => ({ seen: 0, del: 0, bad: 0, badCentre: 0, maxF: 1 });
   const newCen = () => ({ tris: [0, 0], proj: [0, 0], del: [0, 0], lostBody: [0, 0], lostWorld: [0, 0], culled: [0, 0] });
   let ALPHA = 1, FLASH = 0, TINT = null;               // per-draw terms the enemy list carries
   let EMIS = false, DIM = 0, EM = null;                // the light-exempt registers: entry-wide, per-vertex
@@ -2394,6 +2410,23 @@ const MESH = (function () {
           if (occ < z) { if (CW && CW[off] === 1) CN.lostBody[fArm]++; else CN.lostWorld[fArm]++; continue; }
           CN.del[fArm]++;
         }
+        /* #983 the depth-currency census and its arm, inert in play (RDC null, RDT false). Both registers
+           are asked at THIS pixel, in the frame's own units, so the row cannot be satisfied by the arm's
+           arithmetic agreeing with itself: it bills a body pixel the shipped build delivers that a
+           ray-length reading would hand to a surface the frame's own `zbuf` puts BEHIND the body. */
+        if (BODY && (RDC || RDT)) {
+          const rx = (x + 0.5 - BW * 0.5) / (BW * 0.5);
+          const rf = Math.sqrt(1 + planeLen * planeLen * rx * rx);
+          const cut = RDT ? occ < z * rf : occ < z;
+          if (RDC) {
+            RDC.seen++;
+            if (!cut) RDC.del++;
+            if (cut && occ > z) RDC.bad++;              // refused while the frame's own depth gives him the px
+            if (cut && occ >= z && rx > -0.25 && rx < 0.25) RDC.badCentre++;
+            if (rf > RDC.maxF) RDC.maxF = rf;
+          }
+          if (cut) continue;
+        }
         if (occ < z) continue;
         // writing the winner is the whole point: without it these triangles are
         // painted in emit order, and a torso emitted before an arm loses to it
@@ -3199,6 +3232,12 @@ const MESH = (function () {
     setEdgeCensus: v => { ECS = v ? newEcs() : null; return !!v; },
     edgeCensus: () => ECS,
     setCullBack: v => { BFC = !!v; return BFC; },
+    /* #983 probe-only, `setFaceGate`'s shape: `setRayDepth(true)` is the arm with the ray-length factor in
+       the body's depth compare - the build the last three cycles were asked to ship - and `setRayCensus(true)`
+       counts what it would take. Both read only BODY draws; props, the orb and the view model never enter. */
+    setRayDepth: v => { RDT = !!v; return RDT; },
+    setRayCensus: v => { RDC = v ? newRdc() : null; return !!v; },
+    rayCensus: () => RDC,
     setWRaw: v => { WRAW = !!v; return WRAW; },          // probe-only (#186): make the key serve nothing
     setHands: v => { VHANDS = !!v; WEPO.clear(); wBytes = 0; return VHANDS; },
     /* probe-only (#587): emit the gun without its ROUND parts (every tube under `wg`). Same shape as
