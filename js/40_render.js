@@ -1279,9 +1279,12 @@ let WTAX = 1, WTAXMIN = 0.06;
    constant down the face, because `u` is constant down a column.
    `WTAXW` takes the max of the two axes in the units the fetch works in: with `mh0` the sheet's own
    height, the along-face footprint is `aT = mh0 / (hpx * g)` texels per screen column and the mip
-   must be at least `ceil(log2(aT))` deep. Where `aT <= 1` - every face-on wall, every wall seen from
-   further back than the sheet's own scale, every flat level - the term runs no arithmetic and the
-   bytes are main's, which is the A/B and the guard, not a threshold tuned to the two seats.
+   must be at least `ceil(log2(aT))` deep. Where `aT <= 1` - a face-on wall, and any wall seen from
+   further back than the sheet's own scale - the term runs no arithmetic and those columns are main's
+   bytes, which is the A/B and the guard, not a threshold tuned to the two seats. A FLAT LEVEL IS NOT
+   SUCH A CASE and the record says so: `flatparity`'s PARITY bytes re-key on all four levels, bands
+   flattened away or not, because a level with no altitude still has near faces that walk several
+   texels of their own sheet per screen column.
    `WTAXW = 0` is the selection main ships, and it combs. */
 let WTAXW = 1;
 /* #375 the ROW copy's half of the off-map light rule, on its own switch so a probe can build the
