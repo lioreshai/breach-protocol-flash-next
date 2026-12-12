@@ -25078,9 +25078,39 @@ if (MODE === 'stats') {
            defect is a row that goes quietly inert the day the defect is fixed. */
         const perp = {x: -Math.sin(P.ang), y: Math.cos(P.ang)};
         const sab = audit(A, e0.x + perp.x, e0.y + perp.y);
+        /* THE PROJECTION ENVELOPE, the same pixels asked HORIZONTALLY. The volume audit above is an axis-
+           aligned plan box, and a sheet thrown SIDEWAYS by a body beside the frustum lands inside it, so
+           that row cannot see the filed defect at all (it printed 0 outside while the corner mass painted).
+           This one projects the body's own published plan radius through the frame's own transform into the
+           interval of screen columns his geometry can reach - four corner ratios, tY clamped where the
+           rasterizer clips - and bills any body pixel OUTSIDE those columns. It reads pixels and the
+           camera, never the reject's arithmetic, and it is generous: a correctly drawn body, centred or
+           half off the edge, lands inside his own columns at every heading. */
+        const proj = (f, bx, by) => {
+          const ex2 = bx - camX, ey2 = by - camY, idt = 1 / (planeX * dirY - dirX * planeY);
+          const tXc = idt * (dirY * ex2 - dirX * ey2), tYc = idt * (-planeY * ex2 + planeX * ey2);
+          const aX = (r + PAD) * Math.abs(idt), dY = r + PAD;
+          const tYn = Math.max(0.12, tYc - dY), tYf = Math.max(tYn, tYc + dY), kw = BW * 0.5;
+          let xlo = Infinity, xhi = -Infinity;
+          for (let i = 0; i < 4; i++) {
+            const px = kw * (1 + (tXc + (i & 1 ? aX : -aX)) / (i & 2 ? tYf : tYn));
+            if (px < xlo) xlo = px;
+            if (px > xhi) xhi = px;
+          }
+          let n = 0, out = 0;
+          for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
+            const i = y * BW + x;
+            if (f.cov[i] !== 1) continue;
+            n++;
+            if (x + 1 < xlo || x > xhi) out++;      // a whole pixel clear of the columns he can reach
+          }
+          return {n: n, out: out};
+        };
+        const pA = proj(A, e0.x, e0.y), pB = proj(B, e0.x, e0.y), pS = proj(A, e0.x + perp.x, e0.y + perp.y);
         let armOnly = 0;
         for (let i = 0; i < A.cov.length; i++) if (B.cov[i] === 1 && A.cov[i] !== 1) armOnly++;
         rows.push({deg: Math.round(k * 360 / N) % 360, body: a.n, arm: armOnly, out: b.out, outOn: a.out,
+          pjOff: pB.out, pjOn: pA.out, pjSab: pS.out, pxOff: pB.n,
           sab: sab.out, rej: A.rej, seen: A.seen, tA: A.ms, tB: B.ms});
       }
       P.x = sx0; P.y = sy0; P.ang = sa;
@@ -25098,10 +25128,17 @@ if (MODE === 'stats') {
     const outTot = sum(q => q.out), outOnTot = sum(q => q.outOn);
     const rejTot = sum(q => q.rej), seenTot = sum(q => q.seen);
     const okAlive = !noB && bodyTot > 0;
+    const pjOffTot = sum(q => q.pjOff), pjOnTot = sum(q => q.pjOn), pjSabTot = sum(q => q.pjSab);
     const okShip = okAlive && outOnTot === 0;                    // criterion 1, at every heading
     const okTeeth = okAlive && sum(q => q.sab) > 0;              // the audit FIRES when the envelope is wrong
     const okCost = okAlive && rejTot > 0;                        // criterion 3: it removes draws, never adds
-    const okSweep = okShip && okTeeth && okCost;
+    /* CRITERION 2, and it is the row this issue was filed for: no body pixel outside the columns his own
+       model projects, at ANY heading, in the SHIPPED build - and the SAME pixels billed against the clause
+       armed off (the head before it) must bill MORE, which is the falsifier inside the same tree. The
+       sabotage column is the same envelope pointed a metre to the side: it must bill too, or a zero above
+       is an inert audit. */
+    const okProj = okAlive && pjOnTot === 0 && pjSabTot > 0;
+    const okSweep = okShip && okTeeth && okCost && okProj;
     console.log((okSweep ? '  ok   ' : '  FAIL ') + 'a held-still body stays inside the volume his own model publishes, through a full compass (#983)'
       + (noB ? ': ' + (H ? (H.absent || H.none) : 'the sweep did not run')
         : ': ' + N + ' headings, one seat, one ' + H.kind + ' held ' + H.d + ' m along the view axis, published plan radius ' + H.r + ' m; '
@@ -25109,7 +25146,11 @@ if (MODE === 'stats') {
           + '; with the half-on reject armed off the same deal delivers ' + armTot + ' px the shipped frame does not have, '
           + outTot + ' of them resolving outside it; pointed a metre off the body on purpose the SAME pixels '
           + 'bill ' + sum(q => q.sab) + ', so the zero above is a measurement and not an inert audit; the clause refused '
-          + rejTot + ' of ' + seenTot + ' body draws, median frame ' + H.medOn + ' ms shipped against ' + H.medOff + ' ms without it'));
+          + rejTot + ' of ' + seenTot + ' body draws, median frame ' + H.medOn + ' ms shipped against ' + H.medOff + ' ms without it'
+          + '; AND ASKED HORIZONTALLY, of ' + sum(q => q.pxOff) + ' body px, ' + pjOnTot + ' shipped land outside the screen '
+          + 'columns his projected model can reach, ' + pjOffTot + ' with the reject armed off (the head before this clause) '
+          + 'and ' + pjSabTot + ' against an envelope a metre off the body - so the zero in the shipped column is the clause, '
+          + 'not an audit that cannot see a pixel'));
     if (!noB) console.log('       ' + R.filter(q => q.body || q.out).map(q => q.deg + '\u00b0 ' + q.body + 'px' + (q.out ? ' OFF-OUT' + q.out : '') + (q.outOn ? ' SHIP-OUT' + q.outOn : '') + (q.rej ? ' rej' + q.rej : '')).join(' '));
     if (noB || !okAlive) { console.log('STATS FAILED #983: the heading sweep delivered no body pixels - it is measuring nothing'); process.exit(1); }
     if (!okShip) { console.log('STATS FAILED #983: ' + outOnTot + ' body pixels resolve outside the volume his own model publishes, at ' + R.filter(q => q.outOn > 0).map(q => q.deg + '\u00b0').join(',') + ' - the smear is in the shipped build'); process.exit(1); }
