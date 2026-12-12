@@ -217,6 +217,26 @@ const LEVELS = [
     // seam the level already had, which is the order the top of this file authors and `surface` reads.
     // `wall2` stays TECH: already another family, and the room-scale face the finale's fit-out is made of.
     name: 'THE STACK', size: 20, authored: true, wall: WT.SLAB, wall2: WT.TECH,
+    /* #952 THE STACK'S OWN DECK TILE, DECLARED AND HELD AT 1.15 m. Until this line the authored path
+       declared NOTHING (`buildAuthored` built its own `MAP` with no `floorTile`), so the finale took
+       `renderWorld`'s default and a reader could not tell an authored choice from an inherited one. It is
+       authored now, at the inherited number, because the arm was measured and the measurement does not fund
+       it: the three GENERATED sectors came down to 0.75 m in PR #1037, and running the same tile on this
+       deck at `mip`'s own pitch-0 grazing seat (14.50,6.50 heading 1.18) moves the sector's near-band floor
+       excess over a textureless roof DOWN +57 -> +49 and its 4-12 m band +7 -> +0, while the FIGURE THIS
+       ISSUE IS ABOUT - the grazing floor streak - goes the WRONG WAY on the one sector the acceptance names,
+       39 -> 41 against an accepted <=39+4. The mush control moves with it (17 -> 21), so a finer sheet on a
+       level that authors `lamps: 0` is buying near-band grain and paying for it in the strings #952 exists
+       to remove. That is the fifth shape on this surface falsified by its own currency, and the same
+       arithmetic priced four times before it (walk depth, the tap box, the tap reach, the bilinear quartet)
+       was priced on the FETCH; this one is the authored-material axis, and on this deck it does not pay.
+       So the number stays 1.15 and the declaration stays, inert by construction - `renderWorld`'s
+       `MAP.floorTile || 1.15` computes the same value either way, which `flatparity`, `heights`, `bands` and
+       the CZBAND lane confirm to the byte. The arm itself is commit ed61e76 on this branch; re-run it by
+       editing the 1.15 below, and read the two digits beside this comment before funding it again. No
+       light, height, bias, lamp, threshold or authored geometry is touched here, and no recorded reference
+       moves, because no pixel does. */
+    floorTile: 1.15,
     floor: 'STONE', ceil: 'VAULT', amb: 0.2, lampCol: [255, 196, 120], fogCol: [17, 13, 10],    /* #369 the DECK half: 0.18 -> 0.12. The rule this level authors is that a vault may not lead the
        floor it covers, and the term that fixed it overcorrected: at the finale's own scene seat the deck
        delivered 121 luma with its own pool past the showable top, so the largest surface in the shot lost
@@ -958,6 +978,20 @@ let bodyFitEnabled = true;
 function bodyFits(x, y, h) {
   return !bodyFitEnabled || ceilAt(x, y) - floorAt(x, y) >= h + BODY_FIT;
 }
+/* #959 THE OTHER HALF: a body already PLACED in a column it fits can WALK into one it does not, and
+   the frame then paints the part of it that is inside the deck. The hitscan window clips a body's top
+   to its own column (`hi = Math.min(ez + e.scale, ceilAt(...))`, js/30_entities.js:195) and `losZ`
+   refuses a ray that leaves the band on the way up (`bandExitT`, kind 1), so the shipped picture
+   already shows a head the game will neither let you shoot nor see through. `bodyTopClip` says the
+   frame should agree with those two answers: the part of a body above the ceiling of the column it
+   stands in is simply not painted - the room's own roof keeps its pixels, and nothing under the
+   ceiling line moves. It is a COVERAGE clip, not a resize: the body keeps its height, its silhouette
+   below the ceiling line is byte-identical, and no depth is written for a pixel that is refused.
+   It is deliberately NOT a movement rule - see `bodyFits` above and the walk census on issue #959,
+   where refusing a CZ_DEF crossing leaves a brute 31 of 572 / 39 of 893 / 106 of 1145 / 22 of 256 of
+   the cells a player can reach, with the level exit unreachable on every level. Flipping it off is
+   the anti-knob `view.js vert` runs both ways in one tree; shipped behaviour is true. */
+let bodyTopClip = true;
 /* The walk: the pick when it fits, else the nearest open cell that does, Chebyshev rings first and scan
    order inside a ring - `ringSpot`'s shape, at module scope because the two placement paths that need it
    are not in the same scope as that one. `reach` is the CALLER's reachability fact, never a new one: the
@@ -1492,6 +1526,12 @@ function propYaw(x, y) {
    `alt`'s "off the datum is reachable up AND down" row about a pit rather than about this deck. */
 const BAND_UP = 8;                                          // two units above the datum, in quanta
 const BAND_DOWN = -4;                                       // one unit below it
+/* #421 THE TWO RANGES THE ARRIVAL FRAME CAN SHOW, hoisted out of `authorVolume` so the AUTHORED plan can
+   ask its own volume the same question with the same numbers (see `authoredBandCand`). The reach is what
+   `surface`'s SEAT row scores within; the near range is how far a one-quantum underside still projects a
+   readable band above the horizon. Values and meaning are exactly what `authorVolume` local-held. */
+const SEAT_REACH_M = 12;
+const SEAT_NEAR_M = 6;
 const CZ_TALL = 12;                                         // three units of headroom; the gate is 2
 const CZ_SPAWN_TALL = 16;                                   // 4 units: the rung the #15 M4 shape ladder
 //   measured to fit the 16 ms raster gate at the arrival seat (+0.9 ms paired, N=8); CZ_TALL's 3 units
@@ -1853,12 +1893,12 @@ function authorVolume(cell, N, rooms, fz, vb, feat, cz, atSeat) {
      untouched), ranked by how much of that reach they cover. A fallback that finds no legal band puts
      the shipped one back: this term can change WHICH plateau rises, never WHETHER the level has one,
      and it authors no new geometry rule and no new paint. */
-  const SEAT_REACH = 12;                  // metres = cells: the reach `surface`'s SEAT row scores within
+  const SEAT_REACH = SEAT_REACH_M;        // metres = cells: the reach `surface`'s SEAT row scores within
   /* The range a one-quantum underside can still project into. A BAND_UP deck puts its soffit one unit over
      the datum, so the band it throws above the horizon is (underside - eye) / distance: at 12 m that is a
      couple of rows, at 4 m it is thousands. `surface`'s SEAT-RANGE row calls the same horizon SEATNEAR and
      measures it from the frame; this is the authoring side asking the same question of the candidate set. */
-  const SEAT_NEAR = 6;
+  const SEAT_NEAR = SEAT_NEAR_M;
   const N2 = N >> 1;
   const rects = [];
   for (const q of [[0, 0], [1, 0], [0, 1], [1, 1]]) rects.push({
@@ -3954,6 +3994,49 @@ const AUTHORED = {
    absorbed shots and splash forever while index.html promises "Barrels are not your friends." */
 const BARREL_HP = 26;
 
+/* #421 WHAT THE AUTHORED PLAN PUTS OVER ITS OWN ARRIVAL SEAT. `bandCand` is the placement census
+   `surface`'s SEAT-PLACE row reads, and it used to exist on one code path only: `authorVolume` fills it
+   from the eight candidate rects, and an authored plan returns from `buildAuthored` before that pass runs,
+   so THE STACK - the one sector in the game that authors a second storey by hand - printed "NO placement
+   record on this deal, so nothing was measured" while the same run read 8 flagged columns within 6 m of
+   its seat. A row that measures nothing is a FAILURE, not a debt (AGENTS.md), and the fix is the record,
+   not the grid: nothing here writes a floor, a wall, a `vb` or a `steps` bit and it draws no RNG, so no
+   frame and no deal moves.
+   A PLAN HAS NO CANDIDATE SET, so this record carries ONE region: the deck the plan places, taken as the
+   open cells that stand a full unit or more above the band the arrival seat is on - the authored form of
+   "a floor you can stand on over somebody else's head". The height is read off the PLAN's own authored
+   digits (`MAP.fz`), NOT off `MAP.ceilSlab`, which is what the row measures as delivered: prediction and
+   delivery must be able to disagree, or the row cannot fail. The reach test is the same one `authorVolume`
+   scores its rects with - a column whose own ceiling a raised 4-neighbour's floor reaches - applied to the
+   cells that already carry their height in `fz` instead of a not-yet-committed mask, and over the seat
+   room's own cells too, which is the whole point: the band may not cover the arrival floor but it CAN
+   overhang it. */
+function authoredBandCand(seatX, seatY) {
+  const N = MAP.w, cell = MAP.cell, fz = MAP.fz, cz = MAP.cz;
+  const d0 = fz[(seatY | 0) * N + (seatX | 0)];      // the band the player arrives on
+  const sel = new Uint8Array(N * N);
+  let n = 0;
+  for (let i = 0; i < N * N; i++)
+    if (!cell[i] && fz[i] >= d0 + 4) { sel[i] = 1; n++; }   // one unit up: a storey, not a tread
+  const overSeat = (range) => {
+    const RR = range === undefined ? SEAT_REACH_M : range;
+    let k = 0;
+    for (let y = Math.max(1, (seatY | 0) - RR); y <= Math.min(N - 2, (seatY | 0) + RR); y++)
+      for (let x = Math.max(1, (seatX | 0) - RR); x <= Math.min(N - 2, (seatX | 0) + RR); x++) {
+        const i = y * N + x;
+        if (sel[i] || cell[i]) continue;                  // no air, or the deck is under its feet
+        const own = fz[i] * ZQ + Math.max(ZQ, cz[i] * ZQ);
+        for (let d = 0; d < 4; d++) {
+          const nx = x + DIRX[d], ny = y + DIRY[d];
+          if (nx < 1 || ny < 1 || nx >= N - 1 || ny >= N - 1) continue;
+          if (sel[nx + ny * N] && fz[nx + ny * N] * ZQ >= own - 1e-9) { k++; break; }
+        }
+      }
+    return k;
+  };
+  return [{ tag: 'plan', n, reach: overSeat(), near: overSeat(SEAT_NEAR_M) }];
+}
+
 function buildAuthored(li) {
   const authSeats = {};   // #355: the plan's own enemy seats per kind, so difficulty can scale the count
   const cfgL = LEVELS[li], A = AUTHORED, N = A.size;
@@ -4019,6 +4102,10 @@ function buildAuthored(li) {
     accent: cfgL.accent || null,            // #466: a level's one deliberate accent, painted on a slab edge
     wallFam: cfgL.wall || 0,                // #518: the level's PRIMARY wall family, worn by a slab's drop face
     floorTex: FLOORS[cfgL.floor], ceilTex: CEILS[cfgL.ceil],
+    // #952: an authored plan declares its OWN deck spacing. Undefined here falls through to `renderWorld`'s
+    // single default (js/40_render.js `tileF`), which is the one place that number lives - the authored path
+    // used to declare nothing at all, which is how THE STACK stayed on 1.15 m after the rest of the game moved.
+    floorTile: cfgL.floorTile,
     fz, cz, vb: new Uint16Array(N * N), feat, ceilPlane: new Float64Array(N * N),
     ceilSlab: new Uint16Array(N * N)
   };
@@ -4211,6 +4298,7 @@ function buildAuthored(li) {
   }
   exitX = ex + 0.5; exitY = ey + 0.5;
   P.x = sp[0]; P.y = sp[1]; P.ang = sang; P.vx = P.vy = 0; P.z = floorAt(sp[0], sp[1]);  // probes read P
+  bandCand = authoredBandCand(sp[0], sp[1]);   // #421: the plan's own record, read by probes only
   buildTint();
   return true;
 }
@@ -4955,7 +5043,24 @@ function genLevel(li) {
          is NOT a spacing artifact and the shipped picture keeps 0.9 untouched. `view.js mip` runs the
          declaration at 4x every frame and reports the number as a KNOWN row, with THE STACK's authored
          ceiling as the byte-identical control; that row retires the day the fan is actually gone. */
-      floorTile: 1.15, ceilTile: cfgL.ceilTile || 0.9,
+      /* #952 THE DECK'S AUTHORED TILE COMES DOWN TO 0.75 m (was 1.15). The fetch has now been priced
+         four times on this surface - walk depth, the tap box, the tap reach, and the coarse pair read as
+         bilinear quartets - and every arm moved the streak by a point or left it alone, because all four
+         change HOW a fixed sheet is fetched and none changes what the sheet carries per metre of world.
+         `mip` says the consequence plainly: at 1.15 m the deck's own grain octave is a twelfth of a tile,
+         so within arm's reach a deck feature is metres across and the surface reads as a smeared wash.
+         One tile = 0.75 m puts a FLOORS.STONE flagstone at ~0.25 m and a grain feature under a decimetre,
+         which is the axis no earlier arm touched. Measured with `node tools/view.js mip`, shipped side
+         this tree's own js, the four named seats: the near-band FLOOR excess over a textureless roof comes
+         down +36 -> +29 on ARCHIVE SUBLEVEL and +107 -> +88 on ABATOIR CORE - the two sectors this issue
+         names - and the floor streak at the pitch-0 grazing seat comes down 35 -> 31 and 50 -> 45, with
+         along-row detail HELD (16/24/27/19 against 16/23/27/19) and the textureless `mush` frame rising
+         rather than falling (17/16/16/18 -> 20/17/17/18), so what quietened the deck is detail the fetch
+         can carry, not a blur that beats the shipped frame. THE STACK comes back byte-identical (its
+         authored path keeps the shipped scale through `renderWorld`'s own default), which is the
+         level-scoped control on the run; `mip` exits 0 with its ceiling fan, 1-D control, mush margin and
+         band census clauses all unmoved, and no threshold, seat, seed or reference tolerance moved here. */
+      floorTile: 0.75, ceilTile: cfgL.ceilTile || 0.9,
       fz: fzTry, cz: czTry,
       vb: vbTry, feat: featTry,
       ceilPlane: new Float64Array(N * N), ceilSlab: new Uint16Array(N * N) };
@@ -5673,6 +5778,15 @@ function genLevel(li) {
     for (const o of ENEMIES) occupied[((o.y | 0) * N) + (o.x | 0)] = 1;
     occupied[(((exitY | 0) * N) + (exitX | 0))] = 1;
     occupied[((P.y | 0) * N) + (P.x | 0)] = 1;
+    /* #631 rework: a WALL-MOUNTED fitting's own cell. A sconce's source is `stat: 1`, so the line above
+       deliberately skips it - a static lamp in an open cell is not a body in the way - and that is correct
+       for the pier pass and for the doorway-wall that runs early, both of which run before the fittings are
+       hung and so can never meet one. The LAST-CHANCE wall runs after them, and a rank that writes a cell a
+       sconce stands in leaves a lamp inside rock, which is what `exposure`'s wall-fitting debt counts (the
+       reviewed head read 2 against a measured baseline of 1). `wfixCell` is therefore asked of the last-chance
+       offer only, so no line main already accepts changes cells because of it. */
+    const wfixCell = new Uint8Array(N * N);
+    for (const o of LIGHTS) if (o.wfix) wfixCell[((o.y | 0) * N) + (o.x | 0)] = 1;
 
     // A pier may stand only in a full ring of open datum floor: see the clause above.
     const ringOpen = (x, y) => {
@@ -5975,7 +6089,18 @@ function genLevel(li) {
         }
         return 0;
       };
-      const tryWall = (alongX, pos) => {
+      /* `bandOk` (#631) relaxes ONE test - the rule that no cell of the line may stand on an off-datum
+         deck - and is passed by exactly ONE call site, the last-chance offer below. WHY IT IS SOUND FOR A
+         WALL AND NOT FOR A PIER: the datum rule exists for the members that DELETE an open cell (a pier
+         column, `ringOpen`, and a full-height line). A solid member writes a cell where open floor was, so
+         it cannot strand a column by taking it out of the walkable set any further than it already does,
+         and the proof that actually governs it is the one this function already runs - `bfsReach` from the
+         seat before and after the write, rewinding if any reachable open cell goes dark. So a wall may
+         stand ON a room's own raised deck (a wall at a step, which is a shape a player reads as a wall)
+         where a hole in that deck may not. Everything else the member proves - feature and prop cells, the
+         shot lanes, two cells of wall on each side of the opening, an opening on a screen this room
+         actually gives, no stranding - is asked of it unchanged. */
+      const tryWall = (alongX, pos, bandOk) => {
         /* THE WALL CROSSES THE MARCH; IT DOES NOT RUN ALONGSIDE IT (#631, the review's third row). The
            candidate list this offer walks is built for the PIER pass, and a pier that runs along the room's
            sight line is still an edge the eye reads and walks past. A SOLID line that runs alongside the
@@ -6024,7 +6149,7 @@ function genLevel(li) {
             if (x < 1 || y < 1 || x >= N - 1 || y >= N - 1) { hard = 'a line off the room'; break; }
             const i = y * N + x;
             if (cell[i]) { hard = 'a cell of the line is already solid'; break; }
-            if (fzTry[i] !== 0) { hard = 'a cell of the line stands on a band edge'; break; }
+            if (fzTry[i] !== 0 && !bandOk) { hard = 'a cell of the line stands on a band edge'; break; }
             if (shotRun[i]) { open++; continue; }                   // stays air: the shot lane still flies
             let near = featTry[i] !== FEAT_NONE;
             for (let d = 0; d < 4 && !near; d++) {
@@ -6033,6 +6158,8 @@ function genLevel(li) {
             }
             if (near) { hard = 'a feature cell'; break; }
             if (occupied[i]) { hard = 'a prop, lamp or enemy already owns the cell'; break; }
+            // the late offer runs after the fittings are hung: see `wfixCell` above (#631 rework)
+            if (bandOk && wfixCell[i]) { hard = 'a wall-mounted fitting stands in the cell'; break; }
             put.push(i); ks.push(k);
           }
           return { put: put, ks: ks, open: open, hard: hard, full: full ? 1 : 0 };
@@ -6113,7 +6240,51 @@ function genLevel(li) {
            authored HEIGHT, so unwinding it means putting the quanta back, not clearing a cell. */
         const seat0 = ((P.y | 0) * N) + (P.x | 0);
         const wasReach = low ? bfsReach(cell, fzTry, N, seat0, vbTry, featTry) : null;
-        const wrote = [];
+        const wrote = [], wroteCell = [];
+        /* WHICH CELL OF A LOW LINE IS THE OPENING (#631, the half of the issue the tread could not pay).
+           A one-quantum break is air over a step, so it has no jamb FACE: `frameGap` looks for a gap between
+           two SOLID cells and in a low line it never finds one, which is why every arrival room kept showing
+           a lip in the deck where the issue asks for a doorway you walk through. Standing the two cells that
+           FLANK the line's opening is the cheap member - two columns, not a rank - and the opening stays air
+           at its own floor so the frame has jambs to sit on.
+           THE CHOICE COMES BEFORE THE WRITE, and that order is the whole reason this carrier places where the
+           last three cycles could not make it. `ringOpen` - the stranding proof a column needs - demands
+           every neighbour be floor AT THE DATUM. Stand the line first and the two cells flanking the gap are
+           the treads that same loop has just raised by a quantum, so the member poisons the proof of its own
+           jambs and the choice reads `doorK = -1` in six candidates over four sectors. Proving them against
+           the grid as it was BEFORE this pass touches it is both correct (it is the grid `bfsReach` below is
+           compared against) and the only version of the question that has an answer.
+           The opening is asked for in the same order `tryWall` asks: nearest first to the cell `gapAt` names
+           - the one the wake view reaches in the room you wake in, the room's centre elsewhere - so this
+           moves no dice and relocates no prop, lamp, enemy or seat. Cells the pass may not spend (a shot
+           run, a feature's approach, an authored height, a prop, a wall) are refused here exactly as the
+           loop refuses them further down, and the two jambs additionally need `ringOpen`, because unlike a
+           tread a jamb DELETES a walkable cell. */
+        let doorK = -1;
+        if (low) {
+          const spendable = (x, y, needRing) => {
+            if (x < 1 || y < 1 || x >= N - 1 || y >= N - 1) return false;
+            const j = y * N + x;
+            if (cell[j] || fzTry[j] !== 0 || shotRun[j] || occupied[j] || featTry[j] !== FEAT_NONE) return false;
+            for (let d = 0; d < 4; d++) {
+              const j2 = (y + DIRY[d]) * N + x + DIRX[d];
+              if (j2 >= 0 && j2 < N * N && featTry[j2] !== FEAT_NONE) return false;
+            }
+            return !needRing || ringOpen(x, y);
+          };
+          const want0 = gapAt(r, alongX, pos, inRoom, seatAng);
+          const ks = [];
+          for (let k = 1; k < span - 2; k++) ks.push(k);
+          ks.sort((a, b) => Math.abs(a - want0) - Math.abs(b - want0) || a - b);
+          for (const k of ks) {
+            const gx = alongX ? pos : r.x + k, gy = alongX ? r.y + k : pos;
+            if (!spendable(gx, gy, 0)) continue;                    // the opening is air the pass may spend
+            const jx = alongX ? pos : r.x + k - 1, jy = alongX ? r.y + k - 1 : pos;
+            const kx = alongX ? pos : r.x + k + 1, ky = alongX ? r.y + k + 1 : pos;
+            if (!spendable(jx, jy, 1) || !spendable(kx, ky, 1)) continue;   // wall must carry past on BOTH sides
+            doorK = k; break;
+          }
+        }
         for (let k = phase; k < span - 1; k += low ? 1 : 2) {
           const x = alongX ? pos : r.x + k, y = alongX ? r.y + k : pos;
           if (x < 1 || y < 1 || x >= N - 1 || y >= N - 1) continue;
@@ -6143,7 +6314,14 @@ function genLevel(li) {
           /* A TREAD AND A COLUMN ARE PROVED APART, because they strand apart: a column deletes a cell, a
              tread moves one. `treadOk` is that proof and it is the only difference between the two
              branches of this loop - see the clause above it. */
-          if (!(low ? treadOk(x, y) : ringOpen(x, y))) continue;     // the stranding proof, not a hope
+          /* The four cells of the doorway are proved by the choice above, not again here: a jamb is a SOLID
+             neighbour by definition so `treadOk` would refuse the tread standing beside it, and the two cells
+             outside the jambs keep the tread line continuous up to the doorway - that continuity is the
+             `bfsReach` pair's job to catch if it strands anything, same as every other cell of this line. */
+          const isJamb = low && doorK >= 0 && (k === doorK - 1 || k === doorK + 1);
+          const isGap = low && doorK >= 0 && k === doorK;
+          const byJamb = low && doorK >= 0 && (k === doorK - 2 || k === doorK + 2);
+          if (!(isJamb || isGap || byJamb || (low ? treadOk(x, y) : ringOpen(x, y)))) continue;
           /* THE PIER WEARS THE ROOM'S MINORITY FACE, NOT ITS PRIMARY ONE. #369's family rule is that a
              surface standing in the SAME cladding as the wall behind it does not read as a surface, which is
              why `pickWallTex` deals a room's faces 78% `cfgL.wall` / 22% `cfgL.wall2`. A pier written
@@ -6205,7 +6383,9 @@ function genLevel(li) {
              band (figures on #631); it also converts authored HEIGHT into CELLS, which `flatparity`'s flat
              senses cannot see in a tread and do see in a column, so it would re-key the L0 PARITY and L0
              LOCK references. No reference is re-recorded by this head because no byte moves. */
-          if (low) { fzTry[i] = fzTry[i] + 1; wrote.push(i); }
+          if (isGap) continue;                     // the opening stays air, at the floor it already has
+          if (isJamb) { cell[i] = cfgL.wall2; wroteCell.push(i); }
+          else if (low) { fzTry[i] = fzTry[i] + 1; wrote.push(i); }
           else cell[i] = cfgL.wall2;
           placed++; got++;
         }
@@ -6215,12 +6395,14 @@ function genLevel(li) {
            as a run: if the continuous step would strand any cell that was reachable from the seat before
            it was authored, the quanta go back and this candidate is refused like any other. `placed` is
            given back with them, because `placed` is what says a `linkBoundaries()` is owed. */
-        if (low && wrote.length) {
+        if (low && (wrote.length || wroteCell.length)) {
           const nowReach = bfsReach(cell, fzTry, N, seat0, vbTry, featTry);
           for (let c = 0; c < N * N; c++) {
             if (wasReach[c] < 0 || nowReach[c] >= 0 || cell[c] !== 0) continue;
             for (const w of wrote) fzTry[w] = 0;
-            placed -= wrote.length; got -= wrote.length;
+            for (const w of wroteCell) cell[w] = 0;
+            placed -= wrote.length + wroteCell.length;
+            got -= wrote.length + wroteCell.length;
             return 0;
           }
         }
@@ -6401,10 +6583,73 @@ function genLevel(li) {
 
          Nothing here moves a room that already stands structure: `gotHere` is set by both members above,
          so this clause runs only in a room the pass would otherwise leave untouched. It draws no RNG, so
-         no prop, lamp, enemy or seat moves, and it adds no CELL - the flat senses of `flatparity` flatten
-         `fz` and therefore stay main's bytes." */
-      if (!gotHere)
-        for (const c of cands) if (tryLine(c[0], c[1], c[2], 1)) { gotHere = 1; break; }
+         no prop, lamp, enemy or seat moves.
+
+         SCOPE THIS SENTENCE BEFORE READING THE CLAUSE BELOW IT. THE TREAD adds no CELL - it moves one floor
+         up by one quantum and writes no `cell`, and the FLAT senses of `flatparity` flatten `fz`, so a tread
+         alone leaves those two hashes at the recorded bytes (that is what the tread pass measured). THE
+         WALL OFFERED BELOW IS NOT THAT MEMBER: a rank writes `cell` where open floor was, and flattening
+         does not remove a cell, it removes a BAND. So where this pass stands a wall, `flatparity`'s PARITY
+         and LOCK senses re-key and their frame means move by tenths, while DEALT - the level as DEALT, at a
+         seat chosen from the grid - holds all four bytes, and the row's delivered-light sums are unmoved,
+         which is the census that says no lamp, no seat and no deal moved underneath the new face." */
+      /* A ROOM THE CHEAP MEMBER ALSO FAILED IN ASKS THE WALL, ON DECK THE PIER WAS REFUSED (#631's third
+         criterion, and the room census that names it). A census of the dealt grid at this head says three
+         rooms on the shipped seed stand NOTHING - ARCHIVE 6x8 at 2,4, RING TRANSPORT 7x5 at 17,16, ABATOIR
+         CORE 8x5 at 3,9 - and every one of their candidate lines dies because the room's own band edge
+         crosses it: an off-datum cell sits in the line, which `ringOpen` and `build` both refuse. That
+         refusal is correct for a hole in a deck and wrong for a wall ON one, so this is the one place
+         `tryWall` is offered with `bandOk`. The room's open plan is then broken by a face with an opening
+         in it instead of by nothing at all, which is the difference between "an empty box" and a room with
+         a way onward in it - the exact complaint in the issue.
+
+         WHICH ORDER, AND WHY THE TREAD GOES FIRST (#631 rework, measured). The census that named those
+         three rooms counted CELLS WRITTEN, and a tread writes no cell - it moves one floor up by one
+         quantum. Read against `cell`, a room wearing a tread is indistinguishable from a room wearing
+         nothing, and the truth on the shipped seed is that those rooms already wear their one-quantum
+         break: `bands` finds 179 of 300 columns at 3.5 m crossing a walk lip in RING TRANSPORT where the
+         wall-first ordering finds 0 of 300, because a rank asked FIRST does not fill an empty room, it
+         REPLACES the lip the player steps over with a face in front of it. Nothing drawn where something
+         was is a failure, not a debt to re-record. So the tread is dealt first, exactly as main deals it,
+         and the wall is then asked as the room's SECOND member - on a candidate the tread did not raise,
+         because a rank standing in its own tread's cells buries the one edge that row measures. A room
+         that can hold both gets both: the step you walk over and the wall with an opening in you walk
+         through. A room that holds only the tread keeps exactly main's geometry, which is why every
+         `fz`-only lock - `heights`, `bands`' seam frames and `exposure`'s seeded medians - is read again
+         below rather than assumed. It is NOT offered in the room the player wakes in: a solid rank there is
+         a bright face 3-5 m from the spawn camera, the measured cost that keeps the wake room on its
+         one-quantum break (#644, #505). No RNG draw, so no prop, lamp, enemy or seat moves, and `bfsReach`
+         before/after inside `tryWall` is the stranding proof. One more proof belongs to this offer alone:
+         the fitting cells marked below. A sconce is `stat: 1`, so `occupied` deliberately does not carry it
+         and a rank asked this late can stand a lamp inside rock; `wfixCell` is the refusal main's earlier
+         wall offer never needed, because it runs before the fittings are hung." */
+      if (!gotHere && !inRoom) {
+        let treadAx = -1, treadPos = -1;
+        for (const c of cands) if (tryLine(c[0], c[1], c[2], 1)) { gotHere = 1; treadAx = c[0]; treadPos = c[1]; break; }
+        /* The rank, and WHERE it may stand relative to the lip the tread just raised (#631 rework). A
+           crossing wall hides everything behind it along the view, so a rank asked at a line NEARER the
+           room's march than the lip deletes that lip from the frame without deleting it from the grid -
+           which is exactly the `bands` failure this rework is about: 0 of 300 columns cross a walk lip at
+           3.5 m in RING TRANSPORT where main finds 179. So where a tread was just dealt, the wall is
+           offered only on a crossing the room's own deepest march reaches AFTER it - you step up over the
+           lip and then through the doorway, and both members stay on screen. A room whose lip runs along
+           the march is not offered a rank at all: a crossing anywhere hides some of that lip, and a member
+           that costs an existing one is not the increment this issue asks for. Where no tread could be
+           dealt the offer is unchanged, because there is nothing there to hide. */
+        if (treadPos < 0) {
+          for (const c of cands) if (tryWall(c[0], c[1], 1)) { frameGap(r, c[0], c[1], inRoom, seatAng); gotHere = 1; break; }
+        } else if (roomMarches() && marches.length) {
+          let deep = marches[0];
+          for (const m of marches) if (m.d > deep.d) deep = m;
+          const along = Math.abs(deep.vx) >= Math.abs(deep.vy);
+          const sgn = (along ? deep.vx : deep.vy) >= 0 ? 1 : -1;
+          if (along === !!treadAx)
+            for (const c of cands) {
+              if (!!c[0] !== treadAx || (c[1] - treadPos) * sgn <= 0) continue;    // not in front of the lip
+              if (tryWall(c[0], c[1], 1)) { frameGap(r, c[0], c[1], inRoom, seatAng); gotHere = 1; break; }
+            }
+        }
+      }
     }
     /* #631 THE DECLINE IS NAMED, NOT IMPLIED. If this sector ran the pass and stands no doorway-wall, the
        rejection that killed the most candidates is what a reviewer has to see: "it keeps main's pier line" is

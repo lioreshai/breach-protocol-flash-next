@@ -191,6 +191,66 @@ const FRAMES = [
   { name: 'level2-abatoir-ceiling', level: 2, cam: 'P.x, P.y, undefined, P.ang, BH*0.25' },
 ];
 
+/* THE FORCED POPULATION (#959's closing clause).
+ *
+ * The shipped placement rule (`seatHostilesToGrid` / `bodyFits`, js/20_level.js) refuses a column
+ * shorter than the body, so on any build that carries the fix a DEALT level never puts a brute under
+ * a one-metre ceiling. That is the fix working, and it is also why `cap --body` cannot photograph the
+ * state the issue is about: the dealt population no longer contains it. So this route manufactures it
+ * the way `tools/view.js vert` does, and says so in its own row: pick the LOWEST-clearance walkable
+ * column on the map that the chosen kind does NOT fit, put one body there by hand, then march the
+ * camera outward until the shipped sight rule says he is visible and his own draw paints a real
+ * silhouette. Nothing here changes a level: no height, no dice, no seat of the deal is touched, and
+ * the body is removed with the load. The row prints FORCED beside the cell and the column's clearance
+ * so a reader cannot mistake the frame for one the generator dealt.
+ */
+function lowBlock(o) {
+  const kind = o.low.kind || 'brute';
+  const rad = (o.low.dist || '3,4,5,6,8,10').split(',').map(s => +s).filter(v => isFinite(v));
+  return `DEV.spawn('${kind}',1,3);
+  var e=ENEMIES[0];
+  if(!e){e=makeEnemy('${kind}',P.x+1.5,P.y);ENEMIES.push(e);}   // openAlong refused a body on the view line: take one anyway
+  var H=e.scale,VIS=Math.max(8,Math.round(BW*BH*${MIN_COV_FRAC})),
+      cand=[],seat=null,tried=[],RAD=[${rad.join(',')}];
+  for(var c=0;c<MAP.cell.length;c++){
+    if(MAP.cell[c])continue;
+    var bx=(c%MAP.w)+0.5, by=((c/MAP.w)|0)+0.5, air=ceilAt(bx,by)-floorAt(bx,by);
+    // a column he FITS is not the picture; a slot under 0.6 m of air is a pipe, not a room
+    if(air>=H-0.02||air<0.6)continue;
+    cand.push({x:bx,y:by,air:air});
+  }
+  cand.sort(function(a,b){return a.air-b.air;});
+  var low=null;
+  for(var ci=0;ci<Math.min(cand.length,12)&&!seat;ci++){
+    best=cand[ci];
+    e.x=best.x;e.y=best.y;e.z=floorAt(best.x,best.y);e.air=false;
+    e.state='sleep';e.movingAmt=0;e.anim=0.25;   // he stands still: the clock is frozen anyway
+    out.low={cell:[best.x|0,best.y|0],air:+best.air.toFixed(2),
+      floor:+floorAt(best.x,best.y).toFixed(2),ceil:+ceilAt(best.x,best.y).toFixed(2),
+      top:+(floorAt(best.x,best.y)+e.scale).toFixed(2)};
+    for(var r=0;r<RAD.length&&!seat;r++)for(var d=0;d<16&&!seat;d++){
+      var a2=d*Math.PI/8, sx=best.x+Math.cos(a2)*RAD[r], sy=best.y+Math.sin(a2)*RAD[r], why='ok';
+      if(isSolid(sx,sy))why='solid cell';
+      else if(blocked(sx,sy,best.x,best.y))why='geometry on the line';
+      else{
+        DEV.cam(sx,sy,undefined,Math.atan2(best.y-sy,best.x-sx));
+        e.ang=Math.atan2(sy-best.y,best.x-sx);
+        COV=new Uint8Array(BW*BH);DEV.tick(1);
+        var v2=0,x0=BW,y0=BH,x1=0,y1=0;
+        for(var z=0;z<BW*BH;z++)if(COV[z]){v2++;var zx=z%BW,zy=(z/BW)|0;
+          if(zx<x0)x0=zx;if(zx>x1)x1=zx;if(zy<y0)y0=zy;if(zy>y1)y1=zy;}
+        COV=null;
+        if(v2<VIS)why='only '+v2+' px of him painted';
+        else{out.cropf=[x0/BW,y0/BH,(x1+1)/BW,(y1+1)/BH];
+          seat={x:+sx.toFixed(2),y:+sy.toFixed(2),d:+Math.hypot(sx-best.x,sy-best.y).toFixed(2),vis:v2};}
+      }
+      tried.push({r:RAD[r],b:d,why:why});
+    }
+  }
+  if(!seat){ENEMIES.length=0;out.body=null;out.noSeat=tried;}
+  else{out.body={x:seat.x,y:seat.y,d:seat.d,off:0,vis:seat.vis};out.kind=e.kind;out.tried=tried;}`;
+}
+
 /* ---------------------------------------------------------------- the DEV route */
 
 /* One page load is one deal (js/90_dev.js refuses a second DEV.boot() on the same load), so every
@@ -208,7 +268,7 @@ function devRoute(o) {
   DEV.set('grain',0);
   ${pose}
   DEV.clear();
-  ${o.body ? `DEV.spawn('${o.body.kind}',1,${+o.body.dist || 10});
+  ${o.low ? lowBlock(o) : o.body ? `DEV.spawn('${o.body.kind}',1,${+o.body.dist || 10});
   /* A seat is usable when the cell he stands in is air AND the LINE from the camera to him is air.
      Testing only the candidate cell accepts a seat behind a wall or a shelving run: the arm then draws
      no enemy, the two arms differ by grade dither alone, and fg reports that dither as a figure-ground
@@ -274,7 +334,59 @@ function devRoute(o) {
    * so the sample rate is part of the instrument a frame's layout signature was dealt on. Read off the
    * page that drew the frame, never carried forward from the row being replaced. */
   out.sampleRate=(window.SND&&SND.ac)?SND.ac.sampleRate:null;
+  /* THE OVERLOOK POSE (#421's last acceptance row: a frame off the build a player actually runs, at the
+     seat where a deck ends over your head). Two things are searched for here rather than assumed: a
+     column a body can stand in with somebody's FLOOR over it, and one of the four bearings whose run of
+     MAP.ceilSlab STOPS inside 12 m - because criterion 3 is about seeing WHERE the slab ends, and a
+     bearing whose underside never stops has no edge in the frame to see. Candidates are scored by the
+     height of frame that run occupies: a soffit at distance d answers row f*(z-eye)/d above the horizon,
+     so a run to a lip at de covers (zU-eye)*(1/0.75 - 1/de); a lip nearer than 0.75 m is the deck's END
+     FACE and not a soffit, which is the failure a hand-aimed camera of an earlier pass ran into (it
+     posted two byte-identical frames as a before/after). This is the same search tools/view.js's surface
+     census uses for its own SHOT pair, so the picture and the census cannot disagree about where the
+     camera was; the search only ever runs when the caller asked for a soffit frame. Distance to the
+     dealt seat breaks ties only. Index bounds are checked on gx and gy SEPARATELY - "gy*N+gx" with
+     gx === -1 is a valid index into the row above (AGENTS.md).
+     The arms are THREE frames of ONE load: the shipped frame, the same load with the slab-underside
+     fetch off (SLABUND = 0 - the picture #421 was filed against, where a floor above you wears the
+     level's ceiling sheet), then the shipped frame again with nothing changed. That third frame is the
+     weather control: one load disagrees with itself by several thousand pixels - the rig, the dither,
+     the lamp flicker - so a pair that beats nothing but its own weather is not a pair. */
+  ${o.soffit ? `out.sof=null;
+  var N=MAP.w,n=MAP.cell.length,DX=[1,-1,0,0],DY=[0,0,1,-1],best=null;
+  for(var i4=0;i4<n;i4++){
+    if(!(MAP.ceilSlab[i4]&1))continue;
+    var cx4=i4%N,cy4=(i4/N)|0,px4=cx4+0.5,py4=cy4+0.5,dd4=Math.hypot(px4-P.x,py4-P.y);
+    if(isSolid(px4,py4)||dd4>24)continue;
+    var zU=ceilAt(px4,py4),dz=zU-(floorAt(px4,py4)+cfg.eye);
+    if(dz<0.2)continue;
+    for(var s4=0;s4<4;s4++){var dx4=DX[s4],dy4=DY[s4],de=0,stop=0;
+      for(var t4=0.25;t4<=12;t4+=0.25){
+        var gx=Math.floor(px4+dx4*t4),gy=Math.floor(py4+dy4*t4);
+        if(gx<0||gy<0||gx>=N||gy>=N)break;
+        if(MAP.cell[gy*N+gx])break;                       // a wall ends the view, not the deck
+        if(!(MAP.ceilSlab[gy*N+gx]&1)){de=t4;stop=1;break;}
+      }
+      if(!stop||de<0.75)continue;
+      var sc=dz*(1/0.75-1/de)-0.004*dd4;
+      if(!best||sc>best.sc)best={x:cx4,y:cy4,dx:dx4,dy:dy4,de:de,zU:zU,dd:dd4,sc:sc};
+    }
+  }
+  if(best){
+    P.x=best.x+0.5;P.y=best.y+0.5;P.z=floorAt(P.x,P.y);
+    P.vx=P.vy=P.vz=0;P.air=false;P.crouch=0;P.recoil=0;P.bob=0;
+    P.ang=Math.atan2(best.dy,best.dx);
+    P.pitch=Math.min(1.1*BH,Math.max(0.25*BH,(best.zU-eyeH())*BH/Math.max(0.75,best.de)));
+    DEV.tick(2);
+    out.sof={x:best.x,y:best.y,z:+best.zU.toFixed(2),d:+best.de.toFixed(2),
+             side:best.dx>0?'+x':best.dx<0?'-x':best.dy>0?'+y':'-y',hdg:+P.ang.toFixed(4),
+             pitch:+(P.pitch/BH).toFixed(2),dd:+best.dd.toFixed(1)};
+  }` : ''}
   out.png=cv.toDataURL('image/png').split(',')[1];
+  ${o.soffit ? `var SB=SLABUND;SLABUND=0;DEV.tick(1);
+  out.off=cv.toDataURL('image/png').split(',')[1];
+  SLABUND=SB;DEV.tick(1);
+  out.again=cv.toDataURL('image/png').split(',')[1];` : ''}
   /* THE CLEAR ARM COMES FROM THIS SAME LOAD (#611). The two arms used to be two page loads of one url
      - same seed, clock frozen, grain off. They are NOT the same frame: two loads of ARCHIVE SUBLEVEL
      with no body in either one differ by 3814 kept px (Rec.709 summed |dRGB| > 18), boxed at
@@ -415,6 +527,27 @@ function decodePNG(file) {
     }
   }
   return { w, h, d: rgb };
+}
+
+/* Crop by fractions of the frame (the form the page can hand back without knowing the canvas size),
+ * padded by 45 % of the box's own height so the ceiling line the body is cut against is IN the crop.
+ * Decoded and re-encoded here rather than in the page: toDataURL gives the composited canvas and the
+ * padding is a question about the artifact, not about the render. */
+function cropPNG(src, dst, f, pad) {
+  const im = decodePNG(src);
+  let x0 = Math.floor(f[0] * im.w), y0 = Math.floor(f[1] * im.h);
+  let x1 = Math.ceil(f[2] * im.w), y1 = Math.ceil(f[3] * im.h);
+  const p = pad === undefined ? Math.max(48, Math.round(0.45 * (y1 - y0))) : pad;
+  x0 = Math.max(0, x0 - p); y0 = Math.max(0, y0 - p);
+  x1 = Math.min(im.w, x1 + p); y1 = Math.min(im.h, y1 + p);
+  const w = x1 - x0, h = y1 - y0, d = Buffer.alloc(w * h * 3);
+  if (w < 1 || h < 1) throw new Error(src + ': the crop box is empty');
+  for (let y = 0; y < h; y++) {
+    const row = (y0 + y) * im.w;
+    im.d.copy(d, y * w * 3, (row + x0) * 3, (row + x1) * 3);
+  }
+  writePNG(dst, d, w, h);
+  return [w, h, [x0, y0]];
 }
 
 function writePNG(file, rgb, w, h) {
@@ -841,6 +974,14 @@ async function cost(o) {
   }
 
   let swung = 0, ident = 0, drift = 0, paid = 0, flatN = 0, worst = null, spreadN = 0;
+  /* HOW MANY HEADINGS PAY, AND WHICH END CARRIES THE SWING (#728 Done-when 1). The row has always
+   * printed the circle's extremes, so "a 4x swing" has always read as if one direction were slow. It
+   * can equally be one direction being FAST - a short sight line whose culled spans make the frame
+   * cheap - and those two shapes have different fixes: a dear bearing says a pass pays there, a cheap
+   * bearing says every OTHER bearing is the seat's real price and there is no payer to name. The seat's
+   * own median is the only thing that tells them apart, so count headings against it. */
+  let dearHead = 0, cheapHead = 0, headN = 0, dearEnd = 0, cheapEnd = 0;
+  const shapeList = [];
   let pairHeld = 0, pairSwap = 0, pairFlat = 0;      // what the re-timed pair said, per sector
   const swapList = [];
   /* Every ablation, at every sector whose pair held. The closing row names ONE pass, and naming the
@@ -878,6 +1019,18 @@ async function cost(o) {
     const idR = dms / Math.max(1e-6, hms), spread = hi / Math.max(1e-6, lo);
     ident++; if (!(Math.abs(idR - 1) <= ID_TOL)) drift++;
     if (spread >= YAW_FLAT) { paid++; spreadN++; } else flatN++;
+    /* The same circle read against the seat's MEDIAN rather than against its own cheapest sample.
+     * `spread` is hi/lo, so one cheap sample inflates it without any heading getting dearer. */
+    const srt = circle.slice().sort((p, q) => p - q);
+    const cmed = srt.length & 1 ? srt[srt.length >> 1] : (srt[srt.length / 2 - 1] + srt[srt.length / 2]) / 2;
+    const dearR = hi / Math.max(1e-6, cmed), cheapR = cmed / Math.max(1e-6, lo);
+    const payN = circle.filter(v => v >= YAW_FLAT * cmed).length;
+    const cheapN = circle.filter(v => v * YAW_FLAT <= cmed).length;
+    headN += S; dearHead += payN; cheapHead += cheapN;
+    if (dearR > cheapR) dearEnd++; else cheapEnd++;
+    shapeList.push('L' + r.level + ' median ' + cmed.toFixed(1) + ' ms, ' + payN + '/' + S +
+      ' headings dear (max ' + dearR.toFixed(2) + 'x) and ' + cheapN + '/' + S + ' cheap (min ' +
+      cheapR.toFixed(2) + 'x)');
     /* #728, the question the circle has never actually timed. Every arm above re-poses, SETTLES for two
      * frames, and then times the frames AFTER the settle - so every number in this read is the cost of a
      * HELD frame at some heading. A player sweeping a room does not get held frames: while the hand is
@@ -921,7 +1074,8 @@ async function cost(o) {
       ' dealt ' + dealt.toFixed(3) + ' rad (' + (differs ? 'a turned seat' : 'the pinned heading itself') +
       ')  dealt ' + dms + '  pinned ' + pms + '  up ' + ums + '  hold ' + hms + ' ms/frame | dealt/pinned ' + ratio.toFixed(2) +
       'x, turned up ' + upR.toFixed(2) + 'x, one pose twice ' + idR.toFixed(2) + 'x, yaw circle ' + S + ' headings '
-      + lo.toFixed(2) + '-' + hi.toFixed(2) + ' ms/frame, spread ' + spread.toFixed(2) + 'x  [' +
+      + lo.toFixed(2) + '-' + hi.toFixed(2) + ' ms/frame, spread ' + spread.toFixed(2) + 'x, median '
+      + cmed.toFixed(2) + ' (' + dearR.toFixed(2) + 'x dear end, ' + cheapR.toFixed(2) + 'x cheap end)  [' +
       r.tier + '/' + r.gfx + ' ' + r.buf.join('x') + ', layout ' + r.layout + ', ' + a.dealt.length + ' round(s), headings visited in a fresh seeded order every round' +
       (Math.abs(idR - 1) <= ID_TOL ? '' : ', IDENTITY DRIFT ' + idR.toFixed(2) + 'x') + ']');
     console.log('COST L' + r.level + '   THE TURN ITSELF: the first frame after a re-pose costs ' + turnMs.toFixed(2)
@@ -1209,6 +1363,17 @@ async function cost(o) {
     + S0 + ' headings, a fresh seeded visit order every round, ' + pairHeld + ' of them keeping the '
     + 'gap when the pair was re-timed beside each other, one pose twice within ' + ID_TOL.toFixed(2)
     + 'x) - a hitch in the hand while a player sweeps a room. '
+    /* Which headings pay, in the issue's own words. "Spread 3.17x" is a difference of extremes; this
+     * says how many of the headings inside it are actually outside the seat's own price, and whether
+     * the swing is a slow direction or a fast one. */
+    + 'WHICH HEADINGS PAY: across the ' + (paid + flatN) + ' sector(s) x ' + S0 + ' headings, '
+    + dearHead + ' of ' + headN + ' headings cost at or over ' + YAW_FLAT.toFixed(2) + 'x their OWN seat '
+    + 'median and ' + cheapHead + ' cost at or under 1/' + YAW_FLAT.toFixed(2) + ' of it - so the spread '
+    + 'is carried by the ' + (cheapEnd >= dearEnd ? 'CHEAP end: most of a turn costs about the same and '
+      + 'one or two bearings are FAST (a short sight line whose spans get culled), which is why no pass '
+      + 'can be named: the dear headings are the seat\'s normal price, not an extra. A player reads this '
+      + 'as one direction feeling snappy, not one direction hitching' : 'DEAR end, which is the shape a '
+      + 'paying pass would make; name it with the pass split below') + '. Per seat: ' + shapeList.join('; ') + '. '
     + (!abRan
       ? 'No pass ablation ran (--passes 0), so NOTHING here is attributed to a pass: the gap is measured, '
         + 'not explained. Re-run without --passes 0 to name one.'
@@ -1373,6 +1538,12 @@ async function cap(o) {
       const file = v.b ? path.join(out, shot.name + '-0.png') : path.join(out, shot.name + '.png');
       if (v.png) fs.writeFileSync(file, Buffer.from(v.png, 'base64'));   // the pair path puts it in b[0]
       delete v.png;
+      /* The soffit arms ride along with the frame they belong to: same load, same dealt world, same
+         frozen clock, so the only thing between the three files is the underside fetch and the load's
+         own weather. */
+      if (v.off) fs.writeFileSync(path.join(out, shot.name + '-off.png'), Buffer.from(v.off, 'base64'));
+      if (v.again) fs.writeFileSync(path.join(out, shot.name + '-again.png'), Buffer.from(v.again, 'base64'));
+      delete v.off; delete v.again;
       if (v.b) {                                      // the same-load arms (#611): K frames, not one
         if (!armsNote) {
           armsNote = true;
@@ -1393,6 +1564,13 @@ async function cap(o) {
           delete v.m;
         }
       }
+      /* --crop: the body's own box, from the coverage mask his draw stamped, padded out into the room
+         around him. A full 1440x620 frame makes a 1.52 m body in a 1.00 m column a detail; the crop is
+         the artifact the issue's acceptance names, and the mask (not a guess about where he is) sets it. */
+      if (shot.crop && v.cropf && fs.existsSync(file)) {
+        const cb = cropPNG(file, path.join(out, shot.name + '-crop.png'), v.cropf);
+        v.crop = { file: path.join(out, shot.name + '-crop.png'), w: cb[0], h: cb[1] };
+      }
       rows.push(Object.assign({ name: shot.name, file, mask: r_mask }, v));
     }
   } finally {
@@ -1404,6 +1582,10 @@ async function cap(o) {
       (r.layout !== undefined ? '  layout ' + r.layout + ' mode ' + r.mode + ' canvas ' + r.canvas +
         (r.sampleRate ? ' audio ' + r.sampleRate + 'Hz' : '') +
         (r.p ? ' seat ' + r.p.x.toFixed(2) + ',' + r.p.y.toFixed(2) + ' hdg ' + r.p.ang.toFixed(4) : '') +
+        (r.low ? ' FORCED body ' + r.kind + ' in the ' + r.low.air + ' m column at ' + r.low.cell.join(',') +
+          ' (floor ' + r.low.floor + ', ceiling ' + r.low.ceil + ', top ' + r.low.top + ') placed by this tool'
+          + (r.crop ? ' -> crop ' + path.relative(process.cwd(), r.crop.file) + ' ' + r.crop.w + 'x' + r.crop.h : '')
+          : '') +
         ' lum ' + (r.lum ? r.lum.mean + '/' + r.lum.mid : '?') +
         (r.body ? ' body ' + r.kind + ' @ ' + r.body.d + ' m off ' + r.body.off + ' m, ' + r.body.vis +
           ' raster px of him painted' +
@@ -1529,6 +1711,25 @@ async function main() {
        dealt arrival will not necessarily visit - #517's two (on the band, and on the deck under it)
        are both seats the deal never hands the player. */
     const pose = arg('pose', '');
+    const lowkind = arg('lowcell', '');
+    if (lowkind) {
+      for (const l of levels) {
+        shots.push({ name: arg('name', 'l' + l + '-lowcell'), level: l,
+          low: { kind: lowkind === '1' ? 'brute' : lowkind, dist: arg('dist', '3,4,5,6,8,10') },
+          crop: flag('crop') });
+      }
+      const rows = await cap({ url, out, shots, timeout: arg('timeout', 180) });
+      let nlow = 0;
+      for (const r of rows) {
+        if (r.error || !r.low) { if (!r.error) console.log('LOWCELL L' + r.level + ': no column shorter than the body has a seat that paints him - nothing was placed'); nlow++; }
+        if (r.error) process.exitCode = 1;
+      }
+      if (nlow) process.exitCode = 1;
+      console.log('LOWCELL ' + shots.length + ' sector(s) on ' + url.replace(/\?.*/, '') + ' - each frame shows a body THIS TOOL put in '
+        + 'the lowest column on the map, which the shipped placement rule refuses to deal. The row prints the cell, the '
+        + 'column clearance and the body top against the ceiling it is drawn under.');
+      return;
+    }
     if (pose) {
       for (const l of levels) shots.push({ name: arg('name', 'l' + l + '-pose'), level: l, cam: pose });
       const rows = await cap({ url, out, shots, timeout: arg('timeout', 180), why: flag('why') });
@@ -1657,6 +1858,49 @@ async function main() {
     return;
   }
 
+  if (cmd === 'soffit') {
+    /* #421 criterion 3, at the stage the player is served. The census pair in tools/view.js surface is
+     * the raycaster's framebuffer BEFORE bloom, grade and grain; this writes the composited canvas - cv,
+     * the display surface - at the same kind of pose, so the frames say what a screen shows rather than
+     * what the world pass produced. Three frames of ONE page load: the shipped picture, the same load
+     * with the slab-underside fetch off, and the shipped picture again. The third is the weather control,
+     * and the verdict compares the pair against it: a pair that beats nothing but its own weather is not
+     * a pair, which is the failure an earlier pass hit with two byte-identical frames. */
+    const levels = (arg('levels', '0,1,2,3') + '').split(',').map(Number);
+    const shots = levels.map(l => ({ name: 'l' + l + '-soffit', level: l, soffit: true }));
+    const rows = await cap({ url, out, shots, timeout: arg('timeout', 300) });
+    let bad = 0;
+    for (let i = 0; i < shots.length; i++) {
+      const s = shots[i], r = rows[i] || {};
+      const fA = path.join(out, s.name + '.png'), fB = path.join(out, s.name + '-off.png'), fC = path.join(out, s.name + '-again.png');
+      if (!fs.existsSync(fA) || !fs.existsSync(fB)) { console.log('SOFFIT L' + levels[i] + ' NO FRAMES - ' + (r.error || 'nothing came back')); bad++; continue; }
+      if (!r.sof) { console.log('SOFFIT L' + levels[i] + ' NO OVERLOOK POSE in this deal - no standable column has a floor over its head whose underside ends inside 12 m'); bad++; continue; }
+      const A = decodePNG(fA), B = decodePNG(fB), C = fs.existsSync(fC) ? decodePNG(fC) : null;
+      let dAB = 0, dAC = 0, dsum = 0, n = Math.min(A.d.length, B.d.length);
+      for (let k = 0; k < n; k += 3) {
+        const e = Math.abs(A.d[k] - B.d[k]) + Math.abs(A.d[k + 1] - B.d[k + 1]) + Math.abs(A.d[k + 2] - B.d[k + 2]);
+        if (e > 18) { dAB++; dsum += e; }
+        if (C && k < C.d.length) { const f = Math.abs(A.d[k] - C.d[k]) + Math.abs(A.d[k + 1] - C.d[k + 1]) + Math.abs(A.d[k + 2] - C.d[k + 2]); if (f > 18) dAC++; }
+      }
+      const px = A.w * A.h, weather = C ? dAC : -1;
+      const stronger = C ? dAB > dAC : dAB > 0;
+      if (!dAB || !stronger) bad++;
+      console.log('SOFFIT L' + levels[i] + ' ' + (r.name || '?') + ' seat ' + r.sof.x + ',' + r.sof.y + ' deck side ' + r.sof.side
+        + ', edge ' + r.sof.d.toFixed(2) + ' m, underside z ' + r.sof.z.toFixed(2) + ', heading ' + r.sof.hdg
+        + ', pitch ' + r.sof.pitch + ' BH - COMPOSITED ' + A.w + 'x' + A.h + ': ' + dAB + ' of ' + px + ' px differ'
+        + ' from the same load with SLABUND=0 (mean ' + (dAB ? (dsum / dAB / 3).toFixed(1) : 0) + ' per channel), against '
+        + (C ? weather + ' px of self-disagreement between two identical frames of one load' : 'no weather arm')
+        + (dAB ? (stronger ? ' - the pair is a pair' : ' - THE PAIR IS WEATHER: the two arms differ by no more than the load differs from itself')
+          : ' - THE PAIR IS IDENTICAL: the underside term painted nothing here, so this is not a before/after')
+        + '\n   ' + path.relative(process.cwd(), fA) + ' (shipped)  ' + path.relative(process.cwd(), fB) + ' (SLABUND=0)'
+        + (C ? '  ' + path.relative(process.cwd(), fC) + ' (weather)' : ''));
+    }
+    console.log('LIVECAP-SOFFIT ' + (levels.length - bad) + ' of ' + levels.length + ' sector(s) framed an overlooked deck on '
+      + url.replace(/\?.*/, '') + ' at the COMPOSITED stage; ' + bad + ' sector(s) painted no edge, posed nothing, or came back weather.');
+    if (bad) process.exitCode = 1;
+    return;
+  }
+
   if (cmd === 'sweep') {
     const levels = (arg('levels', '0,1,2,3') + '').split(',').map(Number);
     await sweep({ url, levels, deals: +arg('deals', 12), seed: +arg('seed', 60), step: +arg('seedstep', 1013),
@@ -1680,6 +1924,14 @@ async function main() {
     '                              [--yawSamples 8] [--passes 1]   yawFrames = FRAMES PER SAMPLE; the',
     '                              circle heading count is --yawSamples, not --yawFrames (#728)',
     '  node tools/livecap.js sweep [--url <dev page>] [--levels 0,1,2,3] [--deals 12] [--seed 60] [--dist 10]',
+    '  node tools/livecap.js soffit [--url <dev page>] [--levels 0,1,2,3] [--out DIR]',
+    '',
+    'soffit = #421 criterion 3 off the RUNNING page: find the seat where a deck ends over the lens, then',
+    'write three frames of ONE load - shipped, SLABUND=0 (the build where a floor above you wears the',
+    "level's own ceiling sheet), and shipped again. The full-frame differing-pixel count is printed beside",
+    'the count two identical frames of the same load disagree by, because a pair that beats only its own',
+    'weather is not a pair. These are COMPOSITED frames: cv after bloom/grade/grain, which is what the',
+    'screen shows and what tools/view.js surface deliberately is not.',
     '',
     'sweep = #611 bullet 2 on the deployed build: 12 dealt rooms per level, one page load per deal (the',
     'generator is cut from the URL, so a deal costs a load), a body at the 10 m seat that deal allows, and',
