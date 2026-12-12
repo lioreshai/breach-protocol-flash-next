@@ -280,12 +280,55 @@
     }
     /* #19 take fifteen's A/B. 1 = the shipped single coarse level (#498); 3 = the walk, which reads the
        un-carried share from the whole chain instead of parking it one level up. Restored with 1, and the
-       whole coarse share is still `DEV.set('gndfade', 0)`. */
-    if (name === 'gndwalk') { GWALK = value === undefined ? 3 : value | 0; return { gndwalk: GWALK }; }
+       whole coarse share is still `DEV.set('gndfade', 0)`.
+       #952: NO-ARGUMENT IS THE SHIPPED VALUE, NOT THE ARM. This used to default to 3, so `DEV.set('gndwalk')`
+       - the call a reader makes to ask "what is it set to" - SILENTLY MOVED the picture to the deep-walk arm,
+       which is how issue #952 came to report the shipped build as running the walk and to attribute a deck
+       artifact to a term the shipped fetch does not run. Read it with no argument, switch it with one: the
+       3 is still the arm, `DEV.set('gndwalk', 3)`. Note also that 0 is not a shallower walk: the loop below
+       starts at j = 1, so at 0 it never runs, `gW0` stays 1 and the WHOLE coarse share goes away - measured,
+       the same frame as `DEV.set('gndfade', 0)` (identical floor-streak digits on all four sectors, #952).
+       To restore the shipped fetch exactly, set 1. */
+    if (name === 'gndwalk') { GWALK = value === undefined ? 1 : value | 0; return { gndwalk: GWALK }; }
+    /* #952 take twenty-three's A/B. 0 (shipped) = the coarse share reads the strip's TWO ENDS, two texels
+       of the level it is read from; 1 = THREE texels, both ends at a quarter each and the pixel's OWN texel
+       in that level at a half. The pair sits at `+/- half the footprint`, so at 0 the middle of the strip
+       is never loaded - which is a mechanism none of `gndwalk` (more levels, the same two points) or
+       `gndbox` (interpolation at the same two points) touches. MEASURED NULL on the deck: grazing floor
+       streak 31/30/43/39 against the shipped 31/31/45/39, two points on one sector inside the +-3 this
+       metric carries, with the pixels moving (the deck census shifts ~2 %). The comb is not the strip's
+       under-sampling; see js/40_render.js. NO-ARGUMENT READS, it does not switch - the rule #969 set. */
+    if (name === 'gndmid') {
+      if (value === undefined) return { gndmid: GNDMD };
+      GNDMD = value > 0 ? 1 : 0;
+      return { gndmid: GNDMD };
+    }
+    /* #952 take twenty-one's A/B. 0 (shipped) = the coarse share's two ends are read as WHOLE texels of
+       their level, which is what the shipped deck is. 1 = the same two ends, each read as a bilinear
+       quartet in its own level, so the box no longer snaps to a coarse texel boundary. Measured: one point
+       of floor streak on all four grazing sectors (30/37/49/39 -> 29/36/48/37), the same null take fifteen's
+       depth produced - so the texel phase is not what combs the deck, and this stays an arm, not a fix
+       (js/40_render.js, take twenty-one). */
+    if (name === 'gndbox') {
+      /* No-argument READS, it does not switch - the rule #969 set for `gndwalk`, so asking the page what
+         the fetch runs cannot silently move the picture to the arm. */
+      if (value === undefined) return { gndbox: GCBX };
+      GCBX = value ? 1 : 0;
+      return { gndbox: GCBX };
+    }
     /* #19 take sixteen's A/B. 1 (shipped) = a CEILING pixel's un-carried footprint share goes to its own
        chain's mean instead of to one coarser texel: w = 1 - min(1, 1/F) on the pixel's own F, so a pixel
        whose footprint is one texel or less keeps main's fetch exactly. 0 = main's ceiling, walk included. */
     if (name === 'gndwash') { CGW = value === undefined ? 1 : (value ? 1 : 0); return { gndwash: CGW, farM: GQ.far }; }
+    /* #19 take twenty-two's A/B. 1 (shipped) = the share a minified pixel's OWN mip carries is faded into
+       the level the selector is about to pick, over the last half-octave before that flip, so the mip
+       crossing is a fade rather than a step - the roof stops re-painting itself as you walk. 0 = main,
+       where the selection jumps a whole octave in one 5 cm of travel (js/40_render.js, take twenty-two). */
+    if (name === 'gndcross') {
+      if (value === undefined) return { gndcross: GNDXB };
+      GNDXB = value ? 1 : 0;
+      return { gndcross: GNDXB };
+    }
     /* #19 take eighteen's A/B. 1 = a MAGNIFIED ceiling pixel (footprint under one texel) pays share
        1 - F of its material's chain mean instead of one hard-edged texel - the hairline radial comb over
        the upper half of the frame. 0 (shipped) = main's near ceiling, comb and all: measured, the term
@@ -293,18 +336,24 @@
        issue's own cross-process wobble, so it is an arm and not a fix (js/40_render.js, take eighteen).
        `mip`'s magnified-share row is the A/B and renders BOTH senses in one process. */
     if (name === 'gndmag') { CGWN = value === undefined ? 1 : (value ? 1 : 0); return { gndmag: CGWN }; }
-    /* #19 take twenty's A/B. 1 = the share of a minified pixel's strip that the walk's own taps do not
-       stand for goes to the material's mean instead of being left on them; 0 (shipped) = main, because
-       measured, the gate never opens - see js/40_render.js. A value above 1 scales the share. */
-    if (name === 'gndmean') { GNDMM = value === undefined || value > 0 ? 1 : 0; if (value > 1) GNDMMS = value; return { gndmean: GNDMM, gndmeans: GNDMMS }; }
-    /* #353's A/B. 1 (shipped) = the soffit's joist rib is faded toward its own mean by the share of its
-       0.5 m period this pixel's footprint cannot hold, in BOTH copies of the ground pixel body; 0 = the
-       hard-edged wave every pixel samples at a point. Measured on ABATOIR CORE the two differ by about
-       half a luma of ceiling streak (32.5 against 33.0, `mip`'s own L2 number), which is LESS than this
-       row's 4-point regression allowance - so switching it off does not redden `mip`, and the honest
-       reading is that the fade is a correctness fix for a below-Nyquist grain, not the lever on the fan
-       (js/40_render.js, SLABGF, and the measurement recorded at CEIL_ACCEPT in tools/view.js). */
-    if (name === 'slabgrain') { SLABGF = value === undefined ? 1 : (value ? 1 : 0); return { slabgrain: SLABGF }; }
+    /* #19 take twenty's A/B, RE-ARMED by #952 take twenty-two. 1 = each walked level keeps only the step of
+       the strip its OWN box reaches (2^j texels of that level) and the part of the strip past that reach
+       goes to the material's mean; 0 (shipped) = main, pixel for pixel. NO-ARGUMENT READS, it does not
+       switch - the rule #969 set for `gndwalk`, so asking the page what ships cannot quietly move the build
+       to the arm. Take twenty's `rep` gate never opened; the reach gate DOES (#952: grazing floor streak
+       27/35/47/34 against the shipped 30/37/49/39) and `mip` reddens on all four levels under it, so it
+       stays an A/B and not a look - see js/40_render.js. ONE BIT, no strength: a value above 1 used to be
+       reported as scaling the share while nothing in the renderer read it, and past 1 the share stops being
+       a fraction of the pixel's strip (`gW0` goes negative), so both the claim and the variable are gone. */
+    if (name === 'gndmean') {
+      if (value === undefined) return { gndmean: GNDMM };
+      GNDMM = value > 0 ? 1 : 0;
+      return { gndmean: GNDMM };
+    }
+    /* #353's `slabgrain` A/B is GONE with the term it switched: the soffit's joist is baked into
+       CEILS.SOFFIT now (js/10_assets.js, and the note at SLABUND in js/40_render.js), so a switch here
+       would gate a term that is no longer in the build and hand a probe a green row that cannot fail. The
+       live A/B for this plane is `DEV.set('slabund', 0)`. */
     /* #407's A/B. 1 (shipped) = a body or prop takes MAP.light WHOLE at its own cell, exactly as a wall
        column and a ground pixel do; 0 = the pre-#407 second falloff (lm * exp(-distance * 0.14)) is back
        in BOTH copies - the mesh triangle shading and the billboard. One register, two read sites, so it
@@ -315,11 +364,20 @@
        the black-point lift alone, which is what the > luma 224 rows were measured against before. Both
        halves of the term still run; only the `darken` fold is skipped. */
     if (name === 'shoulder') { SHOULDER = value === undefined ? 1 : (value ? 1 : 0); return { shoulder: SHOULDER, top: EXPOSE_TOP }; }
-    /* #407 half two's A/B. 1 (shipped) = a body's shape ramp also SCALES the directionless lamp field,
-       so the field reaches it at R0 + R1/2 of what the wall behind keeps; 0 = the same ramp centred on
-       the field (mean 1 over its own domain) in the one mesh site that carries it. The gun keeps the
-       shipped form either way - #376 owns that. See js/00_core.js. */
+    /* #407 half two's A/B, shipped by #922 with its polarity the other way round. 1 (shipped) = the
+       body's shape ramp is CENTRED on the directionless lamp field, `1 + R1*(d - 0.5)`, mean 1 over the
+       ramp's own domain, so the field reaches a body whole in the average and the lit/shaded spread
+       stays R1's; 0 = the OLD form, the ramp also acting as a SCALE (`R0 + R1*d`, mean R0 + R1/2 =
+       0.725), which is the picture #407 priced. The gun keeps the old form either way - #376 owns
+       that - and js/13_mesh.js's figure-ground gate reads this register as "the shipped light terms are
+       in force", so it stays armed at 1 and stands down under the arm. See js/00_core.js. */
     if (name === 'bodyshade') { BODYSHADE = value === undefined ? 1 : (value ? 1 : 0); return { bodyshade: BODYSHADE }; }
+    /* #922: #611's figure-ground push has its OWN arming now, so an A/B on a light term can hold the push
+       in ONE state across both of its renders instead of moving it by accident. 1 (shipped) = the push
+       runs, which is what it did while this test borrowed BODYSHADE's value; 0 = the push stands down and
+       no light term moves. A frame with no body in it is byte-identical either way - the push only ever
+       fires on a world body - which is the contract this register is checked with. */
+    if (name === 'bodycfg') { BODYCFG = value === undefined ? 1 : (value ? 1 : 0); return { bodycfg: BODYCFG }; }
     /* #407 half three's A/B. 1 (shipped) = a body wears its own texel albedo; 0 = every non-emissive,
        non-view-model mesh pixel wears BPAINT_RGB instead while every light term stays put, so the same
        silhouette can be rendered wearing the colour of the surface behind it. tools/view.js contrast

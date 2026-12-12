@@ -1,5 +1,1018 @@
 # Changelog
 
+## [v1.4.47] - 2026-12-12
+
+### Changed
+
+- **The room you wake in now has a doorway you walk through** (#631, PR #1049). Every generated sector's
+  arrival room already had a break in it — a one-step rise across the floor — but a step is air over a lip, so
+  there was nothing solid to hang a door frame on and the room read as one long box you could see straight
+  through. The generator now picks the opening first, then stands the two cells either side of it as wall, so
+  the break reads as a way through: wall carrying past an opening on both sides, a frame mounted in its jambs,
+  and you step up over the lip and through it. On the shipped deal the door count goes from 8 to 10 in ARCHIVE
+  SUBLEVEL and from 2 to 4 in RING TRANSPORT, and the first frames of RING TRANSPORT and ABATOIR CORE are the
+  ones that change — ARCHIVE SUBLEVEL's and THE STACK's opening frames are byte-identical to the previous
+  build. No prop, lamp or spawn seat moves and no light was touched, so a room that gained a doorway is the
+  same room otherwise.
+
+- **Two look regressions are now caught by the build instead of by someone noticing** (#952 PR #1045, #959
+  PR #1004, #983 PRs #1050-#1051). A floor that combs into thin dark strings worse than the look we accepted
+  now fails the build rather than printing a figure nobody reads, and the two defects still visible at the
+  edge of the frame — a hostile sawn off along a ceiling line, and a body smearing as it leaves view — are
+  timed and counted rather than argued about. Running each sector for ten seconds with every hostile loose,
+  16 bodies across the four sectors sit under a ceiling shorter than themselves and *stay* there instead of
+  walking through it; the worst is a brute whose top stands 1.52 m in a room with one metre of air, holding a
+  silhouette cut off at the neck for more than nine seconds. That settles it as a defect rather than a
+  one-frame flicker. None of these four changes paints a pixel by itself: they are what makes the fixes for
+  them verifiable. The instructions kept with the published screenshots now name the exact URL a re-take must
+  come from, so an evidence frame can never quietly be a different room (#1028, PR #1033).
+
+### Still open
+
+- An enemy at the very edge of your vision still smears as he leaves the frame (#983). The fix is written and
+  in review, not in this build.
+- A wall you walk along still reads as a fence of vertical strings rather than masonry (#1042, in rework), and
+  looking along a dark deck still combs it into strings — gated now, cause still open (#952).
+- A hostile who walks into a room shorter than himself and stays there is now measured but still not drawn:
+  he should read as ducking, not sawn off along the ceiling (#959).
+- The new doorway's wall can arrive too close to read. In RING TRANSPORT's first frame the wall carrying past
+  the opening fills the left of the screen as one flat, unfurnished face — the room gained a way through and
+  lost some of its opening view in the same stroke (#631).
+- Rooms still read emptier than the earlier reports asked for: the arrival room gained one doorway, not the
+  several walls and openings the hangar complaint wanted (#631, and the open room-shape work #860, #695, #611).
+
+## [v1.4.46] - 2026-12-11
+
+### Changed
+
+- **The floor under you reads as built stone, not as a grey wash** (#952, PRs #1037, #1039). On the
+  three generated sectors - ARCHIVE SUBLEVEL, RING TRANSPORT and ABATOIR CORE - the deck's texture sheet
+  now repeats every 0.75 m instead of every 1.15 m, which puts a flagstone at about a quarter of a metre
+  and its grain under a decimetre. Close to you the deck resolves into separate rounded stones with a lit
+  lip between them as you walk, instead of one smeared plane with a rounding inside it; far down a sight
+  line it is still a wash, which is the distance fade doing its job rather than the old blur. The finale,
+  THE STACK, keeps the sheet it has always had: the finer spacing was measured at that deck's own
+  grazing seat and made it worse, so its spacing is now written down on the authored level at the value
+  it already rendered at instead of being inherited from the renderer - that sector draws the same
+  picture it drew before, by declaration rather than by accident.
+
+- **A room the generator left empty now has a wall across it with a doorway you walk through**
+  (#631, PR #1041). Where a room would otherwise take no structure at all, the generator now deals its
+  one-step tread first, exactly as before, and then stands a solid line with one opening in it on a
+  crossing the room reaches *past* that step. Coming down a room's axis you now step up over the lip and
+  through the doorway behind it, so the room reads as two spaces with a way onward instead of one long
+  box you can see straight through - and neither member erases the other from view. On the shipped seed
+  this stands three such walls in RING TRANSPORT where there was one, and ARCHIVE SUBLEVEL and ABATOIR
+  CORE each keep the one they already had. The wall is never asked for in the room you wake in, and it
+  will not write rock through a cell a wall-mounted lamp already owns.
+
+- **The front page's screenshots are photographed off the build that serves** (#1036, PR #1040). Six of
+  the eight frames now show the finer deck; the record under them names the exact build those pixels came
+  from, so the byte claim the page makes is true of the page you are looking at.
+
+### Still open
+
+- Looking along a dark deck still combs it into thin dark strings (#952). One more explanation for them
+  was measured this cycle - reading the middle of the strip a minified floor pixel covers, not just its
+  two ends - and it came back null, so the strings are not that under-sampling (#1044), and the row that
+  prices them had drifted below its own negative control until that was re-read (#1043). The question now
+  is the blend's weight, which earlier takes showed also carries the deck's anti-aliasing.
+- A wall you walk along still reads as a fence of vertical strings rather than masonry (#1042), and a
+  hostile at the very edge of your vision still smears as he leaves the frame (#983).
+
+## [v1.4.45] - 2026-12-10
+
+### Fixed
+
+- **An enemy at the side of your vision stops arriving as a torn sheet of his own paint** (#983, PR #1032).
+  Coming round a corner, or standing in the next bay while you look elsewhere, a hostile used to arrive as a
+  large crumpled sheet often wider than the figure - never a body. The cause was a price read at the wrong
+  place: the torso seam's swing is priced at the centre of the screen, which is what a face turned square at
+  that depth is owed. A face seen at a grazing bearing is foreshortened - its projected width collapses
+  while the authored swing does not - so the whole swing landed in a few columns and rectified into crumple,
+  at every one of his faces at once. That is why the mass sat at both frame borders and nowhere else. Each
+  body face is now capped by the ceiling its **own** projected seam period pays for: the same slope law the
+  renderer already obeys for distant ground and for a coarse seam (#19, #416), with no new constant and
+  never a boost. Where a face has at least as much screen room as the centre was priced with, the ceiling
+  sits above the shipped amplitude and the byte is the shipped byte - so a centred frame is identical by
+  construction, not by a rail tuned to make it look so. At ABATOIR CORE camera 0 the left-edge mass's
+  horizontal gradient falls to 0.891x with its mean luma +0.18 and its purple-pixel count unchanged, and
+  1.33 % of that frame's pixels move at all; the torso structure that an earlier attempt deleted is intact
+  (`contrast` 0 FAILURE(S) of 135 rows, interior gradient 1.60 / 1.72 / 1.78 dL/px, same as before the fix).
+  The renderer now also carries a row that draws one grunt through eight turn-in-place bearings and fails
+  unless the ceiling engages and actually changes a pixel, so a build that ships the gate switched off - or
+  one that engages it everywhere, which is the failure the first attempt had - cannot pass it.
+
+### Changed
+
+- **THE STACK now reports the floor it puts over your head, and the look-up frame finally shows one**
+  (#421, PRs #1029, #1030). The finale is the one sector that authors a second storey by hand, and it told
+  no census about it: the placement row printed "no placement record on this deal, so nothing was measured"
+  in the same run that counted 8 columns with a floor over them within 6 m of the seat. The authored plan
+  now carries its own record, scored with the same 12 m reach and 6 m near-range tests the generated levels
+  use - a record the row can disagree with, which is what lets it fail. Separately, the graded look-up seat
+  was the flagged column nearest the spawn, which on THE STACK is the deck's own lip half a metre out, so
+  that sector's UNDERSIDE / ABOVEBLACK / LIP rows printed `NOT MEASURED`; the seat now prefers a flagged
+  column whose underside runs at least a metre in the direction the deck stands on, chosen by grid geometry
+  rather than by rendering frames. LIP is now ok: median step 28.4 luma over 589 columns, band mean 45.9
+  against the 25-luma floor. No pixel moved in either change; what changed is that two shipped claims are
+  now checked.
+- **The far-edge census now asks whether an eye can see anything at the edge it counts** (#1006, PR #1027).
+  At RING TRANSPORT's arrival seat the roof's far edge has been read as 24 stepped column pairs; each pair
+  is now re-read at the row where the two columns disagree and priced against the band's own
+  neighbouring-column difference, so the scale comes from the frame rather than a constant. Five of the 24
+  sit above the band's own 99.4th percentile and are boundaries the picture really draws - and all five are
+  already attributed to a nearer face or slab. The other nineteen deliver nothing at that row: the census's
+  darkness cut-off flipping across a boundary the game does not draw. The "torn vault" headline is mostly
+  the measuring stick now, and the residual that is left is named.
+- **A turn-cost spread now says which end of the turn carries it** (#728, PR #1034). A 3.24x high/low spread
+  around a seat has been read as "one direction is slow", and no pass ablation ever found the pass. Reading
+  the same circle against the seat's own median separates a dear bearing from a cheap one, and on the
+  deployed build it is the cheap end: THE STACK's extremes are 1.20x and 2.71x the median with 0 of 16
+  headings at or over 1.35x their own median, while ARCHIVE SUBLEVEL and RING TRANSPORT each carry one
+  genuinely dear heading. A spread figure can no longer be posted as a hitch.
+- **The front page's frames bind the build the live page actually serves** (#1015, PR #1031). All eight rows
+  bound an older build while three shipped blobs had moved, so the page's own sentence about them was false
+  and only gated under `STRICT=1`. Both ABATOIR CORE poses were photographed again off the live deploy -
+  twelve served blobs sha256-matched to the checkout first - and came back the frames the page already
+  carries: 10 px and 0 px of 1,098,720, means unchanged to four decimals. The right border of that frame is
+  masonry and deck, not leftover body paint.
+- **Two pieces of evidence are now one command off the deployed page** (#959 PR #1024, #421 PR #1026). A
+  dealt frame cannot be photographed for the too-low-ceiling clause because placement refuses such a column,
+  so `cap --lowcell` manufactures that one body after the deal, marches the camera out until the shipped
+  sight rule says he is visible, and crops to his own coverage mask - saying FORCED in its own row. The
+  overlook pair is now pulled from the display canvas after bloom, grade and grain at a seat whose underside
+  ends inside 12 m, as three frames of one page load (shipped, the build where a floor over you draws as a
+  ceiling, shipped again as the weather control), so a pair that only beats the page's own load-to-load
+  jitter is printed as weather and exits non-zero.
+
+### Still open
+
+- **The other edge still smears** (#984). The change above caps one shading term; the mass at the right edge
+  of the same frame moved only to 0.961x of its own gradient, because what is left there is not a coefficient
+  but the shape of a grazing flank - which faces of the torso the eye is shown, and how their light blends.
+  That is the next increment on #984.
+- **The front page's frames are one shipped blob behind again.** `node tools/recap.js check` at the head this
+  release is cut from prints `FRAME-MOVED`: `js/13_mesh.js` has moved since the build those eight rows bind,
+  3 of 3 seats paint differently, worst 2,212 px of 812,552 at ABATOIR CORE camera 0 with the mean unchanged
+  at 72.70. #1015's re-take was correct when it landed; the fix above then moved a render blob. A re-take
+  off a deploy of this build is owed, and the tool says so in one line rather than letting it age quietly.
+
+## [v1.4.44] - 2026-12-08
+
+### Fixed
+
+- **A big hostile in a room shorter than himself no longer paints his head through the roof** (#959,
+  PR #1018). A brute that walked into low air used to have the top of his head and shoulders drawn
+  straight across the slab that forms the ceiling of the room he was standing in - a piece of creature the
+  game's own rules already refuse twice over: the hitscan window clips a body's hittable top to the air of
+  its own column (`js/30_entities.js:195`) and a rising sight ray is stopped by that same plane. The frame
+  was showing a top the player could neither shoot nor see through. The draw now takes the same ceiling
+  answer those two take, so the room's roof keeps its own pixels and the body's silhouette at or under the
+  ceiling line is byte-for-byte what it drew before. This is occlusion, not a resize: a brute in a low room
+  still reads as a big creature in a low room, not a short one, and his hitbox does not move. Across the
+  four levels at the default seed, 2,948 body pixels were landing inside the deck above their own bodies;
+  with the clip in force the shipped draw paints none of them, and the extra per-pixel test only runs for a
+  body whose crown actually clears its ceiling. Before/after frames are at
+  `docs/evidence/959-body-top-clip/`. Both CI smoke lanes are green at the head this release is cut from.
+
+### Changed
+
+Nothing else in this release moves a pixel on screen - six of the seven merged PRs touched the harness and
+the evidence behind the picture rather than the picture itself, which is how the next round of fixes gets
+aimed.
+
+- **A mezzanine's near edge is graded by how far the light steps across it, not which way** (#421,
+  PR #1017). Standing under a raised deck, the census row scoring that slab's edge was voting on the median
+  of a *signed* step - so in the three frames it called failures, half the columns stepped up and half
+  stepped down and cancelled, while half to three quarters of those same columns already moved 15 luma or
+  more across the edge. Which way a column steps is the room's falloff and which surface happens to be
+  nearer; whether a storey's edge is in the frame is the question, and it is now the question being asked.
+  The signed median and its tenth percentile still print, so the sign split stays a diagnosis instead of a
+  verdict.
+- **The ceiling is now watched while the eye moves, not only at a standstill** (#960, PR #1021). Every
+  ceiling row in the harness used to ask what the roof is *at* a pose, which is why the "walking re-paints
+  the vault" complaint outlived every ceiling fix so far. A pose pair 0.50 m apart along the heading the
+  player is handed now reads each pixel's altitude back through the renderer's own projection, masked so a
+  wall, prop or body cannot be booked as a ceiling that moved: 10.8 / 21.7 / 24.0 / 49.5 % of masked ceiling
+  pixels re-solve by more than one quantum across that step, against 0.00 / 0.00 / 0.05 / 0.74 % of floor
+  pixels. The floor half is the control the original report named, and it is now the hard row.
+- **RING TRANSPORT's roof edge is now attributed by depth instead of by darkness** (#1006, PR #1023).
+  Asked the way the renderer actually answers - the first underside row whose last writer is the ceiling and
+  whose own solve sits past the draw radius - the roof's far edge steps in **0 of 601 columns** at the seat
+  the issue says tears. Of the 24 steps the luma census still counts there, 15 belong to a nearer wall
+  face's own coverage boundary and 7 are one plane read twice with only the census's darkness cut-off
+  moving. So the headline "torn vault" is mostly the measuring stick rather than the geometry, and the
+  remaining candidate is named: the dark area under that edge, and the near wall face.
+- **Two census commands now take their own before/after frames** (#959 PR #1020, #421 PR #1019).
+  `SHOT=<prefix> node tools/view.js vert` renders, per level, the exact body and seat the drawn-top row was
+  just scored on - once with the clip off and once shipped - and `SHOT=<prefix> node tools/view.js surface`
+  does the same at the look-up seat where the slab-edge row is graded. Both print how many pixels of the
+  pair differ and say out loud when that count is zero, so a pose that holds nothing can no longer be posted
+  as a before/after. Off by default: a normal census run writes no file.
+- **Every sector now has a frame that actually shows a floor above you** (#421, PR #1022). Three of the four
+  had one; THE STACK never did, because the seat its census poses looks at a slab that ends half a metre
+  out, so its "before" and "after" were the same picture twice. The *capture* now searches for a bearing
+  where an underside runs long enough to fill the frame - a lip closer than 0.75 m is refused, as is a
+  bearing with no end in 12 m - and at that seat 99,925 of 203,138 pixels separate the shipped soffit from
+  the build where a floor above you still draws as a ceiling. The graded rows deliberately still vote on the
+  old seat: a census that aims itself at its own evidence is a census that cannot fail.
+
+### Still open
+
+- **The roof overhead is still not one surface while you walk** (#960). The number above is now a row that
+  prints and fails past a measured floor, and the fix is assigned against it; until that lands, half a
+  metre of forward travel can still hand the vault back as a slab underside with stair-stepped edges. The
+  far-walk arm was measured as *not* the cause - disabling it lowers the count on three of four levels - so
+  this is the ceiling's own plane selection in the row path, not the distance shortcut.
+- **A hostile who settles in a room shorter than himself is clipped, not relocated** (#959). That is the
+  accepted shipped picture. Refusing the walk was measured and rejected: it would leave the tallest hostile
+  able to reach 31 of 572 / 39 of 893 / 106 of 1145 / 22 of 256 cells with the level exit unreachable on
+  every level, and raising the authored air re-keys the height grid the reachability gates are measured on.
+  The closing picture, a crop taken off the deployed page, is in review as PR #1024.
+- **The front page's frames are one shipped byte behind the live game again.** The hostile clip above moved
+  a shipped render blob, so a front-page frame with a body at its edge is a picture of the previous build;
+  `node tools/recap.js check` says so in one line and the re-take off the deployed page is #1015.
+- **The left border still smears.** A hostile more than half out of frame on the left paints his near flank
+  down the edge of the screen (#983). The right border was fixed in v1.4.43; the left one is waiting on a
+  maintainer call, and no row in CI yet counts body pixels lying outside a silhouette at a frame edge.
+
+## [v1.4.43] - 2026-12-07
+
+### Changed
+
+- **A hostile who has come round a corner stops painting a torn sheet down the right of your screen**
+  (#983, PR #1013). Once more than half of his own body is off the edge of the frame, what was left on
+  screen was not a silhouette but a grazing sliver of his near flank, magnified - at that bearing a metre
+  of front-to-back depth sweeps a vertex across the buffer about as far as a metre of true width does. He
+  now leaves the frame instead. At ABATOIR CORE's default viewpoint the sheet that ran down the right border
+  is gone and the room behind it - orange masonry, the green column - comes back unbroken: 6,184 of 812,552
+  pixels changed, every one of them inside x 1148-1201, y 186-429, and everything else in that frame byte
+  for byte what it drew before, including the mass still hugging the left border. The reject is conservative
+  in both its terms, so it can only drop draws, never add one.
+- **The floor above you now reads as a floor seen from below** (#421, PR #1009). On ARCHIVE SUBLEVEL, the
+  first level anyone loads, the plate over your head carried the same joist grid as the level's roof
+  everywhere else, because a deck standing on one side of its column resolved to an unshifted fetch and the
+  whole underside drew the world-aligned sheet. The deck-side phase now reads both sides, so the ribs under a
+  raised band are lined to that band: look up and you can tell where the storey is rather than only that there
+  is grey geometry overhead - 102,236 pixels of the frame at that level's arrival seat. The re-lining reaches
+  past that one level, too: at ABATOIR CORE camera 3 the same term moves 63,764 pixels of slab soffit across
+  the top of the frame. Elsewhere it is quiet - the other three sectors' arrival frames draw the bytes they
+  drew before - and because it is a cyclic shift of the same sheet's texels, no surface changes brightness and
+  a flat level is unchanged.
+- **The front page's frames, figures and capture notes were re-cut onto one pass** (#986, #1010, PRs #994,
+  #1012). The screenshots, the numbers quoted beside them and the prose describing how they were taken used to
+  read three different passes; they now read one. ABATOIR CORE's two frames carry the visible move: the slab
+  filling the top of the room is lined with ribs phased off that slab rather than the roof's grid. They are
+  not yet photographs of the build that ships - see below.
+
+### Fixed
+
+- Five merged changes (#985, #993, #1003, #1007, #1011) move no pixel in play and stay inert there: the body
+  rasterizer can now report which way each of a body's faces is pointing, the census that reads a roof's far
+  edge can say who painted each column and whether a step is a real storey or one surface read twice, the
+  ceiling half of the renderer's far walk has its own counter at last, and a probe seat now frames two
+  differently-lined decks in one lens. They exist to end the arguments about the look defects below rather
+  than to change the picture.
+
+### Still open
+
+- The frame-edge reject fixes one border at one viewpoint. At ABATOIR CORE's default seat the mass hugging
+  the left border ships untouched - it is inside the byte-for-byte half of that frame above - and at camera 3
+  of that level the reject moves no body pixel at all: everything that differs there, 63,764 px at
+  y 0-217, is the slab soffit the deck-side phase above re-lines. So a hostile more than half out of frame on
+  the left still paints his flank down the border, and no row in CI yet counts body pixels lying outside a
+  silhouette at a frame edge, which leaves the border that is fixed unprotected from regressing too (#983).
+- The front page is one build behind the live game again. Its frames were shot before the frame-edge reject
+  above landed, and that moved a shipped render blob, so a frame with a hostile at its edge is a picture of
+  the previous build; the eight frames need re-taking off the deployed page. `recap check` says so in one line
+  at this head - one frame bound to a build that paints differently, and one capture-pass sentence this
+  checkout's own bytes deny - but neither clause gates unless run under `STRICT=1`, so nothing fails while the
+  front page drifts (#986).
+- The roof's far edge still steps at RING TRANSPORT's arrival seat (#1006, and the ceiling half of #960). Its
+  re-measured figure is smaller and different in kind than the original headline: of the 24 stepped columns,
+  15 turn out to be the census reading a nearer surface's silhouette and 2 are a storey the roof genuinely
+  crosses, so what is left is a handful of columns of shading rather than a torn vault.
+
+
+## [v1.4.42] - 2026-12-06
+
+### Changed
+
+- **The roof reads as one vault carrying joints, not mismatched panels** (#987, PR #997). Every ceiling
+  slab used to carry its own brightness, so the vault looked like panels swapped in at different times —
+  and a dark slab next to a pale one drew a boundary with no geometry behind it. Every slab is now
+  identical and the same three tones have moved onto the line between them: a recessed dark joint with a
+  lit chamfer either side, and both edges ramp instead of stepping so a far ceiling pixel averages the
+  joint instead of landing half on one tone and half on the other. The tone mix cancels inside every slab,
+  so no room is brighter or darker than it was. At ARCHIVE SUBLEVEL's arrival seat the stepped ceiling
+  columns fall from 62 to 4 of 601. The ceiling's own alias census reads 31 / 60 / 31 / 18 against that
+  build's 33 / 62 / 30 / 23 — down on three sectors, one count up on ABATOIR CORE, which comes back inside
+  its accepted bound either way. RING TRANSPORT still steps at 24 of 601 at its arrival seat: that is the
+  level's own ceiling sheet, still open on #987.
+- **A wall you look along stops combing into a fence of bright strings** (#989, PR #998). A wall's texture
+  level was chosen from how far away the hit was and nothing about the direction you arrived from, so on a
+  face nearly parallel to your view one screen column walked many texels along the sheet and the fetch
+  answered with whichever texel it happened to land on. The fetch now prices the footprint along the face
+  too: it picks a deeper level and spaces its two taps by that footprint, which is the same two texels it
+  already read, further apart. Walls you face head-on — and every wall on a flat level — draw the exact
+  bytes they drew before; the frame's mean is unchanged to a tenth.
+- **A floor above you reads as a floor seen from below** (#421, PR #988). A slab's underside has always had
+  its own material, but its joists were read on the level's world-aligned grid, so they ran the same way at
+  the same phase as the roof's structure everywhere — a mezzanine overhead still looked like "the ceiling's
+  pattern, somewhere else". The joists now run at the deck above, and a slab whose deck lies on the far
+  side of that axis is lined half a joist out of phase with its neighbour, which is the cue that says
+  *where* the second storey is rather than that there is grey geometry overhead. It is a re-reading of the
+  same texels, so no surface changes brightness and nothing changes on a flat level.
+- **Walking no longer re-paints the ceiling** (#19, PR #982). Past a certain distance a pixel covers more
+  than one texel, and the renderer moves to the next coarser level of the texture. That move used to be a
+  whole octave at once, so one 5 cm of travel flipped half the pixel's colour — the roof a metre ahead
+  re-painted itself as you walked. It is now a fade across the last half-octave before the flip, handing
+  the share to the level the fetch already read. The shares still add to one, so nothing brightens or
+  darkens from *where* it is read, and the fade costs no extra texture reads.
+
+### Fixed
+
+- **A hostile stops being placed in a column shorter than itself** (#959, PR #977). The tallest bodies were
+  being put into 1.00 m columns: the ceiling itself was drawn correctly, but the frame sheared the top off
+  the brute walking beneath it along the ceiling line. Nothing had ever asked a placed body whether it fit
+  the air it was put in, though the player's eye and a hitscan window both do. Placement now walks a body
+  that does not fit to the nearest cell that does — no extra dice rolled, so the rest of the level is
+  unchanged — and a deck the generator garrisons authors enough air above itself for the body standing on
+  it, instead of leaving a lit, reachable overlook with nobody in it. Across all four levels no placed body
+  now exceeds its cell's ceiling, where the same build with the rule off still puts 14 under one. THE
+  STACK's hand-authored seats already fit and are untouched, cell for cell.
+
+### What else is in this release
+
+Six PRs merged since v1.4.41 and five of them moved a shipped pixel — the five above. #1002 changed only
+what the diagnostic renderer can say: the underside census now grades that surface by how far its texture
+pattern departs from the level's own ceiling sheet at the same pixels, instead of by how bright it is. A
+brightness number could not tell a second storey from a plain ceiling at all; on the pose the complaint was
+stated from, a plate still wearing the roof's material now scores 0.03 against the shipped 0.84. On two
+other sectors the swap alone does not separate yet, because that plane's own lip and albedo terms still
+run over it, so the new row reports beside the brightness row rather than replacing it. Every required
+check in CI is green at the exact head this release is prepared from.
+
+### Still open
+
+Two of the three picture fixes keep their issues open on purpose. #987 keeps the ceiling tear at RING
+TRANSPORT's arrival seat, which lives in that level's own sheet rather than in the shared joint term
+fixed here. #19 keeps the radial fan that meets at the vanishing point: this release removes the flip a
+player felt as *movement*, not the streak a player sees as a pattern, and the remaining owners of that
+streak are named on the issue. #959 keeps the walking half — refusing a walk into a column a body does not
+fit would wall the tallest hostile out of most of the map it patrols, and measured 345 of 885 open cells on
+level 1 stand 1.04 m or taller, so that half is a product call rather than a patch. And the front page's
+frames are older than this build — the re-take off the deployed page is #986, in review as PR #994.
+
+## [v1.4.41] - 2026-12-05
+
+### Changed
+
+- **A storey's far edge stops tearing into a black staircase** (#941, PR #991). Look along the far edge of
+  a mezzanine or an upper deck and the top of the frame used to break into a comb of near-black steps one
+  cell wide, where the shaded underside band ended and the deck or open air beyond it began. The shortcut
+  that paints what a ray crossed far away was paying back *less* light than the distance wash it replaced,
+  and it fired on a per-cell test, so the shortfall lined up with the grid and read as holes rather than
+  shadow. That arm can now only add light: it may never deliver less than the wash the row had already
+  solved for the same pixel. Both copies of the ground-pixel body carry the floor, so off-screen and
+  deferred columns agree with the ones on screen. At this build the far-edge row reports no pixel of the
+  top 45 % of the frame delivered under luma 1.5 at the two seats checked here. Honest remainder: the edge
+  still *steps* — the geometry resolves to whole cells, so the boundary zig-zags, worst column to column
+  by more than 130 px at those two seats. This release removes the black, not the stair-step, and #941
+  stays open for the latter.
+- **The rifle's off-hand fingers curl onto the handguard they hold** (#780, PR #999). At the hip the
+  support hand's finger and knuckle row hung in the air just below the part its own fist was gripping. It
+  now wraps up onto the guard's near face, which is what an underhand grip on a round handguard actually
+  does. Contact rises from 73.6 % to 74.6 % of the hand's visible surface while the surface itself grows,
+  and that pairing is the control: the hand was placed *onto* the metal, not hidden inside it. The pistol
+  and shotgun emit byte-for-byte the geometry they did before, and the whole row collapses to the fist's
+  axis at full aim-down-sights, so the sight picture is untouched by construction. What it does not buy:
+  the rifle's remaining 25 % of hand surface is wrist and back-of-hand mass below and outboard of the
+  receiver, which is a further increment rather than another millimetre.
+
+### Fixed
+
+- **A grenade and its blast stop at the edge you can see** (#953, PR #973). A grenade thrown at a raised
+  slab flew straight through the face the frame paints as a wall, the one your feet refuse and a shot
+  stops at, and its arc then snapped to the floor on the far side. Its blast failed the other way round:
+  damage was gated on a two-dimensional floor-height difference, so a full-height riser cancelled the shock
+  for everyone on both sides, while a same-floor boundary with a slab drawn over it in the ceiling let the
+  shock walk straight through. Both consumers now ask the same stored question about the boundary a body
+  crosses — deck, tread, walk-off lip or face — which is the question the eye, the feet and the bullet
+  already ask, and a body already above the higher lip still carries on over it. A flat level is inert by
+  construction, so nothing changes there. A railed lip now lets the blast through exactly as the identical
+  open lip does, so a post you can see through no longer switches the shock off.
+
+### What else is in this release
+
+Six PRs merged since v1.4.40 and three of them moved a shipped pixel: #991, #999 and #973, all above.
+#975 re-armed and priced an off-by-default A/B for the thin dark strings a dark deck combs into at a
+shallow angle, and it ships switched off, so the picture is unchanged — it also removed two dead terms and
+made the dev console's `gndmean` report what the build runs instead of quietly switching the build when you
+ask. #980 and #981 changed only what the diagnostic renderer prints. Every blocking check in CI is green at
+the exact head this release is prepared from.
+
+### Still open
+
+The front-page frames are older than this build: `docs/screens` last moved on 28 November, so they still
+show the six-sided drum that v1.4.40 rounded and the torn far edge fixed here. The re-take off the deployed
+build is #986, still in review as PR #994. Two of the three fixes keep their issues open on purpose — #941
+for the geometric step behind the far edge, #953 for the edge question raised further — and the deck
+strings (#952) are still shipped: the shape that would remove them flattens the diagnostic's own control
+harder than it flattens the frame, so it remains an A/B and not a look.
+
+## [v1.4.40] - 2026-12-04
+
+### Changed
+
+- **A barrel stops being a hexagon** (#954, PR #992). The drum is the prop the frame shows from every
+  angle, and six flat sides cannot make a round silhouette no matter what the shading does: at play
+  ranges it presents a flat card to the light, and walking around it the lit flank jumped from face to
+  face instead of travelling. The barrel is now built on twelve faces, so its outline reads as a
+  cylinder and the bright side moves as you move. Its surface is deliberately untouched — on a prop tube
+  the stave seam used to be derived from the face count, so rounding the drum also re-printed it: twelve
+  faces came wrapped in twelve staves, halving the stave arc and taking the surface grain to 2.48x the
+  deck, which the material census already refuses. The stave count is now authored separately from the
+  face count, so the drum gains faces without gaining staves. At this build the prop probe's own rows
+  read 14 distinct face levels across the drum 68.6 luma apart — a rounder body showing more facets —
+  while its surface grain is unchanged at 1.45 / 0.88 against the deck (bar 0.33) and its lit flank still
+  swaps sides as you walk round it. Eight faces was tried and refused:
+  at 8 the faces land on the very 45-degree bearings that census walks and the lit flank stops moving at
+  all (#954). Crates, lamps and the weapon in your hands keep their authored six faces — on the held rig
+  the face count also sets a machined-ring floor that four named parts sit just above, so a silhouette
+  change there deletes parts.
+
+### What else is in this release
+
+One PR merged since v1.4.39 — #992 — and it moved a shipped pixel: a drum-sized box low in the middle of
+the frame at the seats that draw a barrel, and byte-identical frames in the sectors that draw none. The
+build's CI is green, including both smoke lanes.
+
+### Still open
+
+The picture is rounder but not brighter: the same light on a twelve-sided drum covers a few hundred more
+deck pixels, which is why the whole-frame average moves by a tenth of a luma and nothing else does. The
+front-page screenshots were taken before this change — `docs/screens` last moved on 28 November — so they
+still show the flat-sided drum; the re-take off the deployed build is #986, in review as PR #994.
+
+## [v1.4.39] - 2026-12-03
+
+### Changed
+
+- **An edge that stops you now stands up in the frame** (#421, PR #974). The level has guarded its open
+  deck edges for a release: walk into one and your feet are refused, no fall. It drew nothing. You met an
+  invisible wall over a drop, with a deck in the frame that looked continuous, and you could not tell
+  before you jumped — or threw — that the floor ended there. That boundary now carries a low barrier
+  standing 0.30 m above its deck, about 60 % of eye height, high enough to read as a rail and low enough to
+  see over into the room beyond. It is read from the byte the level already writes and in **both**
+  directions of the crossing, so the guard is there whether you stand on the deck or under it, and it is
+  capped by the roof over the deck, so it can never poke through a ceiling. Seen from underneath a
+  mezzanine, the slab reads thicker and its near edge is a line rather than a fade. Every other term of
+  that face — the seam crease, the deck-edge paint, the nosing — stays anchored where it was. Across the
+  four sectors the guard now stands at 41 / 45 / 63 / 16 tall edges; the 15 / 15 / 15 / 9 edges it does not
+  cover are the level's own authored descents, where a rail would be an obstacle the feet never had.
+- **A hostile's arms and legs stop being hexagonal prisms at the setting the game boots into** (#954,
+  PR #976). The tube side count was a constant, and the only rounder version of a limb sat behind
+  `S.gfx >= 2`, so the faceted silhouette was what almost everyone played with and the smooth one was a
+  secret in the menu. The count is now a term of the quality tier next to resolution and far distance:
+  PERFORMANCE 6, BALANCED **8**, ULTRA **10**, and the default tier ships the rounder limb. Priced by
+  editing the constant and running the real animation probe at twelve bodies, the rounder tier costs about
+  1.5 % of the frame and 10 sides 2.0 %, which is why ULTRA stops at 10. Props and the weapon in your hands
+  deliberately keep their authored six sides: on a prop the face count is also the ring's seam period, and
+  on the held rig it sets the machined-ring floor that four named parts sit just above — a silhouette
+  change there deletes parts, so the tier reaches silhouettes only.
+- **The ceiling stops changing its mind half a metre from where you stood** (#960, PR #978). A ceiling was
+  the one surface in the frame that did not stay put: walk half a metre and the roof overhead was a
+  different thing — the room's own vault in one position, a slab underside with hard stair-stepped edges in
+  the next, in the same part of the frame, with the seam at the far wall stepping like a staircase. A ray
+  leaving a low ceiling into a taller room arrives at a surface further out than the march is allowed to
+  travel, so the march gave up and handed back the plane it was given, which paints a slab's underside past
+  the slab's own edge and re-decides which cell supplies the answer as the camera moves. The walk now
+  extends once to that ceiling's own solve and the existing per-cell arrival test answers it — the same
+  test and the same riser test, no new answer type and no plane the grid does not carry. This is the mirror
+  of the floor fix (#518): where the level holds no ceiling above the plane a flat sector pays one compare
+  and no walk, and the floor half's arithmetic is untouched.
+
+### Fixed
+
+- **The shotgun's off hand comes onto the pump it holds** (#780, PR #979). At the hip — the pose
+  almost every frame is in — the support fist sat beside the pump with its mass painted outward, so the
+  hand read as a flat plate pressed against the fore-end and the part it grips was hidden behind it. The
+  fist's seat moves 5 mm inboard: same hand, same size, same fingers, same knuckle row. Contact with the
+  weapon goes from 3569 to 3705 of 4512 hand pixels and the surface touching no metal falls from 258 px to
+  169, at an unchanged hand area — the same hand placed onto the part, not a smaller or higher one — and
+  the shell count rises because the fist that stops covering the pump stops painting it out. Aimed down
+  sights is unchanged to the pixel.
+
+### What else is in this release
+
+Four PRs merged since v1.4.38 and all four moved a shipped pixel: #974, #976, #978 and #979. Both smoke
+lanes print `SMOKE PASSED` at this build, with the flat lane's raster median inside its own paired gate.
+
+### Still open
+
+The guard at a deck edge is a plain face, not a rail: nothing stands above the deck line as geometry, so
+from far off an edge reads as a step in the wall rather than a barrier, and the mezzanine underside's own
+look is still open on #421. The rounder limb is a silhouette change only — a six-sided prop and a
+six-sided weapon are still in frame beside an eight-sided enemy, by the ring-floor decision above. The
+rifle's support hand keeps its printed 26 % contact debt: the shotgun's 5 mm move drops it to 24 % only by
+sliding about 200 px of hand *behind* the handguard, which hides the hand instead of gripping with it, so
+the rifle stays where it was seated. And the roof's panel-to-panel mismatch is untouched here — #960 made
+the ceiling stay put, not one continuous surface.
+
+## [v1.4.38] - 2026-12-02
+
+### Changed
+
+- **In THE STACK the floor above you is now a floor, not a label** (#421, PR #917). The mezzanine deck used
+  to stand at exactly the height of the hall's own ceiling plane, so looking up under it showed the hall
+  roof: nothing in the frame said *there is a room up there*. It now stands one quantum (0.25 m) higher
+  with its roof line unchanged, which lets the slab's underside win as a plane of its own. Measured at the
+  arrival seat on this build, the columns within 12 m that have a floor over their head go from 6 to 20 and
+  the soffit those seats actually resolve from 3,008 to 10,151 pixels, hanging 1.00-1.25 m over an eye at
+  0.50 m instead of at the 4.00 m roof. The climb up to it now turns at (4,5) rather than running four
+  quanta in a straight line, so the run no longer hands you off its far edge.
+- **A hostile between 4 and 8 m keeps the surface he has at 8 m** (#922, PR #950). The work in the last
+  release stopped him going flat across the middle of a fight; the very close end was left open, and he was
+  still flattest at the range a firefight actually happens at. Two authored numbers in the body mesh close
+  it: the near-field structure slope goes from 2.093 to 2.60 luma per screen pixel, and the ceiling's
+  projected-period gate moves from 49.7 px to the 40 px where that level reaches the ceiling, so the two
+  branches are one line again at the higher level. In THE STACK his torso seam reads 1.67 luma/px at 4 m
+  against 2.02 at 8 m, ratio 0.82, where it read 1.35 against 1.87 for a ratio of 0.73; the same walk in
+  the other two measurable rooms lands at 0.88-1.01 and 1.01-1.03. Nothing past about 17 m moves.
+- **The underside of a storey stops streaking along the ray** (#19, PR #962). That surface was the last one
+  in the ground pass answering a pixel with a single texel, and every filter built for this issue ran on the
+  level's own ceiling colour and was then overwritten by that point sample — which is why the spokes
+  survived five earlier rounds of knobs. A texel read at one point on a plane seen edge-on stretches into a
+  wedge narrowing at the vanishing point, so the underside now takes the same pair of taps (or the same
+  quartet where a pixel covers less than a texel) the ceiling body just worked out, at the same offsets, in
+  both copies of the ground pixel body. It is a mean-preserving average, so nothing is brightened and a
+  pixel covering a texel or less keeps the byte it had. It landed reading 35 / 64 / 32 / 23 per sector, and
+  on this release's head it holds at 32 / 62 / 29 / 23 — every one at the accepted look against its own bar
+  of 49 / 78 / 29 / 25 + 4 — once #966's bake prefilter below is in the tree, with along-row detail
+  18 / 26 / 31 / 22 where a textureless roof gives 11 / 14 / 13 / 12: quieter, and not softer.
+- **A roof stops fanning its own relief into spokes** (#19, PR #966). The texture bake derived each texel's
+  x-tilt from a raw one-texel difference of the height field while its y-tilt already read a blurred one, so
+  anything finer than a texel entered the sheet as a per-texel normal flip. No mip level can carry that, and
+  a ground pixel whose footprint is a long thin strip down the column swept it into the spokes that meet at
+  the vanishing point: the alias was written into the bake and the fetch only read it. Both relief gradients
+  now come off one band-limited field, on the six ceiling sheets, with the ceiling family's speckle taken
+  from 5 down to 2; walls, decks and props keep their shipped taps byte for byte as the control, and cavity
+  occlusion stays on the raw field because an average carries no direction to alias along. Per-sector
+  ceiling streak goes 35 / 64 / 32 / 23 -> 32 / 62 / 29 / 23, the near band 69 / 117 / 53 -> 58 / 110 / 42
+  and ABATOIR's 4-12 m band 152 -> 74, while structure holds at 18 / 26 / 31 / 22 against a textureless
+  roof's 11 / 14 / 13 / 12. Frame means move by at most three tenths.
+- **The edge you can fall off is now an edge that stops your feet** (#421, PR #971). An edge your feet cross
+  into a fall of more than one quantum was authored as an open drop on every shipped layout, so the open side
+  of every raised band was a walk-off and the second storey had nothing at its lip. The guard is authored
+  there now, derived after the grid is the grid from the two tests that already decide what a fall *is*: a
+  descent the level authored, a pit rim, and a landing with no route back stay drops; everything else is a
+  deck edge and takes the guard. `node tools/view.js vert` on this head counts 56 / 60 / 78 / 25 tall drop
+  edges across the four sectors, of which 41 / 45 / 63 / 16 now carry the guard and 15 / 15 / 15 / 9 stay
+  walk-offs, every one of those an authored descent rather than an omission. The guard answers feet and not
+  a calling convention, so walking to the lip stops you spelled either way, a body the arc has lifted off its
+  deck still gets down, and a grown probe is not refused by a boundary standing past it. The picture is
+  untouched: only the derived stop on the high side of a guarded edge changes.
+- **The hand on the rifle reads as a hand** (#780, PRs #963, #967). Two hip-pose numbers in the view-model
+  mesh. The off hand's knuckle heads are now set by the lens on both fists instead of being the strong
+  hand's row reflected, so the support hand arrives as four masses rather than the flat plate of its own
+  back; and the rifle's fist gives up less of its radius at the hip, 0.40 -> 0.35, so the wrapped hand shows
+  more hand and more contact. Rifle hip fist paint 963 -> 976 px and on-weapon contact 2708 -> 2721 px, the
+  magazine count unchanged at 1172 px against its own 8 % bar, and the aimed-down-sights fist is unchanged
+  to the pixel.
+
+### Fixed
+
+- **THE STACK's flights are walkable again** (#951, PR #968). One authored plan mark put a fixture's body and
+  its light in the same cell, and a flight in THE STACK is one cell wide: a 0.80 m post with a 0.442 m grown
+  footprint in a 0.44 m corridor left the disc nowhere to stand, the post was too tall to mantle, and the
+  stairwell read as a wall with the deck above it unreachable by that route — at every seed, in all four of
+  the level's lamps. The light stays exactly where the plan put it, because a lightmap value blocks nothing
+  and a lit flight of treads is the picture the lighting passes were written to deliver; the post steps onto
+  the nearest deck that is not part of the route. Nothing is re-dealt and no dice are drawn.
+- **A storey's far edge stops arriving as a hole** (#941, PR #955). Past the far radius a ray that left the
+  level answered with almost nothing — red 3, green 0, blue 0 — in one of the two copies of the ground pixel
+  body, while the other copy answered the same ray near 21 lumas. The missing term was the fog-weighted air
+  colour, never assigned in that copy; out where the void share saturates, every other term in it is
+  multiplied by about zero, so the one that should survive was the only survivor's source. Because queued
+  columns arrive in runs of one cell crossing, the shortfall drew one step per cell: a comb of black along
+  the far edge of a deck. That term is now assigned from the share and fog colour already in scope,
+  mirroring the row copy. At the two seats the issue names, pixels landing under luma 1.5 go from 477 and
+  277 down to none, and the frames do not get brighter to buy it (+0.1 to +0.2 luma).
+
+### What else is in this release
+
+Eight PRs merged after the base this release was prepared from and are therefore in this build too. Five of
+them moved a shipped pixel and are noted above: #966, #963, #967, #968 and #971. Three did not — #969, #970
+and #972 land their arms behind switches that ship off, so main's picture is their picture pixel for pixel —
+and two of those three are worth naming anyway, because they are the reason the last two rounds of #952 were
+aimed at the wrong term: reading the walk-depth knob with no argument used to *set* it to a value the
+renderer never ships while reporting it as shipped, and that is how a dark deck's grazing strings came to be
+charged to a fetch path that does not run (#969). The row that prices those strings now sits in
+`node tools/view.js mip` at four grazing seats, reported and not gated, with the coarse share named as the
+term that owns them (#970, #972).
+
+The census that kept the open deck-edge defect invisible counted *bands*, and a band can have four open sides
+a player strolls off: `node tools/view.js vert` now answers, per sector, what stops you when you walk into
+each tall drop edge — the population the guard above was written against, which until #961 could not be
+stated at all. `node tools/recap.js check` on this head reports that no front-page capture is bound to this
+tree's shipped blobs and that one bound build paints differently, so the README's eight frames owe a re-take
+off a build carrying this release; that debt is printed on every run and gated under `STRICT=1`, and it is
+not claimed closed here. Both smoke lanes print `SMOKE PASSED` at this head, as do `vert`, `mip` and `alt`.
+
+### Still open
+
+What the new guard does not do is show you anything: it stops your feet and keeps the deck's nosing, and the
+post or rail that stands above the deck line is still open on #421, alongside the 15 / 15 / 15 /9 walk-off
+edges that are the level's own authored descents. #941's far boundary still resolves one cell at a time where
+the march stops, which is now a resolution limit rather than a hole; the residual ceiling fan on #19 is
+charged to the near-field ceiling material and not to the deck's look; the dark deck's strings on #952 belong
+to the coarse share of the graded blend, and the one shape tried against that share so far came back a blur;
+and the front page's frames still owe the re-take named above.
+
+## [v1.4.37] - 2026-11-27
+
+### Changed
+
+- **An enemy at fighting range looks like armour, not painted card** (#922, PRs #939, #944, #946). A hostile
+  4-8 m away — the range a firefight actually happens at — arrived as sheets of flat colour joined at one
+  hard vertical edge, and he got *flatter* as he closed: between roughly 5 m and 17 m he held one dull value
+  and only sharpened again at arm's length, so the thing you have to react to read as a lesser surface than
+  the wall behind it. Three authored numbers in the body mesh close that. His torso seam now runs twice
+  across his own box instead of once, so twice as many edges arrive through the same brightness swing; that
+  seam now travels *up* him as well as around him, which is the difference between a set of vertical ridges
+  and a mottled body; and the structure level is made to hold from the eye out to about 17 m instead of
+  plateauing across the middle of a fight. Read on a body walked in from 8 m, his own structure now stays
+  near its 8 m value at 4, 5 and 6 m in two of the three rooms that can be measured there, where it used to
+  dip by a visible margin. This is not a brighter enemy and not a bigger silhouette: past about 17 m he is
+  unchanged byte for byte, and no pixel outside his outline moved. Still open on #922: the very close end,
+  where the pattern is no longer the limit and the amplitude ceiling is — in one sector's seating room he
+  stays about 1.3x softer at 4-6 m than at 8 m.
+
+### Fixed
+
+- **The top of the frame stops tearing into a black staircase** (#941, PR #943). Look up at the storey above
+  you and the line where its underside ended used to arrive as a comb of pure-black cells, stepping once per
+  room cell across a third to a half of the frame at the seats you actually spawn at — and it was the first
+  thing the eye caught, ahead of the room itself. It was neither missing geometry nor a missing light. The
+  dark crease drawn along a deck edge removes 84% of a pixel's light whatever that pixel was carrying, so on
+  a far face the raycast had already left nearly dark, it delivered nothing at all, one cell at a time along
+  that boundary. The crease now has a dark floor: it may not drive a pixel under the least light the level
+  generator counts as a surface that is actually lit, and it applies only to the pixels it was already
+  crushing. At the two headless seats that showed the defect, pixels arriving under that floor go from 600
+  and 1076 down to none, and the frames do not get brighter to buy it — the light was redistributed, not
+  added, and the sector's overall exposure lands where it shipped. The edge is now a continuous dark line
+  rather than a hole. It still steps by whole cells at the far end of a long view, which is a resolution
+  limit of the walk rather than a black gap, and that stays open on #941.
+
+### What else is in this release
+
+No other merged work moved a shipped pixel. What the two fixes above are measured with got stronger: a slow
+turn can now be captured with a hostile half outside the edge of vision, so "he keeps his surface at every
+heading" became a claim about the frame edge and not only about the centre (#942); a body walked from 8 m to
+arm's length now prints his own structure at each range against his own 8 m reading, which is the number the
+fix above is written in and had no row behind it (#945); and a storey's far edge is now counted by the
+shipped picture itself — stepped columns, worst single step, and pixels landing under the dark floor —
+instead of by a throwaway script rewritten per attempt (#947).
+
+## [v1.4.36] - 2026-11-26
+
+### Changed
+
+- **ABATOIR CORE's ceiling stops being a dark lid** (#495, PR #935). That sector drops you into a tank room
+  whose roof covers 42% of the opening frame, and the roof arrived at barely three quarters of the
+  brightness of the floor you stand on. It now arrives at **0.80x** its own deck — ceiling 63.4 over a deck
+  of 80.0, against **0.74x** (60.6 over 83.7) measured on the previous build in the same harness — and the
+  range-bin median, the ratio at the distances the eye actually judges the roof at, goes **0.54 -> 0.59**.
+  The light was traded, not added: the sector's ceiling dose was lifted and most of it paid back out of the
+  deck that roof covers, so the room's overall brightness comes back at the number it shipped with: what
+  changed is where the light sits inside the frame, not how much of it there is. The rule that a roof may
+  never out-value the floor beneath it is untouched, and the ceiling-under-deck check stays green on all four
+  sectors. THE STACK's roof is the one still short of its own deck — 0.67x at its arrival seat — and that is
+  a ceiling with no surface of its own at range rather than a dark one, owned by #421.
+
+- **An enemy at arm's length keeps his own surface** (#922, PR #938). Up close, a hostile's torso arrived as
+  flat coloured sheets: his own seams carried about half the on-screen slope of the wall directly behind
+  him, in exactly the range a fight happens in. The near-field seam that draws his form is now cut at the
+  steepest level the renderer's own zero-mean rule can carry without tipping into a one-sided wash. Measured
+  before and after in one harness at the same three seats, the inside of a torso delivers **0.83 / 0.99 /
+  0.96** luma of slope per screen pixel against rooms of 1.58 / 1.81 / 3.58 — ratios **0.52 / 0.55 / 0.27**,
+  up from 0.50 / 0.52 / 0.25 — while the check that catches a body paying for its structure with brightness
+  instead of surface stays inside its floor on all three, and all 127 contrast rows stay clean. The distance
+  at which his body stops being drawn this way moves with it, to roughly 11 m for a brute by the renderer's
+  own crossover arithmetic; past that he is unchanged, and no pixel outside a silhouette moved. What is left
+  in the busiest room, where the wall behind him is still the busier surface at 0.27, is his colour against
+  that wall rather than his shading — that is #611.
+
+### What else is in this release
+
+No other merged work moved a shipped pixel. The live-page timing instrument behind the turn-cost question
+grew up: it now prices the window that times the measurement as well as the frame, times only the frames in
+which the view actually changes, splits the shadow pass into its two costs and says when a switch never
+armed, runs every ablation beside an inert control that switches nothing, and refuses to attribute anything
+from a sector whose gap has already closed or from a run that had nothing to measure (#728, PRs #933, #936,
+#937). The recorded reference digests were re-derived against the build that ships (PR #935).
+
+### Still open after this release
+
+- **Turning on the spot is still dear** (#728). The instrument to price it is now in place; no single heading
+  has been shown to account for the ~4x spread across a circle, so the turn itself remains the cost.
+- **An enemy is painted in his room's colours at 10-16 m** (#611, PR #809 in rework) — the other half of why
+  he arrives a beat late in the busiest rooms.
+- **THE STACK's roof** at 0.67x, and **ABATOIR CORE's far bins** at a 0.59x median inside the now-green 0.80x
+  aggregate: past the draw radius the roof has no light of its own to spend, and #495 was closed on that as
+  named debt rather than a fourth dose.
+- **The front page's screenshots predate both changes above.** The shipped-bytes bind in the front-page check
+  now names one build whose pixels paint differently, so a re-take off the deployed build is owed (#931).
+
+## [v1.4.35] - 2026-11-25
+
+### Changed
+
+- **A hostile at fighting range keeps the light his room keeps** (#922, PRs #924, #930). An enemy four to
+  eight metres away used to arrive dimmer than the wall directly behind him — his own lit/shaded form was
+  also scaling the room's light down to roughly three quarters of itself, so he resolved a beat late as a
+  flat coloured card rather than as a body, in exactly the range a fight happens in. Two numbers in the
+  character renderer moved. The form ramp is now centred on the room's light instead of multiplying it, so
+  the lit/shaded spread stays and the room's light arrives whole; and the torso seam's near-field gate now
+  sits at the distance where that shading law crosses over on its own, where it had been parked at a
+  distance borrowed from a list of saved screenshots — 4.4 m, i.e. inside combat range, which is where his
+  surface had been flattening out. Measured at the four sectors' spawn seats at 8 m, his delivered brightness
+  against the surface behind him at the same pixels went from -27.1 / -26.5 / -9.7 / -10.9 lumas to
+  -15.8 / -19.6 / +8.0 / +7.9 across ARCHIVE SUBLEVEL, RING TRANSPORT, ABATOIR CORE and THE STACK, against a
+  20-luma bar, with every moved pixel inside his own silhouette and the room behind him unchanged. The gun
+  in your hands keeps its own shading and props keep theirs, so this is his body and nothing else.
+
+### What else is in this release
+
+The rest of the merged work moved no shipped pixel, and is listed so nothing here reads as more than it
+is: a gate and a live-page instrument behind the pickup relight, so a health kit's own pixels can be
+isolated from a running frame and a later change cannot quietly flatten it back into a card (#862, PRs
+#926, #928, #929); a turn-cost read that re-tests its own timer and its own sampling order (#728, PR
+#932); and the front page's eight frames re-keyed against the build that ships (#925, PR #927).
+
+### Still open after this release
+
+- **ABATOIR CORE at 16 m** still reads 22.7 lumas under the surface behind it against the 20 bar. The light
+  path is now paid at that seat; what is left is the enemy's own colour against that wall, which #611 owns
+  and PR #809 has in rework.
+- **Turning on the spot is still dear.** The merged read found no single heading that pays for it — what a
+  turn costs is the turn itself — and it contradicts an earlier reading of the same sweep, so the ~4x
+  spread across a circle is unreduced and still owned by #728, with PR #933 open on the method.
+- **The front page's screenshots predate this change.** They are pinned to the build before the body
+  centring; a re-take off the new deploy is owed (#931).
+
+## [v1.4.34] - 2026-11-24
+
+### Changed
+
+- **The lip of the floor you are standing on reads as an edge** (#517, PRs #915, #918). Stand on a raised
+  band — an upstairs reached by steps — and look off its edge. That line used to be painted as a slab face at
+  the boundary's own distance, while a ray landing on it actually arrives up to 3 m farther away: the lip
+  looked like a near wall hanging in the air, and a body standing just past it lost a scan-line to the depth
+  buffer. The deck now runs up to the lip and whatever is honestly behind it runs past, with a lit crease
+  marking where walkable surface stops — for a drop of any height, not just a one-quantum stair tread. The
+  crease also keeps its depth when the room is bright: measured at THE STACK's face lip the edge had thinned
+  to 43% contrast in a lit room against 84% in a dim one, and it is now lit independently of the deck, so
+  "where can I shoot over" and "where will I fall" stay readable with the lamps on. A step up, a flat room
+  and a dark deck are unchanged.
+
+- **ABATOIR CORE's ceiling stops being a lid** (#495, PR #794). In the sector that drops you into its tank
+  room, the surface over your head read 0.63x the brightness of the floor you stand on and covers 42% of the
+  frame — nearly half the picture was a black sheet. It now reads 0.74x, arriving as a lit material with its
+  own shading. The rule it is graded against is unchanged and still asserted — a roof may not out-value the
+  deck it covers — and the other three sectors are byte for byte what they shipped: this is one authored
+  number on one sector.
+
+### Fixed
+
+- **A descending staircase stops striping inside its own faces** (#904, PR #907). Looking down a flight, the
+  staircase's own area was combed with thin vertical light/dark bars repeating down the treads while the
+  silhouette was already correct. Down a flight, the depth answer for a face was decided by which way an
+  identical distance happened to round when stored as a 32-bit float, and the answer flipped from column to
+  column. The tie is now settled in one comparison; the flight reads as one continuous surface from the top
+  tread to the bottom, and the dealt-room and moving-body censuses are unchanged.
+
+- **Past a deck's edge you see the floor your ray arrives at** (#518, PR #912). Near the edge of a raised
+  deck, the ground just past the drop was the deck itself stretched to the horizon — same texture, same
+  brightness, at the deck's distance — which made a platform's edge stop being somewhere you can fall off and
+  made a pit read like a table seen from above. The floor march now applies its own arrival test when it runs
+  out of reach instead of handing back the plane the pixel was queued on, so a column past a lip is painted at
+  the surface and distance it actually reaches. A flat level cannot satisfy the test, so it costs two compares
+  and moves no pixel.
+
+- **The project page now shows the build that ships** (#910, PRs #911, #913, #914, #919). Each of the eight
+  frames carries the build its pixels were shot from, the check that keeps that claim honest covers every file
+  the page actually serves — `index.html` and the eleven scripts it loads, twelve blobs in all — and a file
+  that changed without moving a single pixel no longer forces the whole set to be re-shot. The set has been
+  re-taken in one pass off the deployed build, so on the game this release ships `node tools/recap.js check`
+  answers `SHIP-BIND`: those twelve painting files are byte-identical to the build these eight frames came
+  from, and no re-take is owed.
+  When a page and a build do disagree, the page now says which side is behind instead of quietly agreeing with
+  itself.
+
+### Known limitations
+
+- Looking **up** at a raised floor from the deck below is still the weakest frame in the game: that slab's
+  underside wears the level's ceiling material, so from below the second storey can still read as a lid with
+  no visible floor over it. That is #421 and #495's remaining sector — THE STACK still arrives with its roof
+  at 0.67x the deck under it, the last one under the bar.
+- This release fixes the floor half of the past-the-edge case only. Ceilings past a lip still answer the
+  plane they were queued on (#518's ceiling half).
+
+## [v1.4.33] - 2026-11-23
+
+### Changed
+
+- **The level keeps going behind a pit's lip** (#829, PRs #898, #903). Walk up to a pit, a raised deck or a
+  mezzanine and look at it. Past the edge the frame used to stop answering: the wall standing behind the lip
+  was simply absent, so you saw open deck where a room went on, and a body on the far side was inside geometry
+  you could shoot through. Two changes fix it. The march that finds faces was spending a slot on every lip a
+  column crosses, and on a step-dense column the second and later lips land in screen rows the first lip
+  already owns — those faces are now marched past without taking a slot, so the slots go to faces that can
+  actually change the column. And the face budget goes from four to eight. On ABATOIR CORE's two dealt cameras
+  that is 3,860 and 4,332 pixels changed near the centre of frame, and 6,834 across a band of THE STACK where
+  the far wash used to answer; the other six dealt cameras are byte for byte what they shipped. In RING
+  TRANSPORT, the sector that paid for extra faces and got nothing, columns hitting the old cap go 59 → 0 and
+  the frame is unchanged. What stands behind a lip is now part of the picture rather than a gap in it; the
+  overlook-a-storey-up aiming case the same issue filed is still open there.
+
+- **Jumping clears a lip the body is already flying over** (#893, PR #902). The game's one movement test took
+  no altitude, so a riser blocked a body whose feet were half a metre above it exactly as it blocked a walker.
+  A jump therefore cleared nothing at any width. Now, for a body the physics has lifted off the ground, a
+  cliff stops being a stop when the feet are within one step of the far side's floor and that column is one a
+  body can stand in. Measured: 1-, 2- and 3-cell pits whose floor is 1.00 m down are crossed at sprint and
+  1- and 2-cell pits at a walk, landing on the far deck, where every one of those cases previously ended with
+  you on the pit floor. Walking, stepping, falling, fall damage, bot movement and the generator's own
+  reachability walk are answered exactly as before — 2,152 directed boundary crossings of a dealt level agree
+  with the grounded answer, 0 disagreements.
+- **A half-wall is now a handhold at the height a crate is** (#893, PR #908). Jump at a ledge whose deck stands
+  0.75 m above the one you are on and you land on it. It used to stop you at the lip, while a crate with exactly
+  the same top could be vaulted — the game priced "how high can I lift myself" twice and the two prices differed
+  by 3.6 cm. One number now prices both, read off the same window props already used. A full 1.00 m storey still
+  refuses and a 1.00 m pit still cannot be jumped out of: the arc tops out at 0.464 m and a storey is deliberately
+  left off the jump. Walking, stepping and every pit row that was already gating are unchanged.
+
+- **A fall moves the eye instead of teleporting it** (#894, PR #905). The camera's height was re-derived from
+  the body and clamped into the band of whichever column you were over, and a pit's ceiling is the neighbouring
+  deck's floor — so the frame your feet crossed the lip, the view dropped about half a metre in one frame and
+  then sat completely still while the rest of the fall happened (for a 1 m drop, motionless through the first
+  ~0.35 s of a ~0.45 s fall). The top of every jump on a normal deck was flat for 9 frames for the same reason.
+  While the feet are unsupported the eye now takes the body's altitude with the floor guard still on. Jumping
+  and going over a lip read as a curve. Standing still in a room is byte-identical.
+
+- **The rifle's fore-end and magazine are round** (#780, PR #901). The rifle is the gun the off hand actually
+  grips, and its fore-end was a flat polymer plate with the fingers painted out behind it and the magazine a
+  dark slab, so the weapon stopped reading as the thing being held. Both parts are now eight-sided prisms
+  inside the envelopes they already occupied, with two polymer rails along the handguard's flanks putting back
+  the width the round section hands over. Same silhouette, different surface: the facets catch the light at
+  different angles, so the mass the fingers wrap has a near side and a far side. The census that prices exactly
+  this — render the rifle at the hip, then again with every round part deleted — went 188 px → 1,172 px against
+  its own 1,117 px bar, so the rifle's held-parts row reads MET for the first time. The sight picture is
+  unchanged. Pistol and shotgun are untouched.
+
+- **Walls hold their grain instead of shuffling at range** (#889, PR #900). The last four wall textures whose
+  slow mottle was authored finer than a 128-texel sheet can hold — brick, concrete, the tech panel and the
+  slab — now carry that detail at the sheet's own ceiling, at unchanged amplitude, octaves and gain. This is
+  the remainder of the rule applied to the other wall tiles in v1.4.32: the shimmer that sat directly behind
+  whatever you were reading at six metres is gone, and every tile keeps its brightness, its grain and its place
+  in the room's light.
+
+- **The front page shows the build that ships** (#895, PR #906). All eight screenshots are re-taken off the
+  deployed game after the wall march landed, and every caption figure re-measured off those frames. Where a
+  frame barely moved, its caption says so.
+
+### Fixed
+
+- **A shallow pit is no longer a one-way hole** (#893, PR #902). Jumping out of a 0.50 m pit returns you to the
+  deck instead of leaving you standing on the pit floor.
+
+Not in this release, and known: a descending staircase stripes inside its own faces (#904, PR #907 in
+review); the pistol's carried parts are still painted out, at 15 px against an 845 px bar, because that envelope
+holds no round geometry at all (#780); and three older look items — a room
+with no wall inside its own rect, a prop reading as a hole in its own deck, and an enemy wearing his room's
+hue — remain in rework (#860, #695, #611).
+
+## [v1.4.32] - 2026-11-21
+
+### Changed
+
+- **A floor above you now looks like a floor** (#421, PRs #886, #890). Walk under a mezzanine and look
+  up. The surface over your head used to wear the level's roof sheet — same material, same grain, one
+  straight edge — so a storey somebody could stand on above you was indistinguishable from a ceiling, and
+  you could not see where that floor ended. It now has its own material: plate over joists, baked into the
+  texture chain so the joists stay legible at the 1.5–4 m a second storey is actually seen from instead of
+  dissolving into flat plate. And the slab's end is no longer a soft fade you cannot point at — the same
+  darkness is folded to one side of a split, so what you get is a shadow gap, a lit lip, then the roof. The
+  steepest edge in the frame now sits on the boundary you shoot over. Measured on this build, the median
+  step across that edge reads 58.8 / 72.8 / 29.9 / 67.7 lumas at the four sectors' look-up seats, against
+  that row's 15-luma bar. The band's own average brightness is held by construction, so an overhead surface
+  still cannot out-light the deck you stand on: this is structure, not a brighter ceiling.
+- **Stone floors stop streaking toward the horizon** (#19, PR #885). Crossing a stone deck — ARCHIVE
+  SUBLEVEL and THE STACK especially — used to lay thin comb-lines across it running back to the vanishing
+  point. The floor textures carried detail finer than their own sheets can hold, and a shallow-angle fetch
+  smears that leftover alias into spokes. Every deck term is now painted inside its sheet's own limit at the
+  same strength, so a bay reads as one continuous surface. Nothing got blurrier or brighter: on this build
+  the floor streak measures 30 / 33 / 60 / 38 against a worse 34 / 40 / 73 / 42 from the plain
+  one-dimensional mip control, and the room light is what it was.
+- **A wall keeps its grain instead of crawling when you back off** (#889, PR #891). At six or seven metres
+  the walls used to shimmer and shuffle as you strafed, sitting directly behind whatever you were trying to
+  read. The grain was authored into the wall textures finer than a 128-texel sheet can hold, worst on metal,
+  grate and the tech panels. Thirteen of those terms, in nine of the ten wall tiles, are now painted inside
+  that limit at their original strength, so every wall keeps its brightness, its grain and its place in the
+  room's light. This is the rule the roofs got in v1.4.31, applied to the walls.
+- **The front page shows the game that ships** (#882, PR #887). All eight screenshots are re-taken off the
+  deployed build, so they carry the slab-edge band, the joist spacing and the deck repaint. Where a frame
+  barely moved, its caption says so, with the percentage of pixels that differ from the frame it replaces.
+
+### Fixed
+
+- **The shotgun's pump is no longer hidden by the hand holding it** (#780, PR #892). At the hip — the pose
+  almost every second of play is in — the pump handle sat at the same depth as the fist gripping it and was
+  painted out, so the weapon read as a solid block rather than a pump-action. It now comes 6 mm nearer the
+  eye, arm and hand together. On this build the row that measures whether a carried part is actually drawn
+  clears its bar for the shotgun: 999 px against a 992-px bar. At the shoulder nothing changes — aiming
+  down the sights builds exactly the pixels it built before.
+- **The fist holding your gun has knuckles** (#780, PR #897). The widest thing about the hand was the smooth
+  barrel of its back, so one surface stood in front of every finger and the hand read as a flat plate
+  pressed against the weapon. Four knuckle heads now sit on the eye side of that barrel, on the same pitch
+  as the fingers they belong to, and the part being gripped shows in the gaps between them. Under one light
+  the hand breaks into separate masses instead of being one edge with lines drawn on it. Hip only — the
+  sight picture is untouched.
+- **A release that waits in review no longer lands on an already-red main** (#884, PR #888). The clock on an
+  outstanding publication step was started from the commit that authored the release files, which sits on
+  the release branch and only reaches main when its PR merges — so a release PR held in review for over an
+  hour went red ten seconds after merging. The clock now starts at the merge, and the guard and the tracker
+  describe the same debt the same way.
+
+Not in this release, and known: looking past a pit still stops at the lip on some seats — the march beyond
+the fourth face is in rework (#829, PR #898), though the measurement that filed it is now a gate that can
+fail (#896); the streak in the first four metres of a floor is magnified detail rather than minification,
+so this repaint does not address it (#19); four wall mottle calls share a helper with the floor sheets and
+remain past the resolution limit (#889); the pistol and the rifle still have their carried parts painted
+out, at 15 px and 188 px against bars of 845 and 1167 — on those two guns it is the weapon's own housing
+doing the hiding, which is a placement problem and not another pass at the hand (#780); a prop standing in
+its own light pool can still read as a hole in its deck (#695, in rework); and an enemy at range can still
+take on his room's hue (#809, in rework). Two merged PRs changed no pixel: #896 added a census row, and
+#888 changed release timing only.
+
+## [v1.4.31] - 2026-11-20
+
+### Added
+
+- **A floor above you now reads as a floor** (#421, PRs #879, #880). Walk under a raised deck and look
+  up. The underside used to be a flat sheet with one hairline where it ended, and it had the same
+  flatness as the ceiling over the rest of the level, so "there is a storey over my head" was something
+  you had to remember rather than see. The slab's end now carries a shadow band about the width of a
+  hand, which puts the darkness exactly where the floor stops: the step across that edge measured
+  10.4 / 13.6 / 2.7 lumas at the three seats that can score it, against a 15-luma bar, and reads
+  19.4 / 19.1 / 25.9 now. And the joists under the plate are spaced at 0.77 m, a real joist's pitch, so
+  the lining is still legible at the 1.5-4 m a second storey is actually seen from instead of dissolving
+  into a flat panel. Neither change dims anything: the luma the shadow band takes off the edge is paid
+  back onto the rest of the plate, and the rib's own shadow area is unchanged, so no lamp pool and no
+  room's average brightness moved.
+
+### Changed
+
+- **Your own gun's faces turn instead of sitting flat** (#824, PRs #873, #874). The weapon in your hands
+  is the closest object in every frame and until now it was the flattest thing on screen: the slide, the
+  frame and the grip each read as one value, so in a close fight the biggest mass in the lower right
+  looked stuck over the room rather than standing in it. Each part now carries one slow ramp across its
+  own face — lighter toward the side that faces the lamp, darker toward the side that faces away — so the
+  top of the slide reads ahead of its flank. The gun is no brighter: the same average light arrives, it
+  is only moved inside each face, and the ratio under a lamp and while firing is unchanged. The hands,
+  the sleeve and the muzzle flash are untouched. The issue now carries a before/after pair of the resting
+  pose taken at the same seat, with the recipe to re-take it.
+- **Health kits, ammo, armour and grenades answer the room's light like everything else does** (#862,
+  PR #868). Pickups were the one class the scenery lighting law never covered, so a health kit on the
+  RING TRANSPORT deck was the loudest object in the room — 142 lumas of itself against a floor of 63 —
+  and its near-white shell was pinned to pure white before any light reached it, which means no lamp
+  could answer it at all. They now pay the same four terms as a crate: the room's fill, face shading,
+  the clip and a rank. A kit is still the brightest prop you can find across a room — about the
+  brightness of the deck it stands on, instead of blown out — and the orb and the portal, which make
+  their own light, are unchanged.
+- **A roof reads as one surface instead of a fan of stripes** (#19, PR #881). Standing under a low roof,
+  the ceiling came back as light and dark wedges running to the vanishing point, in every frame with a
+  ceiling in it. The ceiling textures were painted with detail finer than the sheet they are drawn on can
+  hold — up to 280 repetitions across a sheet that can carry 64, and one of them with louvre slats a
+  pixel and a half apart — and a fetch across a floor or roof at a shallow angle smears that leftover
+  alias into spokes. Every ceiling term is now painted inside the sheet's own limit at the same strength.
+  You give up a little grit on the roof and get back a ceiling with readable bays; each tile keeps its
+  own colour, brightness and place in the room's light, so no room got brighter or darker. The same
+  spoking over open FLOORS is still there and needs its own fix.
+- **The front page shows the game that ships** (#876, PRs #877, #878). All eight screenshots are
+  re-taken off the current build, so the held weapon carries its new face shading and the wall fittings
+  appear where they now stand. Where a frame barely moved the caption says so, with the percentage of
+  pixels that differ from the frame it replaces; the pit-floor caption's contradictory numbers are
+  replaced with what actually changed in that frame.
+
+Not in this release, and known: the spokes over a level's wide open floors are still there — the roof half
+of that defect is fixed here and the floor half is not (#19); a prop standing in its own light pool can
+still read as a hole in its deck (#695, in rework); and an enemy at range can still take on his room's hue
+(#809, in rework). One merged PR in this release changed no pixel: #860's wall fitting gained a check row that fails
+when the pass that places it is switched off, so that fixture can no longer silently stop being dealt.
+
 ## [v1.4.30] - 2026-11-19
 
 ### Added

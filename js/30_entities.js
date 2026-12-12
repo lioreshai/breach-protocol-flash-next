@@ -351,8 +351,16 @@ function explode(x, y, z, radius, dmg, ownDmg) {
   // band - a grenade's mid-air p.z at :540, a literal 0.55 for a chained barrel at :564 - so
   // gating on |dz| would have quietly disarmed every airburst. Comparing the two columns' floors
   // leaves a flat level bit-identical (every floor is 0) and makes a slab over 2*ZQ stop the shock.
-  const bf = floorAt(x, y);                                // the band the blast is in
-  const banded = (fx, fy) => Math.abs(floorAt(fx, fy) - bf) <= 2 * ZQ;
+  /* #953 THE WINDOW BECOMES AN EDGE. The 2*ZQ floor delta this line used to read was #105's fix, and it
+     was right about the world and wrong about the arithmetic: it asked HOW FAR APART two columns are, so
+     a 1.00 m riser - a face that stops the eye, the round and the feet - fell through it and cancelled
+     EVERY damage term on both sides, while a same-floor boundary whose slab the #189 ceiling pass paints
+     let the shock walk straight through on the 2-D `los` inside it. `shockClear` asks the stored kind of
+     each boundary the shock crosses instead, at the blast's own deck: EK_ROOM/EK_STEP/EK_DROP carry it,
+     EK_CLIFF and EK_WALL stop it. Flat levels are inert by construction (every floor equal, every kind
+     EK_ROOM), which is the control, and smoke's V4 (a body 2.00 m up is spared) and V7 (a body on the
+     blast's own band still takes its 50.6) are the two directions it must not be bought with. */
+  const banded = (fx, fy) => shockClear(x, y, fx, fy);
   for (const e of ENEMIES) {
     if (e.state === 'dead') continue;
     const d = Math.hypot(e.x - x, e.y - y);
@@ -435,7 +443,18 @@ function propMount(x, y, rad, fz) {
   }
   return top;
 }
+/* #893 THE FEET THE ONE TEST MAY ASK ABOUT. `canEnter`'s fifth argument is the mover's own altitude,
+   and it is handed only to a body the physics has taken OFF the ground - `air`, the same flag the jump
+   and the fall are integrated under. Every other body is answered exactly as this predicate always
+   answered it, because a body that is not airborne has its feet on its own column's floor to the bit
+   (the grounded branch of updatePlayer and updateBodyZ writes precisely that), so leaving the argument
+   out is not a fallback but the same fact stated once. That is what makes #893.4 true by construction:
+   the player walking, every bot at rest, and the generator's own walkers - `nearestOpen`, `bfsReach`,
+   the reachability walk at js/20_level.js - all take the stored kind's answer and no arc can re-decide
+   what the level thinks is reachable. */
+function feetZ(o) { return o.air ? o.z : undefined; }
 function tryMove(o, dx, dy, rad) {
+  const cz = feetZ(o);
   // Inside geometry - or inside a PROP's grown footprint, which teleports, dev poses and
   // blast knockback can reach - the radius probes land on the mover's own cell and reject every
   // direction, which is a permanent lock - fall back to bare destination tests so a
@@ -443,8 +462,8 @@ function tryMove(o, dx, dy, rad) {
   // radius that blocks: keyed on the bare footprint, an escaping mover would cross into the
   // ring between footprint and ghost edge, find every outward target blocked, and freeze there.
   if (isSolid(o.x, o.y) || propBlocks(o.x, o.y, rad, o.z)) {
-    if (canEnter(o.x, o.y, o.x + dx, o.y)) o.x += dx;
-    if (canEnter(o.x, o.y, o.x, o.y + dy)) o.y += dy;
+    if (canEnter(o.x, o.y, o.x + dx, o.y, cz)) o.x += dx;
+    if (canEnter(o.x, o.y, o.x, o.y + dy, cz)) o.y += dy;
     return;
   }
   // #833: the prop question is handed the MOVER's feet (`o.z`), not the column's floor. A body standing
@@ -488,9 +507,40 @@ function tryMove(o, dx, dy, rad) {
    wedge probe explicitly, because the scratch object that stands in for the mover carries x and y
    only - read off that object the feet would be undefined and every probe would answer for the
    column floor, which is the subject error #833 is here to remove. */
+/* #421 WHERE THE GUARD STANDS. A guarded deck edge has no body: the far side is air at a lower floor,
+   and what stands at the lip is an author, not geometry. `slide` asks `canEnter` at the destination and
+   at two probes grown by the mover's radius, which is exactly right for a wall FACE - the disc must not
+   overlap it - and wrong for a LIP, because reading the guard at a grown probe moves its stop a whole
+   radius OUTSIDE the deck's own edge. Measured at 3841550 on level 1's `view.js props` face-graze pose:
+   a body riding a lamp's face stalled at y 14.716 needing 14.941, on a deck whose lip is the y 15.000
+   boundary and whose player radius is 0.28 - 15.000 - 0.28 = 14.720 is exactly where it stopped, and the
+   row called that a seal by the prop. So the guard is answered at the FEET - the mover's own centre,
+   where the engine keeps its z and its band - and a grown probe refused ONLY because an EK_RAIL boundary
+   stands past it is free: there is nothing there for the disc to collide with.
+   WHY THIS IS NOT THE SECOND PREDICATE (#633): the crossing answer stays `canEnter`'s alone, and the
+   centre question below is a `canEnter` call - so a walk-off is refused by the one predicate, on the
+   axis the caller is actually travelling along, which is the information `canEnter` is rightly not
+   handed. `railOnly` decides nothing; it recognises which of the three grown answers came from the
+   guard rather than from geometry, reading the same one byte the predicate reads. */
+function railOnly(fx, fy, tx, ty) {
+  const d = sideFrom(fx, fy, tx, ty);
+  return d >= 0 && !isSolid(tx, ty) && ekAt(fx, fy, d) === EK_RAIL;
+}
 function slide(o, dx, dy, rad, fz) {
-  if (canEnter(o.x, o.y, o.x + dx + Math.sign(dx) * rad, o.y) && canEnter(o.x, o.y, o.x + dx + Math.sign(dx) * rad, o.y - rad * 0.7) && canEnter(o.x, o.y, o.x + dx + Math.sign(dx) * rad, o.y + rad * 0.7) && !propBlocks(o.x + dx, o.y, rad, fz)) o.x += dx;
-  if (canEnter(o.x, o.y, o.x, o.y + dy + Math.sign(dy) * rad) && canEnter(o.x, o.y, o.x - rad * 0.7, o.y + dy + Math.sign(dy) * rad) && canEnter(o.x, o.y, o.x + rad * 0.7, o.y + dy + Math.sign(dy) * rad) && !propBlocks(o.x, o.y + dy, rad, fz)) o.y += dy;
+  const cz = feetZ(o);                            // #893: the arc, not the column - see feetZ()
+  const sx = Math.sign(dx), sy = Math.sign(dy);
+  const feetX = canEnter(o.x, o.y, o.x + dx, o.y, cz);      // #421 the guard's own question: the centre
+  const px = o.x + dx + sx * rad;
+  if ((canEnter(o.x, o.y, px, o.y, cz) || (feetX && railOnly(o.x, o.y, px, o.y))) &&
+      (canEnter(o.x, o.y, px, o.y - rad * 0.7, cz) || (feetX && railOnly(o.x, o.y, px, o.y - rad * 0.7))) &&
+      (canEnter(o.x, o.y, px, o.y + rad * 0.7, cz) || (feetX && railOnly(o.x, o.y, px, o.y + rad * 0.7))) &&
+      !propBlocks(o.x + dx, o.y, rad, fz)) o.x += dx;
+  const feetY = canEnter(o.x, o.y, o.x, o.y + dy, cz);      // #421 after the x move, like the probes
+  const py = o.y + dy + sy * rad;
+  if ((canEnter(o.x, o.y, o.x, py, cz) || (feetY && railOnly(o.x, o.y, o.x, py))) &&
+      (canEnter(o.x, o.y, o.x - rad * 0.7, py, cz) || (feetY && railOnly(o.x, o.y, o.x - rad * 0.7, py))) &&
+      (canEnter(o.x, o.y, o.x + rad * 0.7, py, cz) || (feetY && railOnly(o.x, o.y, o.x + rad * 0.7, py))) &&
+      !propBlocks(o.x, o.y + dy, rad, fz)) o.y += dy;
 }
 /* The eight compass directions at unit length, so a direction is a DIRECTION and the probe length
    stays the command's own - the question is "could this mover have gone anywhere at all with the step
@@ -519,8 +569,9 @@ let wedgeRelief = true;
 function wedgeReliefEnabled() { return wedgeRelief; }
 function standClear(o, rad, fz) {
   const gx = o.x | 0, gy = o.y | 0, cx = gx + 0.5, cy = gy + 0.5, e = 1e-3;
-  const west = !canEnter(cx, cy, cx - 1, cy), east = !canEnter(cx, cy, cx + 1, cy);
-  const north = !canEnter(cx, cy, cx, cy - 1), south = !canEnter(cx, cy, cx, cy + 1);
+  const cz = feetZ(o);                            // #893: a lip this body can fly over is not a face
+  const west = !canEnter(cx, cy, cx - 1, cy, cz), east = !canEnter(cx, cy, cx + 1, cy, cz);
+  const north = !canEnter(cx, cy, cx, cy - 1, cz), south = !canEnter(cx, cy, cx, cy + 1, cz);
   const clear = (x, blockedWest, blockedEast, lo, hi) => {
     if (blockedWest && x - lo < rad + e) x = lo + rad + e;
     if (blockedEast && hi - x < rad + e) x = hi - rad - e;
@@ -642,7 +693,14 @@ function updatePlayer(dt) {
        stops being all three in the frame it dies (#833.1). Terrain is untouched: the quantum tread is still
        answered by canEnter / the EK_STEP byte (#633). */
     const gz = Math.max(propStand(P.x, P.y, 0, P.z), floorAt(P.x, P.y));
-    const mount = keys['Space'] ? propMount(P.x, P.y, 0.28, P.z) : -1;
+    /* #893 ONE PRICE FOR THE WAY UP. `mount` is the surface being pressed into while Space is held, and it
+       now comes from BOTH halves of the world: a prop's drawn top (`propMount`) or the deck on the far side
+       of a face this body is stopped by (`terrainMount`). The two are deliberately combined by taking the
+       HIGHER surface, because the one line that spends them below prices the climb by PROP_STEP_UP - the
+       prop's own window - and one price may only be paid once. Terrain used to get no offer at all, which is
+       why a 0.63 m crate could be vaulted and a half-wall of the same height could not. Neither half is
+       reached unless Space is held and the body is airborne, so the grounded path is untouched. */
+    const mount = keys['Space'] ? Math.max(propMount(P.x, P.y, 0.28, P.z), terrainMount(P.x, P.y, 0.28, P.z)) : -1;
     const climb = onLadder(P.x, P.y) ? ((keys['KeyE'] ? 1 : 0) - (keys['KeyQ'] ? 1 : 0)) : 0;
     if (climb) { P.air = false; P.vz = 0; P.dzV = 0; P.z = clamp(P.z + climb * 1.6 * dt, gz, Math.max(gz, ceilAt(P.x, P.y) - cfg.eye)); }
     else {
@@ -1019,7 +1077,15 @@ function updateProjectiles(dt) {
     p.t -= dt;
     p.vz -= (p.kind === 'gren' ? 6.4 : 0.9) * dt;
     const nx = p.x + p.vx * dt, ny = p.y + p.vy * dt, nz = p.z + p.vz * dt;
-    if (isSolid(nx, ny)) {
+    /* #953 THE ARC OBEYS THE EDGE. This test was `isSolid(nx, ny)` - two dimensions, and a raised band is
+       not solid - so a grenade crossed the boundary the frame paints as a face, the eye and the round and
+       the feet all refuse, and its z then snapped to the deck column's floor plane (measured on the
+       deploy, SECTOR 4, cells 7,17 -> 8,17 at a 1.00 m riser: 7.97,-0.63 -> 8.03,+0.08 while a round
+       aimed along the same line stops at t 0.80). `edgeStop` asks the SAME stored kind canEnter and
+       bandExitT ask, so one edge answers one way to all five consumers; a body already above the higher
+       lip still goes over it, which is the rule the shot's kind-2 stop already applies. Flat and even:
+       every boundary EK_ROOM, so this arm never fires and the track is byte-for-byte the old one. */
+    if (isSolid(nx, ny) || edgeStop(p.x, p.y, nx, ny, p.z)) {
       if (p.kind === 'gren') { p.vx *= -0.45; p.vy *= -0.45; p.vz += 1.2; burstParts(p.x, p.y, p.z, 3, 1.2, '#ffd08a', 0.2, 0.04, true, 0.6); }
       else { popOrb(p); PROJ.splice(i, 1); continue; }
     } else { p.x = nx; p.y = ny; }

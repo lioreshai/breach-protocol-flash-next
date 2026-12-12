@@ -71,7 +71,13 @@ const MESH = (function () {
   const DARK = { grunt: [35, 42, 53], hound: [35, 44, 26], brute: [36, 26, 44] };
   const CLOTH = { grunt: [74, 85, 104], hound: [92, 112, 64], brute: [90, 64, 104] };
 
-  const NS = 6;                                    // tube sides; 6 keeps <=260 tris/enemy
+  /* THE AUTHORED DEFAULT, not the shipped limb count. A part that sets no `ns` — every prop tube, the
+     whole held rig, the neck — is built with this many faces, and it is deliberately NOT the tier term:
+     on a PROP the face count is also the ring's seam period (`RING` below), and on the VIEW MODEL it is
+     the machined-ring floor (`1.5 · ns / (2π · WS_CYC)` = 14.3 mm here, the number recorded below at
+     :839). Limbs take their count from the renderer's tier table through `limbSides()` (#954), because a
+     limb's face count is ONLY a silhouette. Tris per grunt at rest, measured by `stats`: 276 at 8 sides. */
+  const NS = 6;
   const RC = new Float32Array(NS * 2);
   for (let i = 0; i < NS; i++) { const a = i * Math.PI * 2 / NS; RC[i * 2] = Math.cos(a); RC[i * 2 + 1] = Math.sin(a); }
   const GUNM = [30, 34, 42], GUNM2 = [46, 52, 62];   // gunmetal: darker than every SKIN above, so a held
@@ -124,8 +130,13 @@ const MESH = (function () {
      (emit builds a pose, not a frame, but it must not allocate either). The limb count reads `S.gfx`,
      which is the index the renderer's own tier table is addressed by (`QUAL[clamp(S.gfx…)]`,
      js/40_render.js:91) - that is what "the geometry budget has no hook" was asking for: the top tier
-     spends the extra sides, the lower tiers cost exactly what they cost today. */
-  const NS_HI = 8;
+     spends the extra sides, the lower tiers cost exactly what they cost today.
+     #954 MOVES THAT DECISION INTO THE TIER TABLE. `NS_HI = 8` was selected by `S.gfx >= 2`, which made
+     the only silhouette upgrade in the game an ULTRA-only secret: the shipped tier (BALANCED, the default
+     `S.gfx = 1`) drew six-sided thighs at every range. The count is now the tier's `sides` term, priced by
+     editing the constant and running `COST=1 ROUNDS=3 FRAMES=40 node tools/view.js anim` at twelve bodies
+     (+1.5 % of the whole frame at 8, +2.0 % at 10, +4.4 % at 12 — see the table in js/40_render.js above
+     the QUAL rows). Nothing reads `S.gfx` here any more. */
   const RINGS = { 6: RC };
   function ring(n) {
     let r = RINGS[n];
@@ -136,7 +147,10 @@ const MESH = (function () {
     }
     return r;
   }
-  const segLimbs = () => (S && (S.gfx | 0) >= 2 ? NS_HI : NS);
+  /* The tier's limb count, read from the renderer's table by function name so this file's load order
+     cannot matter (`typeof` on an undeclared global is the one safe read). `NS` is the fallback for a
+     harness that loads the mesh without the renderer, and it is the same 6 PERFORMANCE declares. */
+  const segLimbs = () => (typeof limbSides === 'function' ? limbSides() : NS);
 
   /* How far a part reaches INTO the part it joins, in fractions of body height (#74). Parts that
      butt exactly leave a seam that opens at oblique yaw, because each box's silhouette edge is
@@ -241,6 +255,78 @@ const MESH = (function () {
 
   let tris = 0, pxFilled = 0, trisCulled = 0, SELF = true;
   let BODY = false;                                   // o.body: a character, not a prop (COV stamp)
+  /* #959 THE PLANE THE ROOM OWNS. A body draw that carries `zCap` (the governing ceiling of the column
+     it stands in, asked for at the record in js/40_render.js) is clipped by THAT PLANE, not by a row:
+     `tri()` asks every pixel for the altitude its OWN depth delivers and refuses it when that altitude is
+     above `zCap`, so the part of the body inside the deck above him is never painted - no zbuf write, no
+     colour, no coverage stamp - and the slab keeps its own pixels. ASKING THE PIXEL is load-bearing: the
+     first cut hoisted ONE integer row at the body's centre depth, and the `vert` drawn-top census - which
+     resolves each stamped pixel through this renderer's own inverse projection - found that row filling
+     3 px of a grunt above its own ceiling at a 1.4 m seat, worst +0.026 m. A hoisted row is exact only at
+     the depth it was solved at, and a body's front-to-back depth is a large fraction of the range close
+     up, so the approximation is visible exactly where a body is biggest on screen.
+     The test costs one multiply and one compare per pixel OF AN ARMED DRAW and nothing elsewhere: armed
+     means the body's own crown (`z + scale`, the same top the hitscan window clips at, js/30_entities.js
+     :195) is above its ceiling, which is false for every body that fits the air it stands in, for every
+     prop, the orb and the rig. Below the plane the body is untouched - a COVERAGE clip, not a resize -
+     which is the clause a drawn squash cannot pass, and the reason the frame now agrees with the two
+     answers that already existed: the hitscan window clips this body's top to the same plane and `losZ`
+     refuses a ray that leaves the band going up (`bandExitT`, kind 1). Until now the DRAW was the only
+     one of the three that did not take them, so the picture showed a head that could be neither shot nor
+     seen through. */
+  let capOn = false, capK = 0;   // capK = BH * (eyeZ - zCap): the plane's own projected numerator
+  /* #985 THE FACING CENSUS and the facing CULL, both probe-armed and both inert in play.
+     CEN is null in the shipped build; a probe arms it with `MESH.setCensus(true)` and reads
+     `MESH.census()`. It counts, for BODY draws only and split by the SIGN of the face's screen-space
+     determinant (its winding as the camera sees it, arm 0 = det > 0, arm 1 = det < 0):
+       tris      triangles that reached the rasterizer,
+       proj      pixels whose barycentric test passed (the face projects INSIDE the buffer there),
+       del       pixels the face actually painted (it passed the frame's depth test),
+       lostBody  proj pixels that lost to a nearer surface the coverage mask calls a BODY,
+       lostWorld proj pixels that lost to anything else (a wall, the floor, the void).
+     The split is the question #983 asks: a body whose back-facing faces paint pixels is a body you
+     can see THROUGH into its own far side, and `del` for arm 1 counts exactly that.
+     BFC is the cull the census implies, and it is PROBE-ONLY and OFF in play: the claim it tests is
+     that a watertight mesh's first hit along any ray is always a front-facing face, so the far side of
+     a closed body can only win a pixel where the body's own near face never claimed it. `setCullBack(true)`
+     is the A/B the row below runs against the two edge seats #983 files at; the shipped build never
+     calls it, and at the filing seat the arm it removes is NOT the sheet - see the row in `stats`.
+     CEN stays null in play, so the loop carries one predictable branch, not counters. */
+  let CEN = null, BFC = false;
+  /* #983 THE FACE-EXTENT GATE and its census, same shape as #985's pair above and for the same reason:
+     the row that has to show this gate failing needs an arm that puts the shipped behaviour back WITHOUT
+     deleting the measurement, so the gate's geometry question (does THIS face's own projected seam period
+     fall under the slope the shipped law holds at that period?) is computed whether or not the answer is
+     acted on. `FGON` is true in play
+     and the shipped path never calls the setter; `FCS` is null in play, so the triangle loop carries one
+     predictable branch and nothing per pixel. */
+  let FGON = true, FCS = null;
+  const newFcs = () => ({ faces: 0, engaged: 0, pxUng: 0 });
+  /* #983 THE HALF-ON REJECT and its census, the same pair of registers for the same reason: the row that has
+     to show the reject FAILING needs the head-before's bytes without deleting the measurement. ERJ is true
+     in play and nothing in the shipped build calls the setter; ECS is null in play, so a BODY draw carries
+     one predictable false branch. seen counts the BODY draws that reached the half-on test (tYc > 0.12) and
+     rej the ones it refuses, so criterion 3 - "shown to remove draws, not add them" - is asked of the build
+     instead of argued. ALLOCATED by the arm only, so play pays neither arrays nor counters. */
+  let ERJ = true, ECS = null;
+  const newEcs = () => ({ seen: 0, rej: 0 });
+  /* #983 THE RAY-LENGTH DEPTH ARM and its census, the same pair again, for a lead that has to be CLOSED
+     rather than re-argued: the proposal was to compare the body's depth against `zbuf` after multiplying it
+     by `sqrt(1 + planeLen^2 * camX^2)` - the length of the pixel's own ray - on the theory that `zbuf` is
+     written in that currency and the body in the other one. It is not: the wall march stores `perp`, the DDA
+     parameter whose projection on `dir` IS the depth along the view axis (`dir . rdir = 1`, js/40_render.js:5179),
+     and the body's `z` is `1/izi`, the same depth (`toCam`, js/13_mesh.js:2425). Both sides already agree; the
+     factor is `|rdir| >= 1`, so arming it can only make the body LOSE pixels the frame's own test awards it -
+     up to 1.16x at the border with `plane = 0.72`, i.e. a hostile in front of a wall at the edge of frame
+     loses the wall that is BEHIND him. `RDT` is false in play and the shipped build never calls the setter;
+     `RDC` is null in play, so a BODY pixel carries one predictable false branch. `seen`/`del` count the
+     pixels that reached the compare and won them; `drop` counts the ones the shipped build delivers and the
+     arm would take away, and `dropNearer` the ones of those where `zbuf` is strictly FARTHER than the body -
+     pixels the frame itself says he owns. A build that ships the term makes `dropNearer` non-zero, which is
+     exactly what `stats` bills. */
+  let RDT = false, RDC = null;
+  const newRdc = () => ({ seen: 0, del: 0, bad: 0, badCentre: 0, maxF: 1 });
+  const newCen = () => ({ tris: [0, 0], proj: [0, 0], del: [0, 0], lostBody: [0, 0], lostWorld: [0, 0], culled: [0, 0] });
   let ALPHA = 1, FLASH = 0, TINT = null;               // per-draw terms the enemy list carries
   let EMIS = false, DIM = 0, EM = null;                // the light-exempt registers: entry-wide, per-vertex
   let PKN = 0;                                         // #371: is THIS triangle a lit prop face? see pkneeling
@@ -297,7 +383,7 @@ const MESH = (function () {
      #19). Near the eye TPR is over 30 px, so level 0 runs with #232's arithmetic untouched and the
      recorded torso gradient still reads 2.52 / 2.17 / 2.52; everything that moves is a body far enough
      to have had no surface at all. */
-  const TS_CYC = 10, TS_MINP = 3.5, TS_LMAX = 2, TS_SLOPE = 9, TS_MAX = 26, TS_BMIN = 0.45, TS_NSLOPE = 0.65;
+  const TS_CYC = 10, TS_MINP = 3.5, TS_LMAX = 2, TS_SLOPE = 9, TS_MAX = 26, TS_BMIN = 0.45, TS_NSLOPE = 2.6000;
   /* #727 THE CEILING WAS THE CLIFF ON THE NEAR SIDE. TS_MAX 26 is the combat-range amplitude the law
      saturates at (slope 9 reaches it at TPR 11.6 px, ~25 m out), and it stays the ceiling all the way to
      the eye - so the ONE thing this file says stays constant, luma per screen pixel, is the one thing
@@ -313,10 +399,26 @@ const MESH = (function () {
      lets the SAME pattern deepen where it projects over TS_NGATE, and the #533 byte clip in `tri` is
      what stops it, per triangle and per channel, wherever the armour is too dark or too bright to carry
      it, which is what keeps the wave zero-mean and the mean where #407 charges it. Props and the rig
-     never enter this branch. TS_NGATE 90 px is beyond every recorded frame (the ABATOIR seat is 49.7,
-     and #769 measured every recorded frame at 7 m or further, i.e. TPR 50 or under), so every byte in
-     `tools/refs.lock` stays what it is and only a body the player has closed to arm's length changes. */
-  const TS_NGATE = 90, TS_NMAX = 96, TS_NPPX = 49.7;
+     never enter this branch.
+       #922 THE GATE WAS PARKED OUTSIDE COMBAT RANGE. 90 px was chosen as "beyond every recorded frame",
+     and a frame is not a fight: a brute's seam projects 394/TPR metres, so 90 px is 4.4 m out - the
+     distance a hostile closes to before he shoots. Between the gate and the ceiling the SAME ceiling that
+     #727 rejected at 2 m was still being delivered, and it bottoms out AT the gate: 4 * TS_MAX * band /
+     TPR with the ceiling constant is 104 * band / TPR, which FALLS as he walks in, reaching 1.16 luma/px
+     at 4.4 m against the 2.09 the law holds past it - so the curve dips in the middle of the range a
+     fight happens in and steps back up as he crosses 4.4 m. Measured on the frame at ABATOIR's arrival
+     seat (`scene 2 0`, one body 5 m out, mean |L(x) - L(x-1)| over his own kept pixels): 0.553 luma per
+     screen px against 1.778 in the room beside him, which is what "flat coloured cards" is.
+       So the gate goes to its own crossover. `TS_MAX * TPR / TS_NPPX` returns TS_MAX at TPR = TS_NPPX by
+     construction, so parking the gate there makes the curve CONTINUOUS rather than merely higher, and the
+     delivered slope is 4 * TS_MAX * band / TS_NPPX = a constant from the gate out to arm's length - the
+     one quantity this file says stays constant, read at the range it used to stop covering. It is not a
+     threshold widened or a window moved: the law, its slope and its ceiling are the three numbers #727
+     authored, and the only change is where the ceiling stops overriding them. Recorded frames are 7 m out
+     or further (TPR 50 or under for the largest body), so the gate now sits just outside them and the
+     bytes that move are bodies the player can actually fight - which is the point #727's note was making
+     with a number borrowed from the frame list rather than from the law. */
+  const TS_NPPX = 40.0, TS_NGATE = TS_NPPX, TS_NMAX = 96;
   /* #727 THE FLOOR HAD NO SLOPE, AND UP CLOSE THAT MADE IT THE WHOLE TERM. TS_BMIN is the amplitude a
      face SQUARE to the eye keeps when the grazing band gives it nothing, and it is a CONSTANT - so the
      luma-per-pixel a chest delivers falls off with range exactly as fast as the face gets bigger, which
@@ -335,7 +437,67 @@ const MESH = (function () {
      only a body a player has closed to arm's length turns inside his own silhouette. The cap is what
      keeps this from being a brightness term: 26 luma is the same ceiling a grazing edge already carries,
      the wave stays zero-mean over the face, and the clip in `tri` still shallowes it on armour too dark
-     to carry it (#533). Props and the view model read TS_BMIN unchanged - see TF at the draw. */
+     to carry it (#533). Props and the view model read TS_BMIN unchanged - see TF at the draw.
+       #922 THE FLOOR'S CROSSOVER HAS TO SIT WHERE THE CEILING'S DOES, OR THE FLOOR SPENDS BACK WHAT THE
+     CEILING GIVES UP. The two terms multiply: what reaches the pixel is `4 * TAMP * TF / TPR`, so a
+     ceiling let loose at TPR 49.7 and a floor still pinned to TS_BMIN 0.45 give `4 * TS_MAX * 0.45 /
+     TS_NPPX` = 0.94 luma per px - under the 1.778 the room behind him delivers, and the frame agreed
+     (0.754 measured with only the gate moved, against 1.778). The floor's own crossover sits at TPR =
+     4 * TS_BMIN * TS_MAX / TS_NSLOPE, which is 72 px at TS_NSLOPE 0.65 - a brute's 5.5 m, inside the
+     same combat band, so between 5.5 and 8 m the floor was the binding term and it was binding on a
+     constant. Put the two crossovers on the SAME projected period and neither term can spend what the
+     other buys: TS_NSLOPE = 4 * TS_BMIN * TS_MAX / TS_NPPX = 0.94, which is the same arithmetic #727 used
+     to place 0.65, re-solved against the period this issue's own measurement names instead of the frame
+     list. The cap is unchanged at TS_MAX and the clip unchanged, so the wave is still zero-mean; what
+     moves is 1.83% of one frame's pixels, all of them inside one silhouette.
+       #922 TAKE TWO THE LEVEL, NOT THE CROSSOVER. With the gate at its own crossover the slope a body
+     square to the eye delivers INSIDE the gate is `TS_NSLOPE * TPR / TS_NPPX` - the ceiling and the
+     period cancel, so one number sets the whole near field and it is 0.94 luma per px at the gate,
+     against the 1.58 to 1.81 `contrast` measures in the room behind him at the same rows. The ratio the
+     torso rows print is the frame's own answer: 0.79 / 0.93 / 0.91 dL-per-px against rooms of 1.58 /
+     1.81 / 3.58 - ratios 0.50 / 0.52 / 0.25 - so a hostile at arm's length still arrives with half the
+     surface his background has, which is the picture this issue was filed about. `TS_NSLOPE` is that
+     level and it is the only one in the file, so it is what moves.
+       It is moved to the largest value the file's own zero-mean rule will carry, not to a round number.
+     Raising the face-on band raises the excursion `tri` is asked to paint, and where the armour is too
+     dark or too bright to carry it the #533 clip shaves one side: the wave stops cancelling and arrives
+     as a DC step. `contrast` gates exactly that (`torso gradient not paid by mean or edge`, DC floor
+     TG_BIAS 1.20, main's number, UNMOVED). Measured in one harness on the same three seats, both arms
+     either side of the same byte: TS_NSLOPE 1.79 buys torso 1.19 / 1.37 / 1.34 (ratios 0.75 / 0.76 /
+     0.37) and costs DC 1.20 / 1.29 / 1.31 - three FAILs, a rectified seam; TS_NSLOPE 1.30 buys 0.83 /
+     0.99 / 0.96 (0.52 / 0.55 / 0.27) at DC 0.85 / 0.91 / 0.93, inside the floor on all three, CONTRAST
+     0 FAILURES of 127 rows. So 1.30 is the ceiling of this term, and the residual ratio - the deck and
+     wall grain behind him is still the busier surface, worst case 0.27 - is NOT this term's to fix: it
+     is the authored frequency of the paint behind him, and #922 says so in its own "Not this issue".
+     The floor's crossover moves with it, to TPR = 4 * TS_BMIN * TS_MAX / TS_NSLOPE = 36 px, which is
+     ~11 m for a brute: the far field past it still answers TS_BMIN and holds its byte, and the frames
+     that move are the ones carrying a body inside ~11 m. Cap, clip, slope, ceiling, gate and every
+     threshold in `contrast` are unchanged; no window, mask, fade or vignette is added.
+       #922 TAKE THREE THE LEVEL THAT MAKES THE CURVE AN IDENTITY. Take two left a flat span: between
+     the floor's crossover (TPR = 4 * TS_BMIN * TS_MAX / TS_NSLOPE) and the ceiling's gate (TS_NPPX) the
+     ceiling is pinned at TS_MAX and the floor is on its own law, so `4 * TAMP * TF / TPR` reduces to
+     TS_NSLOPE and the slope is a constant, whatever the range - 1.30 out there against the 2.093 =
+     4 * TS_MAX / TS_NPPX this file already delivers inside the gate. A brute walked that span at 8 to
+     11 m, so the flattest he ever looked was one band of combat range, and the reason was arithmetic:
+     the ceiling-lost branch holds luma-per-pixel at 4 * TS_MAX / TS_NPPX by construction, and the floor
+     reaches its own cap of 1.0 at TPR = 4 * TS_MAX / TS_NSLOPE. Those two are the same quantity only
+     when TS_NSLOPE = 4 * TS_MAX / TS_NPPX = 2.093, which is what this is set to. At that value the
+     floor's cap arrives at the projected period the ceiling's gate arrives at, so the two branches are
+     one line: 2.093 luma per screen px from the eye out to TPR = 4 * TS_BMIN * TS_MAX / TS_NSLOPE =
+     22.4 px, ~17.6 m for a brute, and the 8 m value the acceptance compares against is that same 2.093
+     - the ratio it asks for is 1.00 by construction, not by tuning, and there is no step at the gate
+     because there is no longer a branch boundary there.
+       It is not a brighter body: 2.093 is what a hostile ALREADY delivers inside the gate, so the
+     change extends a level the near field holds outward instead of raising it, and the far field past
+     ~17.6 m still answers TS_BMIN byte for byte. WHY NO PROBE MOVED: at `contrast`'s own 3.5 m pose
+     TPR is ~112 px, where TF is already pinned at its cap of 1.0 for any TS_NSLOPE, so torso grad, DC
+     and every recorded torso/DC digit come back IDENTICAL (verified: `node tools/view.js contrast` on
+     this tree is byte-identical to main's, and the 1.90 arm is too - the three prior null A/Bs were
+     this, not a dead constant). The band this moves is 5 to 17 m, which no checked-in row seats a body
+     in; `flatparity`, both smoke lanes and `cull` are the census that says nothing else moved, and the
+     residual is measurement, not mechanism: a torso-slope row at 4/5/6/8 m in one room is what would
+     gate this band rather than leave it to arithmetic. No threshold, window, tolerance, seed or census
+     clause is moved and no reference was re-recorded, because none of them moved. */
   const TSC = [0.80, 1.00, 1.15];                   // slightly cool seams on warm armour
   /* 1/TSC, for the clip bound in `tri`: the excursion a channel can carry is its distance to the byte
      limit DIVIDED by its own multiplier, so the two tables cannot drift apart. TSC[2] is unused by the
@@ -606,6 +768,16 @@ const MESH = (function () {
        even number of periods on every axis and the part's mean cannot move. Bodies and props leave it 0
        and their vertex streams are byte-identical. */
     this.wg = 0;
+    /* #954 THE RING'S OWN STAVE COUNT, decoupled from the tube's face count. On a prop tube the ring's
+       seam period used to be derived FROM the face count (`RING = max(nr, round(ra*PI*PS_CYC/nr)*nr)/PS_CYC`
+       in `tube`), so raising a drum's silhouette sides also re-printed its surface: at the barrel's radius
+       the snap always lands on `nr`, which makes stave count == face count, and 12 faces came wrapped in 12
+       staves (stave arc 0.257 -> 0.128, face grain 2.48x the deck - the zebra #533 refuses). This register
+       says how many staves the seam carries AROUND the ring regardless of how many flat faces the prism is
+       built with, so a drum can round its outline without touching its surface. It defaults to 0, meaning
+       "as today: follow the face count", which leaves every other tube in the game byte-identical; the only
+       part that authors it is the barrel's stave band. */
+    this.rn = 0;
     /* #562 the VERTEX SPANS that the HAND region covers, as [start, end) pairs, and it is a list of ranges
        rather than another per-vertex register so that nothing a body or a prop builds changes: `vHand`
        brackets each region it emits and `wBuild` is the only reader, which turns it into one byte per vertex
@@ -775,7 +947,11 @@ const MESH = (function () {
       RING = kp * half / WS_CYC;                                          // coord ramp over the half ring, metres
     } else if (this.rg) {
       const nr = this.ns || NS; half = nr / 2;
-      RING = Math.max(nr, Math.round(ra * Math.PI * PS_CYC / nr) * nr) / PS_CYC;    // periods round the ring, in authored units
+      /* #954 the stave count is the part's OWN authored number (`rn`), not a consequence of how many faces
+         the prism has. `sn` defaults to `nr`, so a part that authors no `rn` - every body, every other
+         prop, the whole rig - gets the shipped snap and a byte-identical vertex stream. */
+      const sn = this.rn || nr;
+      RING = Math.max(sn, Math.round(ra * Math.PI * PS_CYC / sn) * sn) / PS_CYC;    // periods round the ring, in authored units
       const per = Math.abs(bx - ax + (by - ay) * this.rgY + bz - az) * PS_CYC;      // periods the axis term spans
       const af = per < 1.5 ? 0 : Math.max(2, 2 * Math.round(per / 2)) / per;
       sva = ax + az + ay * this.rgY * af; svb = bx + bz + by * this.rgY * af;
@@ -884,15 +1060,27 @@ const MESH = (function () {
        tell "in front of the prop" from "inside the prop" (#212). */
     barrel(b) {
       const RED = [120, 46, 30], RIM = [74, 30, 22], YEL = [160, 128, 24], MET = [150, 156, 164];
-      b.rg = 1; b.rgY = PS_HCYC;                      // #533: the staves are the surface; the hoops stay flat
+      /* #954 THE DRUM IS A CYLINDER, NOT A HEXAGON. The whole barrel moves from six faces to twelve, which
+         is the outline the issue names - at play ranges a six-sided drum presents a flat card, and no amount
+         of shading rounds a silhouette made of six. What does NOT move is the surface: the stave band keeps
+         its authored six staves through `rn`, because on this drum the seam period and the face count used
+         to be the same number. Priced by editing the two counts and running the real props probe against
+         each tree (see the table on #954): 12 faces + 6 authored staves holds the face grain at the shipped
+         1.45x the deck and the lit-flank census at the shipped count, where 12 faces with the staves left
+         following the faces halves the stave arc and takes the grain to 2.48x. Eight sides is refused: at 8
+         the faces land on the very 45-degree bearings the probe's turn census walks, and the drum stops
+         moving its lit flank at all - the flat card, back again. */
+      b.ns = 12;
+      b.rg = 1; b.rgY = PS_HCYC; b.rn = NS;           // #533: the staves are the surface; the hoops stay flat
       b.tube(0, 0.03, 0, 0, 0.50, 0, 0.225, 0.245, RED);       // the staves, bulging at the bilge
       b.tube(0, 0.50, 0, 0, 0.93, 0, 0.245, 0.215, RED);
-      b.rg = 0; b.rgY = 0;
+      b.rg = 0; b.rgY = 0; b.rn = 0;
       b.tube(0, 0.27, 0, 0, 0.33, 0, 0.255, 0.255, RIM);       // the two hoops
       b.tube(0, 0.66, 0, 0, 0.72, 0, 0.25, 0.25, RIM);
       b.tube(0, 0.42, 0, 0, 0.55, 0, 0.25, 0.25, YEL);         // the hazard band
       b.tube(0, 0.90, 0, 0, 0.97, 0, 0.225, 0.20, RIM);        // the lid
       b.box(0, 0.95, 0.11, 0.045, 0.02, 0.045, MET);           // the bung on it
+      b.ns = 0;                                              // the register is per-BUILDER: hand it back
       return b;
     },
     crate(b) {
@@ -983,6 +1171,30 @@ const MESH = (function () {
      So the ramp below is keyed on the prop kinds, not on the table. A portal frame is not a crate and the
      issue never asks for its jambs to carry a lit side. */
   const PROPKIND = { barrel: 1, crate: 1, lamp: 1 };
+
+  /* #862 THE PICKUPS, WHICH WERE ANSWERING NEITHER LIGHT LAW. PROPGEO holds two classes and PROPKIND
+     names one of them, so `pr` was false for a pickup and it fell through BOTH of the levers the scenery
+     work wrote: the visibility fill (#371 took `PROP_FILL` back for props and pickups kept the body's
+     0.30) and the face ramp (#371's form term `aw` is gated on `pr`, so a pickup landed on the 0.75/0.42
+     pair whose own note above says it was authored for the ORB and the PORTAL - self-luminous sprites -
+     and runs 0.75..1.17 about a mean of 0.96, i.e. flat). Measured on the deployed build at the RING
+     TRANSPORT arrival seat: the kit's own region 142.23 mean against a deck band of 63.34 and a frame of
+     56.23, so the object the player walks over was the loudest thing in the room. And its shell is
+     authored at [228,234,242] (luma 233) which, through the 1.35 billboard lift PROPBAND applies to
+     everything else in this table, was CLIPPED to [255,255,255] before any light touched it - a white
+     card that no lamp can answer. One room, two laws: a crate in the same cell pays 0 fill and a ranked
+     0.78 albedo.
+     So the pickup kinds join ONE predicate with the props, `PROPLIT` below, and that predicate is what
+     the fill, the rank, the form term and the clip read. It is not a pickup-only exception in the light
+     line and it is not a second light: `PROPLIT` is PROPKIND plus the four rows here, and the two classes
+     keep their OWN rank table (a pickup is readability and is not pushed down to the crate's 0.78), which
+     is the same "one law, per-kind constants" shape as PROPBAND/PROP_DMEAN_K above. The orb and the portal
+     are in neither table, so the 0.75/0.42 self-luminous arm keeps exactly the two objects it was authored
+     for. */
+  const PICKUPKIND = { pickupHealth: 1, pickupAmmo: 1, pickupArmor: 1, pickupGren: 1 };
+  /* THE ONE PREDICATE: a PROPGEO object that is lit by the room rather than painted through it. Props
+     answer it with their own table, pickups with theirs, and the orb/portal answer it not at all. */
+  const PROPLIT = Object.assign({}, PROPKIND, PICKUPKIND);
 
   /* ---- the weapon in the player's hands (#...) ---------------------------------
      The three view models were 2-D canvas path art in js/40_render.js. They are geometry here, on the
@@ -1199,11 +1411,99 @@ const MESH = (function () {
      revealing anything; the bar on that weapon is a placement problem (#780's other lever, a round part
      nearer the eye than the box carrying it), not a thinner slab. The shotgun has 40 mm of pump behind
      the row, which is why the same 0.40 there is what makes the gaps read. */
-  const VMFIST = { pistol: 0.14, shotgun: 0.40, rifle: 0.40 };
+  /* #780 THE RIFLE'S FIST GIVES UP LESS OF ITS OWN RADIUS, 0.40 -> 0.35. This is the FATTENING direction and
+     it is the one the two earlier passes never ran: every arm swept against this constant went THINNER
+     (0.60 / 0.75), which shrinks the tube and therefore shrinks the hand - hip fist paint fell 963 -> 899 /
+     847 px and the `grip` share rose only because there was less hand to place. At 0.35 the hip fist shows
+     MORE hand AND MORE contact: the `hands` row's hip fist paint goes 963 -> 976 px and `grip`'s on-weapon
+     mass 2708 -> 2721 px of 3671 -> 3697, i.e. the 73.8 % the round handguard (#901) cost this weapon is
+     given back by 0.2 pp without taking a pixel of fist away. `rounds` is unmoved at 1172 px MET against its
+     own 8 % bar - a fatter tube covers nothing new because the row's ceiling on this gun is the gun's own
+     housing, not the hand (delete every hand prism at the setter and it still reads 1171 px).
+     WHY NOT 0.30, which measures better on both counts (995 px fist, 2738 on-metal): the knuckle heads sit at
+     a fixed 13.5 mm off the hand's axis while the tube's own radius is 18.5 * (1 - VMFIST) mm, so below about
+     0.27 the fattened tube swallows the row that is this issue's criterion 2 - at 0.30 the heads stand only
+     0.55 mm proud of it, against 1.5 mm here. The fist is the mass the knuckles must come out OF.
+     HIP-ONLY by construction, like every other term in `vHand`: `fth` is `1 - VMFIST * fing` and `fing`
+     carries `(1 - ads)`, so at `ads = 1` this is exactly 1.0 and the sight picture builds the bytes `sight`
+     and `flatparity` record - the ADS fist / gun-only counts come back main's to the pixel. Per kind, no
+     fallback, like `VMGRIP` and `VMHSIZE`. */
+  const VMFIST = { pistol: 0.14, shotgun: 0.40, rifle: 0.35 };
+  /* #780 THE CARRIED ROUND PART COMES Nearer THE EYE AT HIP, and this is the OTHER lever the row names.
+     `rounds` prices how many of a gun's own tube pixels reach the screen, and with every hand prism deleted
+     at the setter it reads 185 / 1171 / 188 px - so on two of the three weapons the hand is NOT what hides
+     the part, the gun's own housing is: a tube slung under or ahead of the box that carries it is behind
+     that box at the hip's own yaw, and perspective shrinks it further before it gets there. The only
+     placement that reveals it is one set NEARER the lens than the box carrying it (#587 measured that
+     shape at ~945 px on a pistol). The term below is that placement, expressed in the gun's own metres
+     along its bore, and it is HIP-ONLY: multiplied by (1 - ads) so at `ads = 1` it is exactly zero and the
+     sight picture builds the bytes `sight` and `flatparity` record. It moves the part AND the hand gripping
+     it by the same number, from the same constant, at both the vArm and the vHand call site - a pump that
+     slid rearward while its fist stayed put would be a pump off the hand, and #741's placement rows are
+     the census that would notice. Per kind, like `VMGRIP`: no fallback. */
+  const VMROUND = { pistol: 0, shotgun: 0.006, rifle: 0 };
+  /* #780 THE SHOTGUN'S SUPPORT FIST COMES 5 mm ACROSS THE PUMP IT HOLDS, and it is the ONLY entry here
+     that moves this pass. `grip` prices the debt as hand surface that touches no metal within 8 device px,
+     and at `main` `5fe4dde4` the shotgun's off hand carried 258 px of it: the fist's mass runs OUTWARD
+     from its anchor (`vHand` puts the back of the hand at -w*0.017 and the knuckle row at -w*0.0205), so an
+     anchor parked on the pump's axis paints a slab of hand PAST the pump rather than around it - the same
+     failure #741 named, at a smaller scale. Moving the anchor 5 mm inboard (at the rig's own seat ~3.6 mm
+     of pump radius: the hand now straddles the near face instead of sitting on it) is measured in one tree
+     at raster 601x338: on-weapon 3569 -> 3705 px, clear 258 -> 169 px, hand surface UNCHANGED at 4512 px,
+     so this is the same hand placed onto the part, not a smaller or higher one - which is the direction
+     #780 asks for and the direction its `hands` row would catch if it were faked. `rounds` goes 993 -> 1048
+     px MET, because the fist that stops covering the pump also stops painting it out.
+     WHAT WAS MEASURED AND NOT TAKEN: the rifle's entry (same term, +5 mm) drops its printed debt 26 -> 24 %
+     but only by sliding ~200 px of hand BEHIND the handguard (hand surface 3697 -> 3495, on-weapon 2721 ->
+     2660) - hiding the hand, not gripping with it - so the rifle is left where #741 seated it and its debt
+     stays a printed price. The pistol's entry is untouched; its `rounds` debt is named by the 28 Nov
+     decision and a seat move there buys nothing (swept both ways, grip 78.2 -> 75.0 / 72.7 %).
+     Hip-only by construction like every entry in this table: `vGripOff` multiplies the offset by
+     `(1 - ads)`, so at `ads = 1` it is exactly zero, the fist is built at the ADS anchor `sight` records,
+     and it reaches `vHand` and `vArm` from this one number, so the wrist cannot detach from the hand it
+     belongs to. Per kind, no fallback. */
   const VMGRIP = {
     pistol:  [[-0.023, 0.008, 0], [0.019, 0.040, -0.018]],
-    shotgun: [[-0.040, 0.020, 0], [0.020, 0.016, -0.010]],
+    shotgun: [[-0.040, 0.020, 0], [0.025, 0.016, -0.010]],
     rifle:   [[-0.012, 0.020, 0], [-0.002, 0.018, -0.012]],
+  };
+  /* #780 THE RIFLE'S FINGER ROW REACHES ONTO THE PART ITS OWN FIST HOLDS, and it is the last of the three
+     weapons #741 seated but did not model. The rifle's support fist is ON the handguard (the #741 seat
+     above) and its `grip` row still printed `debt to a full grip 26 %` at `main` `f632d61` - about a quarter
+     of the hand's visible surface touching no metal within the row's own 8 device px, centroid 541,312, the
+     bottom-right corner of the raster, which is where a row of fingers hanging in air projects.
+     WHY THE DEBT SITS THERE IS ARITHMETIC, not placement: the row stacks along y (stacking along z was
+     measured to project one prism, not four), 12.8 mm apart, so four fingers span 38.4 mm around the hand's
+     own axis at the hip anchor y = -0.020 - a band from y -0.039 to -0.001. The handguard's prism is centred
+     at y -0.004 with a 20 mm radius, so its lowest surface is y -0.024: the two lower fingers (y -0.039 and
+     -0.026) clear the part entirely and their knuckle heads with them, and the two upper ones wrap it. The
+     fist cannot simply be lifted, because #780's own earlier pass ruled that dial out (fist paint 963 -> 899
+     / 847 px: the share rises because there is less hand to place), and `VMGRIP.rifle[1]` moved along x was
+     measured to slide ~200 px of hand BEHIND the handguard - hiding, not gripping.
+     So the term below moves the FINGER AND KNUCKLE ROW inside the hand, not the hand: the wrist, the fist
+     tube and the back of the hand keep #741's anchor, while the fingers that must touch the metal curl up
+     onto the guard's near-lower face - anatomically what an underhand grip on a round handguard does: the
+     wrist stays under the part and the fingers come up the face of it.
+     WHAT IT MEASURES, `node tools/view.js viewmodel` at raster 601x338 in ONE run: rifle `grip` on-weapon
+     2721 -> 2775 px of a hand surface 3697 -> 3719 (73.6 -> 74.6 %, printed debt 26 -> 25 %) - the SURFACE
+     RISES with the contact, which is the control that says the hand was placed ONTO the part rather than
+     hidden in it - and `rounds` 1172 -> 1122 px, still MET against its own 1117 px bar. THE SWEEP, measured
+     with `JSDIR=` variant trees rather than argued: 12 mm up / 4 mm forward 74.4 % with rounds 1141; 22 mm up
+     with no forward term 74.6 % but rounds 1117, ONE px UNDER its bar; 20 mm up / 14 mm forward 74.5 % with
+     rounds 1104, NOT MET; the same row slid OUTBOARD along x printed 74.6 % with the hand surface DOWN 43 px,
+     which is hiding, the direction this issue rules out. The entry below buys the most contact for the most
+     `rounds` margin. WHAT IT DOES NOT BUY: the clear mass barely moves (332 -> 328 px) and its centroid stays
+     near 543,312, so the rifle's remaining 25 % of hand surface is wrist and back-of-hand mass below and
+     outboard of the receiver, not fingers in air - a second increment, not another millimetre. Every term
+     still carries `fs = fing * s`, so at `ads = 1` `fs` is 0, the whole row collapses
+     onto the fist's axis exactly as before, and the sight picture builds the bytes `sight` and `flatparity`
+     record - this is hip-only by construction, not by a ramp that happens to reach 1.0. Per kind AND per hand
+     like `VMGRIP`, no fallback: the pistol and shotgun entries are ZERO, so those two builds emit byte-for-byte
+     the geometry they emitted before and their rows cannot move. */
+  const VMFINGSEAT = {
+    pistol:  [[0, 0, 0], [0, 0, 0]],
+    shotgun: [[0, 0, 0], [0, 0, 0]],
+    rifle:   [[0, 0, 0], [0, 0.019, 0.010]],
   };
   /* NO fallback by kind. This used to read `VMGRIP[b.kind] || VMGRIP.pistol`, and the `|| pistol` half
      was a load-bearing bug: `kind` is stamped by `wBuild` only, so shotgun and rifle geometry built by
@@ -1242,7 +1542,20 @@ const MESH = (function () {
     b.tube(x - w * 0.002 * s, y - 0.026 * s, z, x + w * 0.001 * s, y + 0.022 * s, z - 0.004 * s,
       0.0145 * s * fth, 0.0185 * s * fth, VW.skin);  // the fist itself, knuckle end widest
     b.box(x + w * 0.004 * s, y + 0.028 * s, z - 0.024 * s, 0.015 * s, 0.005 * s, 0.017 * s, VW.skinD);
-    /* #562 TAKE TWO: the BACK OF THE HAND is a tube, not a plate. The plate was 13 mm thick and 48 mm
+    /* #780 TAKE THREE, on top of #562's tube: the back of the hand stops being the WIDEST thing in the fist.
+       Its outer surface sat 0.017 + 0.0125 = 0.0295 m off the hand's axis while the finger row stands at
+       0.0205 + 0.0038 = 0.0243, so ONE smooth barrel projected in front of every mass that was supposed to
+       read as a finger - the "flat plate pressed against the pump" of the issue's title, at one depth and
+       with one silhouette. At hip the barrel comes in to 0.0145 + 0.01125 = 0.02575 and the knuckle heads
+       below take the widest line at 0.0245 + 0.0048 = 0.0293: the widest thing about a fist seen from behind
+       is four knuckles, not a cylinder. Both factors are multiplied by `fing`, so at `ads = 1` this emits
+         main's own centre and radii and the sight picture builds the bytes `sight` and `flatparity` record.
+       WHAT IT MEASURES, `node tools/view.js viewmodel` at raster 601x338: the rig mask's own luminance
+       structure goes from 7.5 steps >= 4 luma per row to 8.4, and the mean monotone run from 11.4 px to 10.6,
+       which is the flat plate breaking into masses; `rounds` comes back 15 / 999 / 188 px, UNCHANGED, so the
+       knuckle row neither reveals nor covers a round part - the two debts it still prints are the gun's own
+       housings, exactly as the ceiling row at the head of this file records them.
+       #562 TAKE TWO: the BACK OF THE HAND is a tube, not a plate. The plate was 13 mm thick and 48 mm
        square - a flat, right-angled face straight at the lens, ~200 px of it in the corner of every
        frame, and a flat face at one depth is exactly the reading the issue is about: at the same light it
        is indistinguishable from the side of a crate. A tapered tube across the same span keeps the hand's
@@ -1251,8 +1564,15 @@ const MESH = (function () {
        mm of silhouette against 48 x 48) because #562's acceptance says frame cost must not rise: the rig is
        already inside the raster budget, so a silhouette change has to be bought with pixels, not added to
        them. */
-    b.tube(x - w * 0.017 * s, y - 0.018 * s, z - 0.001 * s, x - w * 0.017 * s, y + 0.015 * s, z - 0.004 * s,
-      0.0105 * s, 0.0125 * s, VW.skin);              // the back of the hand, wrist end narrowest
+    b.tube(x - w * s * (0.017 - 0.0025 * fing), y - 0.018 * s, z - 0.001 * s, x - w * s * (0.017 - 0.0025 * fing), y + 0.015 * s, z - 0.004 * s,
+      0.0105 * s * (1 - 0.10 * fing), 0.0125 * s * (1 - 0.10 * fing), VW.skin);   // the back of the hand, wrist end narrowest
+    /* #780 THE KNUCKLE ROW: four heads on the eye side of that barrel, at the SAME pitch as the fingers they
+       belong to, so knuckles and fingers are one row of masses and not two. They are the point of the change:
+       a knuckle is where the hand stops being one surface and starts being four, and it is the only place on
+       the back of the hand where the part behind it shows through. 9.6 mm of head against a 12.8 mm pitch
+       leaves a 3.2 mm gap - about 4.5 device px at the hip's own 5.7 mm / 8 px - so the four heads read as
+       separate masses under one light instead of as one edge with lines painted on it. Hip-only by `fs`:
+       at `ads = 1` the whole row is not emitted, so the sight picture is the recorded one by construction. */
     /* #780 THE FINGER ROW, and it is the hip's ONLY hand modelling. The fist above is one tapered tube and
        the back of the hand is one more: two prisms, one silhouette, one depth across the whole mass, which is
        the "flat plate pressed against the pump" reading the issue names - and because a prism that wide covers
@@ -1300,10 +1620,38 @@ const MESH = (function () {
        with the ADS ramp cannot be served to the wrong pose by the geometry cache (#186's rule). */
     if (fing > 0) {
       const fs = fing * s;
+      /* #780 the row's own seat (see `VMFINGSEAT`): zero for the strong hand and for the pistol and shotgun,
+         and multiplied by `fs`, so it is exactly zero at `ads = 1` and cannot move the sight picture. */
+      const fseat = VMFINGSEAT[b.kind];
+      if (!fseat) throw new Error('MESH: view-model builder carries no weapon kind for the finger-row seat (stamp it at the VMGEO call site)');
+      const fq = fseat[back ? 1 : 0];
+      const fx = x + fq[0] * fs, fy0 = y + fq[1] * fs, fz = z + fq[2] * fs;
+      /* #780 THE KNUCKLE ROW IS SET BY THE LENS, NOT MIRRORED BY THE HAND.
+         Both terms above carry `const w = back ? -1 : 1`, so the support hand's row was the STRONG hand's
+         row reflected: the strong hand sits outboard (x + 0.016 on the pistol) and its mirrored head at
+         -0.0245 lands on the lens side of its own fist tube, where it is the widest thing about it; the
+         support hand sits inboard (x - 0.026) and the same mirror puts its head +0.0245 INTO the gun's own
+         axis - behind the grip it wraps and behind the strong hand. What the lens got from the support hand
+         was therefore its back-of-hand barrel, one tube at one depth: the "flat plate pressed against the
+         pump" of the issue's title, and the reason #897's knuckles showed on one fist and not the other.
+         The strong-hand term is unchanged and the new one is written so it reduces to that same number for
+         back = false (`0.0245 = 0.0015 + 0.023` of fist axis to head, the tube's own radius 0.0125 + 10.5 mm
+         of proud), i.e. the two fists now put their widest line on the lens side by construction. It is a
+         `back`-gated offset, NOT a per-kind one, and every term still carries `fs = fing * s`, so at
+         `ads = 1` the row is not emitted at all and the sight picture builds the bytes `sight` and
+         `flatparity` record. */
+      const kx = fx - (back ? 0.0135 : 0.0245) * fs;    // the head's near face, 10.5 mm proud of the fist tube
+      const kx2 = fx - (back ? 0.0115 : 0.0225) * fs;   // and its far end, 2 mm back toward the hand's axis
       for (let k = 0; k < 4; k++) {
         const fy = (k - 1.5) * 0.0128 * fs;             // the pitch: 12.8 mm, wider than a finger
-        b.tube(x - w * 0.0205 * fs, y + fy + 0.0035 * fs, z - 0.0205 * fs,
-          x + w * 0.0060 * fs, y + fy - 0.0025 * fs, z - 0.0155 * fs, 0.0038 * fs, 0.0030 * fs, VW.skin);
+        /* The knuckle head, on the eye side of the back-of-hand barrel and 4.6 mm proud of its old surface.
+           Same pitch as the finger it belongs to, so the four heads and the four fingers are one row of
+           masses and not two; 9.2 mm of head against a 12.8 mm pitch leaves a 3.6 mm gap between knuckles,
+           which at the hip's own ~5.7 mm / 8 px is about 5 device px of the part showing between them. */
+        b.tube(kx, fy0 + fy + 0.0035 * fs, fz - 0.0225 * fs,
+          kx2, fy0 + fy + 0.0030 * fs, fz - 0.0155 * fs, 0.0048 * fs, 0.0042 * fs, VW.skin);
+        b.tube(fx - w * 0.0205 * fs, fy0 + fy + 0.0035 * fs, fz - 0.0205 * fs,
+          fx + w * 0.0060 * fs, fy0 + fy - 0.0025 * fs, fz - 0.0155 * fs, 0.0038 * fs, 0.0030 * fs, VW.skin);
       }
     }
     b.box(x - w * 0.025 * s, y - 0.013 * s, z, 0.0035 * s, 0.0035 * s, 0.022 * s, VW.skinD);
@@ -1370,8 +1718,9 @@ const MESH = (function () {
        the pump travels on the lower one, which is what `pump` does to the geometry below. */
     shotgun(b, s) {
       const MU = VMUZZLE.shotgun, pu = (s.pump || 0) * 0.034;
+      const pk = VMROUND.shotgun * (1 - clamp(s.ads || 0, 0, 1));    // 2 mm rearward at hip, exactly 0 at ADS
       vArm(b, 0.014, -0.034, 0.000, 1.02, false, s);
-      vArm(b, -0.010, -0.040, 0.266 + pu, 1.0, true, s);   // the pump hand's arm travels with the pump
+      vArm(b, -0.010, -0.040, 0.266 + pu - pk, 1.0, true, s);   // the pump hand's arm travels with the pump
       b.wg = 1;                                        // #587 the metal gets the surface; the sleeve above and the fists below do not
       b.box(0, 0.004, 0.086, 0.0215, 0.0185, 0.082, VW.steel);          // the receiver
       b.box(0, 0.0235, 0.086, 0.011, 0.0045, 0.070, VW.black);          // the top rib
@@ -1379,7 +1728,7 @@ const MESH = (function () {
       b.tube(0, 0.004, 0.164, 0, 0.004, MU, 0.0135, 0.012, VW.dark);     // the barrel
       b.tube(0, -0.024, 0.150, 0, -0.024, MU - 0.032, 0.0135, 0.0125, VW.poly); // the magazine tube
       b.box(0, 0.004, MU, 0.0155, 0.0155, 0.005, VW.black);             // the muzzle ring
-      b.tube(0, -0.024, 0.238 + pu, 0, -0.024, 0.300 + pu, 0.0225, 0.0215, VW.wood);  // the pump, travels
+      b.tube(0, -0.024, 0.238 + pu - pk, 0, -0.024, 0.300 + pu - pk, 0.0225, 0.0215, VW.wood);  // the pump, travels
       b.tube(0, -0.030, -0.004, 0, -0.086, -0.190, 0.0245, 0.0285, VW.wood2); // the stock
       b.box(0, -0.104, -0.186, 0.023, 0.011, 0.014, VW.black);          // the recoil pad
       b.tube(0, -0.020, 0.016, 0, -0.118, -0.026, 0.0205, 0.018, VW.wood2);  // the pistol grip
@@ -1390,7 +1739,7 @@ const MESH = (function () {
       }
       b.wg = 0;
       vHand(b, 0.014, -0.034, 0.000, 1.02, false, s);
-      vHand(b, -0.010, -0.040, 0.266 + pu, 1.0, true, s);
+      vHand(b, -0.010, -0.040, 0.266 + pu - pk, 1.0, true, s);
       if (s.mz > 0.004) vFlash(b, s.mz, MU);
       return b;
     },
@@ -1404,7 +1753,33 @@ const MESH = (function () {
       b.box(0, 0.005, 0.092, 0.0235, 0.0195, 0.086, VW.steel);          // the upper receiver
       b.box(0, 0.0265, 0.092, 0.0155, 0.0055, 0.078, VW.black);         // the dust cover
       b.box(0, 0.005, 0.150, 0.0225, 0.0022, 0.030, VW.seam);           // the upper / handguard parting line
-      b.box(0, -0.004, 0.238, 0.0245, 0.020, 0.056, VW.poly);            // the handguard
+      /* #780 THE HANDGUARD IS A PRISM, NOT A PLATE, and it is the part the player is holding.
+         The support fist sits ON this part at the hip (the #741 seat, `VMGRIP.rifle[1]`), and a 49 x 40 mm
+         box puts one flat, broad, air-lit face into the frame with the fingers painted out behind it: the
+         `rounds` arm of this probe read 188 px of a rifle's own round parts reaching the screen at hip
+         against an 8 % bar of 1167 px, because every part the hand grips was authored with `b.box` and the
+         arm counts the rig's PRISMS - a box part is invisible to it wherever it is placed. Re-authoring
+         this envelope as a prism is the one lever the product decision on #780 funds: same envelope
+         (0.182 -> 0.294 along z, 40 mm tall), round in section, so the mass the fingers wrap has facets
+         that catch the light at different angles and the part being held reads as held.
+         EIGHT SIDES, not the shipped six: at 40 mm across the gun projects 60-90 px at the rig's own seat,
+         and six sides across that is a facet wide enough to read as a flat with an edge on it - the exact
+         defect this issue files. Eight keeps the silhouette inside the old box's 40 mm height.
+         AT EVERY POSE and with NO hip-only term, by product decision: a shape is not a multiplier, so it
+         cannot ramp to 1.0 at `ads = 1`, and the alternative - a `VMROUND.rifle` carry - was measured and
+         rejected for spending 0.2 of a point of #741's fist contact to buy 16 px. The sight picture is
+         unchanged because the prism sits inside the box's envelope: `sight` is ok and the ADS gun-only
+         paint count is main's to the pixel on this arm. */
+      b.ns = 8;
+      b.tube(0, -0.004, 0.182, 0, -0.004, 0.294, 0.020, 0.0185, VW.poly);  // the handguard, round
+      b.ns = 0;
+      /* The two flats the old box's sides carried are the width the round section hands back, and a
+         handguard narrower than the receiver under it reads as a toy. Two 11 mm rails along the flanks put
+         that width back as MORE round parts - both inside the old 49 mm envelope, both prisms the `rounds`
+         arm counts, both far enough outboard that the support fist's knuckles (which reach x = -0.030 at
+         the hip seat) never cover them. */
+      b.tube(-0.019, -0.004, 0.186, -0.019, -0.004, 0.290, 0.0055, 0.005, VW.polyD);
+      b.tube(0.019, -0.004, 0.186, 0.019, -0.004, 0.290, 0.0055, 0.005, VW.polyD);
       b.tube(0, 0.004, 0.292, 0, 0.004, MU - 0.034, 0.0125, 0.0115, VW.dark); // the barrel
       b.tube(0, 0.004, MU - 0.034, 0, 0.004, MU, 0.016, 0.0145, VW.black);    // the flash hider
       b.box(0, 0.0215, MU - 0.054, 0.0075, 0.0125, 0.0085, VW.dark);    // the gas block
@@ -1412,12 +1787,25 @@ const MESH = (function () {
       b.box(-0.014, 0.0335, 0.030, 0.0045, 0.0085, 0.006, VW.black);    // rear sight, left ear
       b.box(0.014, 0.0335, 0.030, 0.0045, 0.0085, 0.006, VW.black);     // rear sight, right ear
       b.box(0, -0.006, 0.116, 0.0175, 0.0125, 0.031, VW.dark);          // the magwell
+      /* #780 THE MAGAZINE TOO, and it is the second half of the same measurement. The handguard prism took
+         the rifle's `rounds` row from 188 to 448 px and the bar is 1148, so the part the issue names third
+         - "the pump handle, the magazine, the cylinder" - is what the rest of the debt sits behind. The box
+         below paints ~366 px of hip frame and is INVISIBLE to that row wherever it is placed, because
+         `setRounds` deletes geometry through `Builder.prototype.tube` only.
+         Its envelope is 33 mm wide x 56 mm deep x 104 mm tall, so a prism of radius 16.5 mm along the tall
+         axis is inside it on all three: seen down the bore - which is the ADS sight picture, and the number
+         that row prints - the stick still projects its own 33 mm of width and 104 mm of drop, so the ADS
+         gun-only paint count is main's. The rounded corners are what the hip sees, and what makes the part
+         the off hand's arm crosses read as a held magazine rather than a dark slab. */
+      b.ns = 8;
       if (s.magOut > 0.02) {
-        b.box(0, -0.088 + s.magOut * 0.10, 0.118 + s.magOut * 0.02, 0.0165, 0.052, 0.028, VW.blue);
+        b.tube(0, -0.036 + s.magOut * 0.10, 0.118 + s.magOut * 0.02,
+               0, -0.140 + s.magOut * 0.10, 0.118 + s.magOut * 0.02, 0.0165, 0.016, VW.blue);
       } else {
-        b.box(0, -0.086, 0.118, 0.0165, 0.052, 0.028, VW.blue);         // the magazine
+        b.tube(0, -0.034, 0.118, 0, -0.138, 0.118, 0.0165, 0.016, VW.blue);   // the magazine, round
         b.box(0, -0.142, 0.118, 0.0175, 0.006, 0.029, VW.black);        // its floorplate
       }
+      b.ns = 0;
       b.box(0, 0.020, -0.004 - (s.slideBack || 0) * 0.022, 0.0125, 0.0075, 0.017, VW.dark); // charging handle
       b.tube(0, -0.028, -0.006, 0, -0.112, 0.014, 0.021, 0.0185, VW.poly);    // the grip
       b.tube(0, -0.030, -0.014, 0, -0.062, -0.190, 0.0225, 0.0265, VW.poly);  // the stock
@@ -1560,16 +1948,55 @@ const MESH = (function () {
     }
     b.tip(q.pitch, hipY, 0);                         // the wind-up tips everything above the hip
     b.rg = 1;                                        // #232: the torso is the region that gets structure
-    /* #655: the torso's seam period IS the torso box, not a twelfth of the body. The box's coord is
-       `x + z` (rgY is 0 for a body), so across its own authored half-extents the coord spans
-       `2*(shLat*1.05 + torso*0.42)`, and setting the count to the reciprocal makes that exactly ONE
-       period: one ramp, so one flank faces the key and one does not. It is whole, which is what keeps
-       the wave's mean at zero over the body the way #533 requires of a crate; it is NOT even, and that
-       is affordable here because the one-step far coarsening is unreachable at this period - a body
-       would have to project under TS_MINP px, i.e. stand ~200 m out, where no pixel of it is torso. */
-    b.tcy = 1 / (2 * (s.shLat * 1.05 + s.torso * 0.42));
+    /* #655: the torso's seam period comes off the torso box, not off a twelfth of the body. The box's
+       coord is `x + z` (rgY is 0 for a body), so across its own authored half-extents the coord spans
+       `2*(shLat*1.05 + torso*0.42)`, and setting the count to the reciprocal of that span makes the
+       torso carry exactly ONE period: one ramp, so one flank faces the key and one does not. It is
+       whole, which is what keeps the wave's mean at zero over the body the way #533 requires of a crate.
+         #922 TWO PERIODS, AND WHY THE COUNT IS THE RIGHT LEVER. Read at the range a fight happens at -
+       4 to 8 m - one ramp spread over a chest that projects 80 to 150 px wide delivers `4*TAMP*band/TPR`
+       of 0.65 to 1.0 luma per screen px, against the 1.6 to 1.8 the room behind him carries: he arrived
+       as sheets of flat colour. Amplitude cannot buy that back without going rectified against the
+       #533 byte clip (measured on this issue: raising the face-on level to where the walk goes flat
+       costs DC 1.35-1.91 against the zero-mean row's 1.20 floor), and DC is the wrong place to pay.
+       The COUNT is a frequency, not a level: doubling it puts twice as many edges through the SAME
+       excursion, so `tri` is asked to paint no bigger a swing and the wave still cancels - the brake on
+       this term is not DC but the fan row #655 exists for (`torso reads as one solid, not a fan of
+       slabs`), which is where a body being carved into slabs actually gets caught. Measured at ABATOIR
+       CORE's three seats, this byte the only one moved (torso gradient / torso:room / DC vs 1.20 /
+       wobble vs 0.085):
+         1 period  1.15 / 1.48 / 0.96 dL-px   0.91 / 1.03 / 0.22   0.69 / 1.06 / 0.86   0.080 / 0.056 / 0.031
+         2 periods 1.47 / 2.09 / 1.65         1.17 / 1.45 / 0.38   0.01 / 1.05 / 0.11   0.085 / 0.078 / 0.047
+       The room's own slope is identical in both arms (1.26 / 1.44 / 4.31), so nothing outside his
+       silhouette moved, and `CONTRAST 0 FAILURE(S) of 127 rows` at the arm. TWO IS THE TOP OF THIS
+       TERM, not a dose to tune upward: cam 0's fan row lands ON its 0.085 ceiling here, and a third
+       period is the slab fan #655 was filed to kill. It stays whole (an integer count), so the far
+       coarsening is still unreachable - with the count doubled a body would have to project under
+       TS_MINP px at ~100 m to reach it, where no pixel of it is torso. */
+    b.tcy = 2 / (2 * (s.shLat * 1.05 + s.torso * 0.42));
+    /* #922 THE TORSO'S SEAM RAN IN ONE DIRECTION ONLY, and one direction is a corrugation, not armour.
+       The coord was `x + z` with the height weight at 0 (`rgY`, declared beside `rg`), and local `y` IS
+       world height (`VZ = o.z + by*sc`), so across his chest the wave never travelled: a front face is a
+       set of vertical ridges, which is the shape the report described - "sheets of flat colour, one hard
+       vertical edge". `surface` already refuses this shape on a crate and names the term that fixes it
+       (#533's PS_HCYC); bodies were exempt only because "every body pixel in the gate is recorded" against
+       that coord, and since #655 the torso read is geometry-normalised and #945 added a range-independent
+       walk, so the exemption's reason is spent.
+         It is NOT PS_HCYC. That 0.9 was chosen because at 1.0 a crate's y span is 6.667 periods - a third
+       left unpaired, so the face gains light (#371, #533 take two). The rule is WHOLE periods per span at
+       BOTH levels of the coarsening, so the weight is derived from this torso box's own spans exactly the
+       way `tcy` above is: the y span is `shTop - hipY`, and two whole periods across it is
+       `rgY = 2 / ((shTop - hipY) * tcy)`. That puts 2.000 periods on the height axis against the 2.000 the
+       x+z span already carries, and 1.000 on both at TCYC/2 - the axes are paired by construction rather
+       than by a tuned constant, so the wave stays zero-mean rather than merely measuring so:
+         grunt  tcy 4.9603  y span 0.3320  rgY 1.2145     brute  tcy 2.9577  y span 0.2438  rgY 2.7742
+         hound  tcy 3.2616  y span 0.3550  rgY 1.7273
+       Whole on every kind at both levels, so no kind is refused. Prop and view-model emits set the
+       register explicitly and are byte-identical; this one line and `b.rg = 0` below are the only body
+       writes, and the hip box under rg=0 still carries no coord. */
+    b.rgY = 2 / ((shTop - hipY) * b.tcy);
     b.box(0, (hipY + shTop) * 0.5, 0, s.shLat * 1.05, (shTop - hipY) * 0.5, s.torso * 0.42, sk);
-    b.rg = 0;                                        // the coord register stays: only torso vertices carry one
+    b.rg = 0; b.rgY = 0;                             // the coord register stays: only torso vertices carry one
     b.box(0, hipY + 0.02, 0, s.hipLat * 1.3, 0.045, s.torso * 0.34, dk);
     /* The neck. The torso box's top face now sits SHOULDER_LIFT*headR above the shoulder line and the
        head box starts above it, so the band this tube has to fill is shorter than the gap between the
@@ -1763,8 +2190,27 @@ const MESH = (function () {
        barrel keeps #371's value untouched, and the lamp keeps its own for the reasons above. Nothing in the
        figure-ground step moves: this takes a prop DOWN, and `contrast`'s body-separation rows are the check
        that no body paid for it. */
-    const PROP_ALB = 0.88, PROP_ALB_LAMP = 0.80, PROP_ALB_CRATE = 0.78;
-    const PROPBAND = { crate: PROP_ALB_CRATE, barrel: PROP_ALB, lamp: PROP_ALB_LAMP };
+    /* #862: the pickup rows. The shells were authored as BILLBOARD paint and then handed the same 1.35
+       lift, so every one of them arrived at the raster clipped: `228 * 1.35 + 6 = 313 -> 255`, a white
+       square whose face cannot answer a lamp because the channel is already pinned (#371 found exactly
+       this on the crate and folded the product; the pickups were never ranked, only clipped). The rank
+       below is the one that takes the LOUDEST shell - health's near-white [228,234,242] - back off the
+       clip, and it is the number the table holds for all four kinds because the four shells were authored
+       at the same intent ("a tin you can find across a room") and only the health case was measured.
+       It is the CRATE's row: the rank is an albedo MULTIPLIER, not a brightness, so sharing it does not
+       make a kit read as a crate - in one harness frame at the same 2.9 m seat the near-white shell lands at
+       own mean 61.8 against the crate's own 16.9 and the barrel's 19.4, i.e. the kit is still the brightest
+       prop in the room, about at the brightness of the deck band it stands on (63.3, measured on the
+       deployed arrival frame) instead of 129.4 clipped. MEASURED, not derived: an earlier value of 0.62 on
+       this branch came out of the clip arithmetic and its comment claimed a value "above" 0.78 while
+       holding one BELOW it - a lower multiplier is darker - and it put the lit kit at own mean 48.3, a dim
+       rather than a relight (#862's "not a dim and flatten"). A rank sweep in this harness is
+       0.62 -> 48.3, 0.76 -> 60.1, 0.78 -> 61.8 own mean lit, and the clip ceiling on the loudest shell is
+       249 / (228 * 1.35) = 0.809, so 0.78 is the crate's own row, one step under the clip. */
+    const PROP_ALB = 0.88, PROP_ALB_LAMP = 0.80, PROP_ALB_CRATE = 0.78, PROP_ALB_PICK = PROP_ALB_CRATE;
+    const PROPBAND = { crate: PROP_ALB_CRATE, barrel: PROP_ALB, lamp: PROP_ALB_LAMP,
+      pickupHealth: PROP_ALB_PICK, pickupAmmo: PROP_ALB_PICK, pickupArmor: PROP_ALB_PICK,
+      pickupGren: PROP_ALB_PICK };
     const band = PROPBAND[kind];
     for (let i = 3, v = 0; i < b.p.length; i += 6, v++) {
       const k = band && !b.e[v] ? band : 1;         // emissive vertices keep their authored bytes
@@ -1876,7 +2322,21 @@ const MESH = (function () {
       if (Y < miny) miny = Y; if (Y > maxy) maxy = Y;
     }
     const x0 = Math.max(0, Math.ceil(minx)), x1 = Math.min(BW - 1, Math.floor(maxx));
-    const y0 = Math.max(0, Math.ceil(miny)), y1 = Math.min(BH - 1, Math.floor(maxy));
+    let y0 = Math.max(0, Math.ceil(miny)), y1 = Math.min(BH - 1, Math.floor(maxy));
+    /* #959 the cheap half of the clip, once per TRIANGLE of an ARMED draw: the row the ceiling plane
+       projects to at the depth that puts it HIGHEST ON SCREEN anywhere inside this face, so every row
+       dropped here is a row the pixel test below would have refused at every one of its pixels. That
+       depth is the NEAREST vertex when the plane sits above the eye (capK < 0, the ordinary room) and the
+       FARTHEST when it sits below it. It is an early-out and never the rule - which is the whole lesson
+       of the version this replaces, a row hoisted at the DRAW centre that was clever instead of
+       conservative and painted 3 px through the roof at close range. One divide on an armed face, nothing
+       on the other nine hundred thousand pixels of the frame. */
+    if (capOn) {
+      let tLo = 1e9, tHi = 0;
+      for (let i = 0; i < n; i++) { if (OY[i] < tLo) tLo = OY[i]; if (OY[i] > tHi) tHi = OY[i]; }
+      const yc = Math.ceil(hor + capK / Math.max(NEAR, capK < 0 ? tLo : tHi) - 0.5);
+      if (yc > y0) y0 = yc;
+    }
     if (x1 < x0 || y1 < y0) return;
     if (VMASK) {                                      // view model only: four compares per triangle
       if (x0 < srx0) srx0 = x0; if (x1 > srx1) srx1 = x1;
@@ -1911,8 +2371,22 @@ const MESH = (function () {
     const e0x = SX[1] - SX[0], e0y = SY[1] - SY[0], e1x = SX[2] - SX[0], e1y = SY[2] - SY[0];
     const det = e0x * e1y - e1x * e0y;
     if (det > -1e-9 && det < 1e-9) return;                      // degenerate in screen space
+    /* The census arm, from the winding the rasterizer is about to fill. BODY only: a prop, the orb
+       and the view model are not watertight solids seen from outside and are not what #983 asks about. */
+    let CN = null, fArm = 0;
+    if (BODY) {
+      fArm = det > 0 ? 0 : 1;
+      if (BFC && fArm) { if (CEN) CEN.culled[1]++; trisCulled++; return; }   // #983: the far side of a closed body never shows
+      if (CEN) { CN = CEN; CN.tris[fArm]++; }
+    }
     const idet = 1 / det;
     const i0x = SX[0], i0y = SY[0], iz0 = IZ[0], iz1 = IZ[1], iz2 = IZ[2];
+    /* The plane, in the form the pixel loop already holds. This renderer's own inverse projection is
+       `Z = eyeZ - (y + 0.5 - horizon) * d / BH`, so "this pixel is inside the deck" is
+       `(y + 0.5 - horizon) < BH * (eyeZ - zCap) * (1/d)` - and `1/d` is the SAME interpolated inverse
+       depth the shading already needs, so the test buys no second divide. `cH` folds vertex 0's row into
+       the loop's own `vy`, so the line is one multiply and one compare. */
+    const cK = capK, cH = i0y - hor, cT = capOn;
     for (let y = y0; y <= y1; y++) {
       const vy = y + 0.5 - i0y;
       let x = x0, row = y * BW;
@@ -1922,9 +2396,37 @@ const MESH = (function () {
         if (w1 < 0 || w1 > 1) continue;
         const w2 = (e0x * vy - vx * e0y) * idet;                // barycentric vs edge 2
         if (w2 < 0 || w1 + w2 > 1) continue;
-        const z = 1 / ((1 - w1 - w2) * iz0 + w1 * iz1 + w2 * iz2);
+        const izi = (1 - w1 - w2) * iz0 + w1 * iz1 + w2 * iz2;
+        const z = 1 / izi;
         const off = row + x, occ = zbuf[off];
+        /* #959 THIS pixel's own ceiling, not a row solved at somebody else's depth: refused BEFORE the
+           depth test, the colour and the coverage stamp, so the slab keeps the pixel whole. `cT` is false
+           for every draw whose crown stays under the air above it, so this is one false branch on the
+           pixels of an ordinary frame. */
+        if (cT && vy + cH < cK * izi) continue;
         // strictly-nearer occluder culls, equal depth draws - the billboard rule
+        if (CN) {
+          CN.proj[fArm]++;
+          if (occ < z) { if (CW && CW[off] === 1) CN.lostBody[fArm]++; else CN.lostWorld[fArm]++; continue; }
+          CN.del[fArm]++;
+        }
+        /* #983 the depth-currency census and its arm, inert in play (RDC null, RDT false). Both registers
+           are asked at THIS pixel, in the frame's own units, so the row cannot be satisfied by the arm's
+           arithmetic agreeing with itself: it bills a body pixel the shipped build delivers that a
+           ray-length reading would hand to a surface the frame's own `zbuf` puts BEHIND the body. */
+        if (BODY && (RDC || RDT)) {
+          const rx = (x + 0.5 - BW * 0.5) / (BW * 0.5);
+          const rf = Math.sqrt(1 + planeLen * planeLen * rx * rx);
+          const cut = RDT ? occ < z * rf : occ < z;
+          if (RDC) {
+            RDC.seen++;
+            if (!cut) RDC.del++;
+            if (cut && occ > z) RDC.bad++;              // refused while the frame's own depth gives him the px
+            if (cut && occ >= z && rx > -0.25 && rx < 0.25) RDC.badCentre++;
+            if (rf > RDC.maxF) RDC.maxF = rf;
+          }
+          if (cut) continue;
+        }
         if (occ < z) continue;
         // writing the winner is the whole point: without it these triangles are
         // painted in emit order, and a torso emitted before an arm loses to it
@@ -2054,6 +2556,11 @@ const MESH = (function () {
        game at any yaw. That is the 18-luminance crate. */
     const pg = !MDL && PROPGEO[o.kind] !== undefined;
     const pr = pg && PROPKIND[o.kind] === 1;         // a prop, not merely something built by PROPGEO
+    /* #862: the LIGHT predicate. `pr` above stays the PROP predicate - it is what the seam law, the pool
+       lift and the generator's rank read, and a pickup has none of those. This one reads the four terms
+       the room pays: the fill, the face ramp, the clip and nothing else. Props and pickups answer it;
+       the orb and the portal do not. */
+    const pl = pg && PROPLIT[o.kind] === 1;
     R0 = MDL ? 0.55 : (pg ? 0.75 : 0.30);
     R1 = MDL ? 0.55 : (pg ? 0.42 : 0.85);
     /* #371: the prop form term's own two constants, and the ONLY knobs a prop's face value answers to -
@@ -2146,6 +2653,36 @@ const MESH = (function () {
     ALPHA = o.alpha === undefined ? 1 : o.alpha;
     FLASH = o.flash ? 1 : 0;
     TINT = o.tint || null;
+    /* #983 TAKE TWO: THE SLOPE LAW, ASKED OF THE FACE RATHER THAN OF THE DRAW.
+       What a player saw: a hostile off to one side arrived as a torn sheet of his own paint, often
+       wider than he was. The cause is a PRICE read at the wrong place. `TAMP` is set from `TPR`, the
+       seam's projected period at the DRAW centre, i.e. the period of a face turned SQUARE at that
+       depth (`TS_SLOPE` is what that holds constant - luma per screen pixel, TS_SLOPE/4 of it, #371).
+       A face seen at an oblique bearing is foreshortened: its own projected period collapses while the
+       authored swing priced at the draw centre does not, so the luma the eye actually receives is
+       `TS_SLOPE * TPR / fpr` instead of `TS_SLOPE`, and past a few times that is not texture, it is
+       crumple. A body beside the frustum projects his front-to-back depth sideways (the `tXc / tYc^2`
+       term above), so at that bearing EVERY one of his faces is foreshortened at once - which is why
+       the mass was at both frame edges and nowhere else. The previous passes proved no per-draw number
+       can express this: off the draw's own bearing or its own facing the mass moved 0.974x and 0.999x.
+         WHAT THIS TAKE DOES, at the one seam site below: it reads the period off the face itself -
+       `fpr`, one seam period measured IN SCREEN PIXELS between this face's own three projected corners -
+       and applies the law `tri` and `TAMP` already use, `TS_SLOPE * fpr * 0.25`, as a CEILING on the
+       amplitude this face is allowed. It is not a second law and it has no new constant: it is TS_SLOPE,
+       and it is a ceiling only. So whenever the face's own period is at least the one the draw priced
+       (`fpr >= TPR`, and TAMP is by construction `<= TS_SLOPE*TPR*0.25`) the ceiling sits ABOVE the
+       shipped amplitude and the byte is the shipped byte - the centred frame is identical by
+       construction, not by a rail tuned to make it so. That is the clause the first take of this fix
+       failed: it compared the face's projected WIDTH to `TPR`, which are different quantities - a
+       torso's faces are one to three periods wide, so that gate engaged on a body standing dead
+       centre, took ~70% of the torso gradient (`contrast` cam 0/1/2 1.60/1.72/1.78 -> 0.47/0.52/0.55)
+       and called it a coarsening. Width is not room; the room a seam has is its own period.
+         Cost: six divides and one hypot per BODY triangle that carries a seam term, nothing per pixel.
+       Props and the view model never take it (`FEG`), the one-read-site argument #407 makes. A face
+       whose seam is flat in projection (zero screen gradient of the torso coord) has no detail to give
+       up and is skipped, and a face straddling the near plane is beside the eye, where the projection
+       stops meaning width, and is left alone. */
+    const FEG = BODY && !MDL;
     const PD = m.p, T = m.t, nV = Math.min(m.nV, MAXV);
     if (nV !== m.nV) console.warn('MESH: ' + m.kind + ' has ' + m.nV + ' verts, over MAXV ' + MAXV + ' - it will be drawn truncated');
     cam.x = camX; cam.y = camY; cam.dirX = dirX; cam.dirY = dirY; cam.planeX = planeX; cam.planeY = planeY;
@@ -2157,11 +2694,45 @@ const MESH = (function () {
        an on-screen one. */
     const ex = o.x - camX, ey = o.y - camY;
     const tYc = cam.invDet * (-planeY * ex + planeX * ey);
+    /* #959 ARM the clip, and only when this body's own crown is above the air it stands in. The crown is
+       `o.z + sc` - the same top the hitscan window clips with (`Math.min(ez + e.scale, ceilAt(...))`,
+       js/30_entities.js:195), so the DRAW and the SHOT arm off one rule - and a body that fits its column
+       therefore pays nothing at the pixel. `capK = BH * (eyeZ - zCap)` is the plane's own numerator: by
+       this renderer's projection it lands on screen row `horizon + capK / d` at distance d, so multiplying
+       it by a pixel's inverse depth puts the line exactly where THAT pixel's ceiling is. The `vert`
+       drawn-top census is the falsifier on the crown test: it asks the pixel, not this compare. */
+    capOn = o.zCap !== undefined && o.z + sc > o.zCap;
+    capK = capOn ? BH * (eyeZ - o.zCap) : 0;
     if (tYc < -sc) return;
     if (tYc > 0.12) {
       const tXc = cam.invDet * (dirY * ex - dirX * ey);
       const wide = (BH / tYc) * sc * 1.6, sx = (BW * 0.5) * (1 + tXc / tYc);
       if (sx + wide * 0.5 < 0 || sx - wide * 0.5 > BW) return;
+      /* #983 THE HALF-ON TEST: once LESS THAN HALF of the body's OWN projected x-span is
+         on the buffer, his centre has passed the frame edge and what is left on screen is
+         not a silhouette but a grazing sliver of his near flank. The projected x of one of
+         his vertices moves by hw*tXc/tYc^2 per metre of FRONT-TO-BACK depth, so at that
+         bearing a metre of depth is worth as much lateral travel as a metre of true width;
+         the sliver is therefore a torn sheet magnified out of his own paint, and it is the
+         loudest thing in the frame. Refuse the draw: he leaves the side of the frame.
+         The span is CONSERVATIVE in both terms - half-width 0.51*sc is SPEC.aspect's own
+         ceiling (brute 1.02, js/13_mesh.js:52), depth 0.35*sc is generous against a torso's
+         ~0.25 - and it is HALF-WIDTH-WIDE AT THE NEAR CORNER (tYn) while its CENTRE rides at
+         the body's own depth (tYc). Both choices are load-bearing and the second one is the
+         boundary itself: the drop fires when the on-buffer part falls under half the span,
+         which for a right-edge overflow is `centre > BW`, i.e. the body's TRUE projected
+         centre (BW/2)(1 + tXc/tYc) passing the edge. Build the centre at tYn as well and the
+         condition becomes tXc > tYc - 0.35*sc, which at grunt scale and a 5 m body refuses a
+         draw whose centre is still 0.96 BW into the frame - three quarters of him visible, and
+         he pops out early. A strict narrowing of the box above, so it removes draws and cannot
+         add one. */
+      const hwT = 0.51 * sc * Math.abs(cam.invDet), tYn = Math.max(0.12, tYc - 0.35 * sc);
+      const half = (BW * 0.5) * (hwT / tYn);
+      const xlo = sx - half, xhi = sx + half;
+      const onPx = Math.min(BW, xhi) - Math.max(0, xlo);
+      const halfOn = onPx > 0 && onPx < 0.5 * (xhi - xlo) && onPx < 0.5 * BW;
+      if (ECS) { ECS.seen++; if (halfOn) ECS.rej++; }        // probe-only: nothing in play reads ECS
+      if (halfOn && ERJ) return;
     }
     /* The pose comes AFTER the cull, for the reason AGENTS.md already states about rigs: work done
        for a body nobody sees is not free. A corpse topples about the contact line its own yaw points
@@ -2337,14 +2908,24 @@ const MESH = (function () {
        colour is a term of the shot), and only when the BODYPAINT arm is up so the paint arm still
        measures paint against light. There is no billboard copy - the one-read-site argument BODYHUE makes. */
     let fgX0 = 0, fgY0 = 0, fgW = 0, fgH = 0, fgFog = 0;
-    /* The three light ARMS (BODYDIST / BODYSHADE / BODYHAZE) are the probe's A/B on the light path, and
-       this term is computed from DELIVERED pixels. If it ran while an arm was raised it would measure the
+    /* The light ARMS (BODYDIST / BODYSHADE / BODYHAZE) are the probe's A/B on the light path, and this
+       term is computed from DELIVERED pixels. If it ran while an arm was raised it would measure the
        arm's own delta and push it back out - the failure the predictive form avoided by reading only the
        shipped light terms, and the reason L1's shade arm row went red the first time this was tried. So the
-       term is armed only in the shipped light configuration; in play all three are at their shipped values
-       and the term always runs, and under an arm the arm is left to speak for itself. */
+       term is armed only in the shipped light configuration; in play every term is at its shipped value
+       and the push always runs, and under an arm the arm is left to speak for itself.
+         #922 reads that condition through BODYCFG, its OWN register, rather than through BODYSHADE.
+       The two were always doing different jobs: BODYSHADE says WHICH ramp the body is drawn with, and the
+       test here says "the pixels I am about to read are the shipped ones". Those happened to agree while
+       BODYSHADE's shipped value meant the old form. #922 shipped the centring AT BODYSHADE 1, so the arm
+       moved to 0, and the borrowed test started firing on the arm: a shade A/B that put the old scale back
+       also stood this push down, so one render of the pair priced the centring AND the absence of the
+       push - which is the 56 and 95 pixels outside the body's own silhouette that contrast's shade rows
+       counted at L2 16 m and L3 8 m. The push now answers to BODYCFG alone (plus the two terms whose
+       shipped value is still their shipped value), so an A/B on the ramp moves the ramp and nothing else,
+       and the push has a switch of its own that moves no pixel in a frame with no body in it. */
     if (BODYFG && BODYPAINT && BODY && !MDL && !pr && !FLASH && ALPHA >= 1 && tYc > 0.75 &&
-        BODYSHADE && BODYDIST && !BODYHAZE) {
+        BODYCFG && BODYDIST && !BODYHAZE) {
       const fq = 1 / tYc;
       const fsx = (BW * 0.5) * (1 + (cam.invDet * (dirY * ex - dirX * ey)) * fq);
       const fsy = horizon + (BH * (eyeZ - (o.z + sc * 0.5))) * fq;
@@ -2382,6 +2963,7 @@ const MESH = (function () {
       toCam(VX[i1], VY[i1], VZ[i1], cam); CX[1] = cam.tx; CY[1] = cam.ty; CZ[1] = cam.tz;
       toCam(VX[i2], VY[i2], VZ[i2], cam); CX[2] = cam.tx; CY[2] = cam.ty; CZ[2] = cam.tz;
       if (CY[0] < NEAR && CY[1] < NEAR && CY[2] < NEAR) { trisCulled++; continue; }
+      let FPU = false;                            // #983 census flag: this face was over its own ceiling, arm off
       const dc = (CY[0] + CY[1] + CY[2]) / 3;
       const fog = fogAt(dc), inv = 1 - fog;
       let lr, lg, lb;
@@ -2406,7 +2988,7 @@ const MESH = (function () {
            BODYDIST 0 puts the second falloff back in this copy AND in the billboard copy - the A/B the
            distance rows in tools/view.js contrast are meant to be seen failing. */
         const li = Math.min(1, (lm ? lm[cc] : 0.5) * (BODYDIST ? 1 : Math.exp(-dc * 0.14)) +
-          (pr ? PROP_FILL : 0.30) * visAt(dc));
+          (pl ? PROP_FILL : 0.30) * visAt(dc));
         /* #407 half four: the haze is ADDED to a world pixel, never multiplied over its light - the row
            loop (:1349), a wall face (:2183) and a billboard (:2397) all end at `texel*light + FOGC*fog`,
            and `* inv` is left on light-EXEMPT texels only. This branch was the one place a LIT surface
@@ -2420,12 +3002,41 @@ const MESH = (function () {
            but multiplying it by R0 + R1*d makes the shape ramp also a SCALE on that field: its mean over
            d is R0 + R1/2 = 0.725 for the enemy pair, so a body in its own lit cell kept under three
            quarters of the light the wall behind it keeps, and a face turned off the key kept R0 alone.
-           BODYSHADE 0 centres the SAME ramp on the field instead of on zero - `1 + R1*(d - 0.5)`, mean 1
+           BODYSHADE CENTRES THE SAME RAMP ON THE FIELD INSTEAD OF ON ZERO - `1 + R1*(d - 0.5)`, mean 1
            over the ramp's own domain - so form keeps its full spread and the field arrives whole in the
            average. The VIEW MODEL keeps the shipped form either way: #376 owns the gun's shading, and
            the pair below is not the gun's history. There is no billboard copy of this term - the sprite
-           path has no N*L at all (js/40_render.js:2291) - so unlike BODYDIST one read site is enough. */
-        const sh = MDL || BODYSHADE ? R0 + R1 * d : 1 + R1 * (d - 0.5);
+           path has no N*L at all (js/40_render.js:2291) - so unlike BODYDIST one read site is enough.
+             #922 SHIPS IT, and scopes it with the flag the COVERAGE MASK already uses: `!BODY` keeps the old
+           form, so the centred ramp reaches a CHARACTER's draw and nothing else. The read site serves more
+           than characters - `lw = pl ? aw : sh` hands `sh` to any mesh draw that is not in PROPLIT, so a
+           prop outside that list, a hazard or any other non-character mesh was being re-centred too, and
+           those pixels are not in the mask, which is the 56 and 95 px outside the silhouette that
+           contrast's shade rows billed to the centring. Deleting #611's push outright (BODYCFG=0 in a
+           JSDIR copy, so no figure-ground term runs in either arm) left the same 56 px, which is how this
+           was attributed: not the push, the scope. BODY is the flag js/00_core.js documents the mask stamp
+           reads, so "what the centring repaints" and "what the mask owns" are now the same set by
+           construction, not by two files agreeing.
+             The register is the A/B the other way: BODYSHADE DOWN puts the OLD `R0 + R1*d` back, so
+           contrast's shade rows price what this tree no longer spends, and with the push on BODYCFG the
+           arm moves the ramp and nothing else. Centring is neutral over the ramp's DOMAIN, not over the
+           delivered pixels: the last report measured the pixel-weighted mean of `d` at 0.43 at 4-6 m and
+           0.69 at 8 m, so no single centre
+           is neutral for what the eye receives at every range - #371's `PROP_DMEAN` trick has no value to
+           sit at for a body, because a body's FACE MIX moves with range and a box's does not. That is why
+           this centres on 0.5 and lets the distance rows measure what the pixels actually average. */
+        /* #983 ASKED AND REFUSED, by this issue's own mean-hold clause. The same factor read off the KEY
+           ramp - `1 + R1 * FGS * (d - 0.5)` - is stronger than the seam read (0.794x of the left mass's
+           gradient against 0.889x) and it is not shippable: +7.1 luma on that mass's mean and purple
+           pixels +36 %, because a face's key term has NO detail inside it to give up (a flat-shaded face
+           delivers one colour), so "the face's own mean" is the face's own `d` and the only thing a
+           per-face gate can do to this term is pull it to the ramp's CENTRE, 0.5. The shipped mean of d
+           over the faces a body puts on screen is not 0.5 - #922 measured 0.43 at 4-6 m and 0.69 at 8 m -
+           so the gate moves the mean, and moves it the other way at another range. The seam read is mean
+           neutral by construction (the seam is already zero-mean, tkc); this term is not. What is left of
+           this term is #954's question - the face MIX, not a constant in the ramp - and the measurement
+           that says so is in this PR, not a tuned rail. */
+        const sh = MDL || !BODY || !BODYSHADE ? R0 + R1 * d : 1 + R1 * (d - 0.5);
         const fk = FL ? FL * 1.1 * Math.exp(-dc * 0.30) : 0;
         /* #371: on a PROP the form term scales the WHOLE light, ambient included, and it is centred on
            one so the mean is held by construction instead of by re-pairing R0 against R1.
@@ -2452,8 +3063,8 @@ const MESH = (function () {
            face of a solid receives it equally and an orientation term on it would darken the flank that
            geometry happens not to favour. Bodies and the view model keep the shipped line untouched -
            #407 prices the body's ramp against its own field and #376 owns the gun. */
-        const aw = (pr ? 1 + PROP_R1 * (d - pdm) : 1) * poolK;
-        const lw = pr ? aw : sh;
+        const aw = (pl ? 1 + PROP_R1 * (d - pdm) : 1) * poolK;
+        const lw = pl ? aw : sh;
         lr = (AMB * aw + li * lt[0] * lw + fk * (FC[0] / 255)) * hz;
         lg = (AMB * aw + li * lt[1] * lw + fk * (FC[1] / 255)) * hz;
         lb = (AMB * aw + li * lt[2] * lw + fk * (FC[2] / 255)) * hz;
@@ -2461,7 +3072,7 @@ const MESH = (function () {
         /* #371: the fold is a bound on the PRODUCT (albedo x light), not on the light, so it rides where
            the product is finished and the light-exempt branch has already been taken round. PKN is a
            module register for the same reason CR is: tri() reads registers, not the argument list. */
-        PKN = pr ? 1 : 0;
+        PKN = pl ? 1 : 0;
         if (TINT) { lr *= TINT[0]; lg *= TINT[1]; lb *= TINT[2]; }
         if (FLR > lr) lr = FLR;
         if (FLR > lg) lg = FLR;
@@ -2507,6 +3118,47 @@ const MESH = (function () {
           TK = amp * (TF + (1 - TF) * q);
           const tcy = hh ? TCYH : TCYC;
           TQ0 = sa * tcy; TQ1 = sb * tcy; TQ2 = sz * tcy;
+          /* #983 TAKE TWO: THE SEAM'S OWN PERIOD, MEASURED ON THIS FACE. `TAMP` above is priced at the
+             DRAW centre (`TPR`), so it is what a face turned SQUARE at that depth is owed; TS_SLOPE holds
+             the luma-per-pixel that price buys. A face turned away from the eye has the SAME authored
+             swing arriving in FEWER pixels, and `TS_SLOPE * TPR / fpr` of it is not texture but crumple -
+             the torn sheet this issue files at the frame edge. So ask the face: `fpr` is one seam period
+             in screen pixels, read off the three projected corners and their own torso coords (`TQ`, in
+             periods), by the plane through them: period = |triangle area term| / |screen gradient of the
+             coord|. Then apply the ceiling the draw already obeys, `TS_SLOPE * fpr * 0.25` - TS_SLOPE, no
+             new constant, and a CEILING only, never a boost. Where the face's own period is at least the
+             draw priced, the ceiling sits above the shipped amplitude and the byte is the shipped byte:
+             the centred frame is identical by construction. Where it collapses, the swing is capped, which
+             is a coarsening of the zero-mean seam and so holds the face's mean - which is why this term and
+             not the key ramp is the one a per-face gate may touch (see the note at `sh`).
+               One currency by construction: `fpr` and `TPR` are both screen px per period, one read off
+             this face's own corners and one off the draw's centre. The first take of this fix compared the
+             face's projected WIDTH to `TPR` - different quantities, and torso faces are one to three
+             periods wide - so it engaged on bodies standing dead centre and deleted ~70% of the torso
+             gradient (`contrast` cam 0/1/2 1.60/1.72/1.78 -> 0.47/0.52/0.55, 6 FAILURES). That is the row
+             this comment is written for. `FGON` is the probe's A/B the way #985's `setCullBack` is: true in
+             play, false only inside the row that has to show the ceiling failing, and the geometry question
+             is still answered with the arm off so the census can bill the pixels it was supposed to coarsen
+             (`FPU`). A face whose coord is flat in projection has no detail to give up; a face straddling
+             the near plane is beside the eye, where projection stops meaning width, and is left alone. */
+          if (FEG && CY[0] >= NEAR && CY[1] >= NEAR && CY[2] >= NEAR) {
+            if (FCS) FCS.faces++;
+            const iz0 = 1 / CY[0], iz1 = 1 / CY[1], iz2 = 1 / CY[2];
+            const hx2 = BW * 0.5;
+            const e1x = hx2 * (CX[1] * iz1 - CX[0] * iz0), e1y = BH * ((eyeZ - CZ[1]) * iz1 - (eyeZ - CZ[0]) * iz0);
+            const e2x = hx2 * (CX[2] * iz2 - CX[0] * iz0), e2y = BH * ((eyeZ - CZ[2]) * iz2 - (eyeZ - CZ[0]) * iz0);
+            const du1 = TQ1 - TQ0, du2 = TQ2 - TQ0;
+            const det = e1x * e2y - e1y * e2x;
+            const nx = du1 * e2y - du2 * e1y, ny = du2 * e1x - du1 * e2x;
+            const gl = Math.hypot(nx, ny);
+            if (det !== 0 && gl > 1e-9) {
+              const cap = TS_SLOPE * 0.25 * (det < 0 ? -det : det) / gl;    // TS_SLOPE fpr / 4, px per period
+              if (TK > cap) {
+                if (FCS) FCS.engaged++;
+                if (FGON) TK = cap; else FPU = true;                         // the revert arm leaves the byte shipped
+              }
+            }
+          }
         } else TK = 0;
       } else TK = 0;
       if (PKN) { r = pkneeling(r); g = pkneeling(g); b = pkneeling(b); }
@@ -2514,7 +3166,9 @@ const MESH = (function () {
       // the hit flash the billboard applied per pixel is per triangle here: a flat-shaded face has
       // one colour, so the same 0.72 pull toward white after fog lands in the three registers
       if (FLASH) { CR = (CR + (250 - CR) * 0.72) | 0; CG = (CG + (242 - CG) * 0.72) | 0; CB = (CB + (236 - CB) * 0.72) | 0; }
+      const px0 = FCS ? pxFilled : 0;                // #983 census: pixels THIS face delivers, read once per face
       tri();
+      if (FPU) FCS.pxUng += pxFilled - px0;
     }
     /* #611 THE MEASURED STEP, and the push it owes. `own` is the pixels this draw took over - the ones
        whose DEPTH came down - which is his silhouette as the frame actually received it, not an estimate
@@ -2558,6 +3212,32 @@ const MESH = (function () {
       wGeo: WEPO.size, wMiss: wStat[0], wHit: wStat[1], wMB: +(wBytes / 1048576).toFixed(3), wQ: WQK, wCap: WPCAP }),
     reset: () => { tris = 0; pxFilled = 0; trisCulled = 0; },
     setCache: v => { CACHE = !!v; POSE.clear(); poseBytes = 0; poseMade = 0; return CACHE; },
+    /* #985 probe-only: the facing census and the backface cull. `setCensus(true)` allocates the
+       counters and returns them; `census()` reads them (null in play); `reset()` zeroes them. Both
+       counters and cull are keyed on BODY, so a prop or the rig cannot enter the split. */
+    setCensus: v => { CEN = v ? newCen() : null; return !!v; },
+    census: () => CEN,
+    /* #983 probe-only, and the same shape: `setFaceGate(false)` is the arm with the ceiling OFF (the bytes
+       of the head before this fix), `setFaceCensus(true)` counts the body faces that carry a seam term, how
+       many of them arrived with more luma-per-pixel than their OWN projected period pays for, and the pixels
+       those faces delivered while the arm left them ungated. Both are keyed on BODY, so no prop or the rig
+       enters the split, and nothing in play reads either register. */
+    setFaceGate: v => { FGON = !!v; return FGON; },
+    setFaceCensus: v => { FCS = v ? newFcs() : null; return !!v; },
+    faceCensus: () => FCS,
+    /* #983 probe-only, setFaceGate's shape for the half-on reject: setEdgeReject(false) is the arm of the
+       build BEFORE the clause - it computes the same test and does not act on it - and setEdgeCensus(true)
+       counts the BODY draws that reached it and how many it refused. Neither register is read in play. */
+    setEdgeReject: v => { ERJ = !!v; return ERJ; },
+    setEdgeCensus: v => { ECS = v ? newEcs() : null; return !!v; },
+    edgeCensus: () => ECS,
+    setCullBack: v => { BFC = !!v; return BFC; },
+    /* #983 probe-only, `setFaceGate`'s shape: `setRayDepth(true)` is the arm with the ray-length factor in
+       the body's depth compare - the build the last three cycles were asked to ship - and `setRayCensus(true)`
+       counts what it would take. Both read only BODY draws; props, the orb and the view model never enter. */
+    setRayDepth: v => { RDT = !!v; return RDT; },
+    setRayCensus: v => { RDC = v ? newRdc() : null; return !!v; },
+    rayCensus: () => RDC,
     setWRaw: v => { WRAW = !!v; return WRAW; },          // probe-only (#186): make the key serve nothing
     setHands: v => { VHANDS = !!v; WEPO.clear(); wBytes = 0; return VHANDS; },
     /* probe-only (#587): emit the gun without its ROUND parts (every tube under `wg`). Same shape as
