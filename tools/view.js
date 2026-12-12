@@ -10712,6 +10712,7 @@ const EXPO_MED = refRecord('exposure', 'MEDIAN', 'num', [76, 76, 69, 93])   /* #
   if (COV_ROLLS > 0) for (let lv = 0; lv < N; lv++) {
     const A = { deals: 0, big: 0, bigDark: 0, bigNoStand: 0, allDark: 0, cells: 0, dark: 0, smallCells: 0, smallDark: 0,
       lamps: 0, fixes: 0, deck: 0, wall: 0, wallMin: Infinity, wallBury: 0, wallOffAt: undefined, wallOff: 0,
+      fanGot: 0, fanAlready: 0,
       deckOff: 0, deckPopMax: 0, deckMaxDeal: 0, deckOffAt: undefined,
       gap: Infinity, gapReserve: Infinity, bands: 0, worstBand: '', darkBands: [], standBands: [], allDarkBands: [] };
     for (let r = 0; r < COV_ROLLS; r++) {
@@ -10863,6 +10864,7 @@ const EXPO_MED = refRecord('exposure', 'MEDIAN', 'num', [76, 76, 69, 93])   /* #
         }
         return { bands: out, lamps: lamps.length + 1, fixes: all.length - lamps.length - deck.length - wall.length,
           deck: deck.length, wall: wall.length, wallOff: wallOff, wallBury: wallBury, deckPop: deckCells.size, deckOff: deckOff,
+          wfan: MAP.seatFan || null,          // #860 take seven: the arrival FAN's own census, per deal
           gap: gap, gapReserve: gapReserve };
       })()`);
       const S = A;
@@ -10880,6 +10882,14 @@ const EXPO_MED = refRecord('exposure', 'MEDIAN', 'num', [76, 76, 69, 93])   /* #
       S.deckOff += c.deckOff ? c.deckOff.length : 0;
       if (c.deckOff && c.deckOff.length && S.deckOffAt === undefined) S.deckOffAt = 'roll ' + r + ' at ' + c.deckOff.join(' ');
       S.deckMaxDeal = Math.max(S.deckMaxDeal || 0, c.deck || 0);
+      /* #860 take seven: the arrival-fan census. `got` is the fitting this deal's own arrival frame gained,
+         `already` says the arc was furnished before this pass ran (the deal is then byte-for-byte main's),
+         and `reason` names the BAR that refused every face inside the frame when nothing was placed. */
+      S.fanGot += (c.wfan && c.wfan.got) || 0;
+      S.fanAlready += (c.wfan && c.wfan.already) || 0;
+      if (process.env.WFC) console.log('WFC L' + lv + ' roll ' + r + '  got ' + ((c.wfan && c.wfan.got) || 0) +
+        '  already ' + ((c.wfan && c.wfan.already) || 0) + '  rays ' + ((c.wfan && c.wfan.rays) || 0) +
+        '  ' + ((c.wfan && c.wfan.reason) || ''));
       for (const b of c.bands) {
         S.bands++; S.cells += b.n; S.dark += b.dark;
         if (b.n < COV_MIN_BAND) { S.smallCells += b.n; S.smallDark += b.dark; continue; }
