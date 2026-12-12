@@ -25898,7 +25898,10 @@ if (MODE === 'stats') {
          fixed-pixel strip at `js/13_mesh.js:553`, `:2599`. A box that is less than BOX_FLOOR of its area
          body ink is a FAILURE: the sheet in the filed frame covers most of it, so a near-empty box means
          the camera is not the one the defect lives in, not that the smear was fixed.
-       Nothing here moves a reference, a seat, a seed, a threshold or a shipped constant; CENSUS is unset
+       TWO INSTRUMENT CORRECTIONS, both about who the row credits a pixel to and neither about the picture:
+     the volume altitude, and the shadow arm. BOX_FLOOR, the 1 m sabotage, the 0.2 m volume slack, the
+     vacuity floors and every exit are main's; no reference, seat, seed, threshold or shipped constant
+     moves. CENSUS is unset
      in CI and in recap.js, so the extra renders and the exits run only when someone asks for them. */
   if (process.env.CENSUS && LVL === 2 && CAM === 0) {
     const BOX_FLOOR = +(process.env.BOX_FLOOR || 0.2);       // fraction of the filed box that must be body ink
@@ -25907,8 +25910,20 @@ if (MODE === 'stats') {
       const kept = ENEMIES.slice();
       if (!kept.length) { COV = null; return {none: 'no body stands in this sector'}; }
       const dumped = px.slice();                       // the bytes that went into the PNG above
+      /* THE VOLUME RIDES AT THE DRAWN ALTITUDE, not at the entity field. js/40_render.js:1129 hands the
+         mesh z = bodyAlt(e) - settle * CORPSE.sink * e.scale: a body that has taken a drop is DRAWN where
+         it fell to, and a settling corpse is drawn DOWN by its own sink, while the entity field sampled
+         straight after a deal is not that number because updateBodyZ has not ticked. Measured at THIS seat
+         with the volume at e.z: 4465 of 6541 masked body px resolve outside every body, 4238 of them
+         0.5-2 m out, worst 1.8 m, and a per-pixel dump shows the whole miss is in z (plan 0.07 m, z 1.19 m)
+         - one body audited at z 2.00 and drawn at 0.00. The same frame billed at the drawn altitude
+         resolves ZERO outside while the 1 m sabotage still bills 6003 of 6541. So the row's sentence
+         "these are a depth solve belonging to another surface, not a body drawn wide" was a sentence about
+         the instrument, and it is the sentence that has been pointing the next cycle at a depth term. */
       const vols = kept.map(e => { const sp = MESH.spanFor(e.kind);
-        return {x: e.x, y: e.y, z: e.z, r: sp.r * e.scale, y0: sp.y0 * e.scale, y1: sp.y1 * e.scale}; });
+        const settle = e.state === 'dead' ? corpseSettle(e.dieT) : 0;
+        return {x: e.x, y: e.y, z: bodyAlt(e) - settle * CORPSE.sink * e.scale,
+                r: sp.r * e.scale, y0: sp.y0 * e.scale, y1: sp.y1 * e.scale}; });
       const inAny = (wx, wy, wz, sx, sy) => {
         for (const v of vols) if (Math.abs(wx - (v.x + sx)) <= v.r + 0.2 && Math.abs(wy - (v.y + sy)) <= v.r + 0.2 &&
             wz >= v.z + v.y0 - 0.2 && wz <= v.z + v.y1 + 0.2) return true;
@@ -25963,6 +25978,18 @@ if (MODE === 'stats') {
       const by0 = Math.floor(BH * 0.40), by1 = Math.ceil(BH * 0.70);
       let box = 0, bodyInk = 0, maskInk = 0;
       let boxOut = 0, boxNear = 0, boxMid = 0, boxFar = 0;
+      /* A THIRD ARM, and it is the one this row was missing. ENEMIES.length = 0 takes the body's CONTACT
+         SHADOW with the body, because the shadow's discs are registered from the same list
+         (js/40_render.js:1029), so the box's body ink is faces PLUS shadow and the part that carries no
+         mask stamp is not evidence of an unstamped body pixel - tri stamps every pixel it writes, and the
+         shadow is written by the ground pass, which does not. The third render keeps the bodies standing
+         and turns ONLY the shadow term off (SHADOW = 0, the same switch SET= uses), which is the A/B that
+         asks who wrote the pixel: boxShadow counts the px that move when the shadow alone leaves, boxDrawn
+         counts the px the body's own faces deliver with the shadow held off. Measured at this seat:
+         boxShadow 1852, boxDrawn 1109, boxMask 1109 - so the box's unmasked ink is the contact shadow and
+         the fixed-pixel strip the row used to name (js/13_mesh.js:553, :2599) is not what this box is made
+         of. SHADOW is restored before the row returns and the shipped frame is rendered back into px. */
+      let boxShadow = 0, boxDrawn = 0, boxOther = 0;
       ENEMIES.length = 0;
       COV.fill(0); rest(); renderWorld();
       for (let y = by0; y < by1; y++) for (let x = bx0; x < bx1; x++) {
@@ -25981,9 +26008,28 @@ if (MODE === 'stats') {
         }
         if (dumped[i] !== px[i]) bodyInk++;
       }
+      const noBody = px.slice();                       // bodies out - and their shadow out with them
+      const sh0 = SHADOW;
       for (const q of kept) ENEMIES.push(q);
+      SHADOW = 0; rest(); renderWorld();               // bodies standing, shadow term off
+      for (let y = by0; y < by1; y++) for (let x = bx0; x < bx1; x++) {
+        const i = y * BW + x;
+        /* THREE COUNTS, ONE PIXEL. box and bodyInk are main's, from the loop above and unchanged. Here
+           boxShadow counts a pixel whose ONLY difference is the shadow (bodies out does not change it, so
+           no body face owns it), boxDrawn counts one the faces still deliver with the shadow held off, and
+           boxOther is body ink that neither arm accounts for - the figure a fix has to move. box is NOT
+           counted again below: it is the same window, already tallied. */
+        const was = dumped[i] !== noBody[i];           // body ink, main's own definition of the word
+        const shOne = dumped[i] !== px[i] && noBody[i] === px[i];
+        const faceOne = was && noBody[i] !== px[i];    // the faces own it, with the shadow held off
+        if (shOne) boxShadow++;
+        if (faceOne) boxDrawn++;
+        if (was && !shOne && !faceOne) boxOther++;
+      }
+      SHADOW = sh0;
       COV = null; rest(); renderWorld();               // put the shipped frame back in px
       r.box = box; r.boxBody = bodyInk; r.boxMask = maskInk;
+      r.boxShadow = boxShadow; r.boxDrawn = boxDrawn; r.boxOther = boxOther;
       r.boxOut = boxOut; r.boxNear = boxNear; r.boxMid = boxMid; r.boxFar = boxFar;
       r.boxRect = [bx0, bx1, by0, by1];
       r.seat = [P.x, P.y, P.ang]; r.bodies = vols.length; r.bw = BW; r.bh = BH;
@@ -26012,14 +26058,19 @@ if (MODE === 'stats') {
           '..' + GF.boxRect[3] + ' of ' + GF.bw + 'x' + GF.bh + ') ' + GF.boxBody + ' of ' + GF.box + ' px are body ink ('
           + (100 * GF.boxBody / GF.box).toFixed(1) + '%, floor ' + (100 * BOX_FLOOR).toFixed(0) + '%), '
           + GF.boxMask + ' of those carry the mask, and ' + GF.boxOut + ' of the masked ones land outside every'
-          + ' volume (' + GF.boxNear + ' near / ' + GF.boxMid + ' mid / ' + GF.boxFar + ' far)'));
+          + ' volume (' + GF.boxNear + ' near / ' + GF.boxMid + ' mid / ' + GF.boxFar + ' far)'
+          + '; WHO WROTE THEM: ' + GF.boxShadow + ' px of that box move when ONLY the contact shadow is off,'
+          + ' ' + GF.boxDrawn + ' px are what the body faces deliver with the shadow held off (the mask stamps '
+          + GF.boxMask + '), and ' + GF.boxOther + ' px there are body ink that neither arm accounts for'));
     if (!noG && okShip) console.log('       ATTRIBUTION AT THE FILED FRAME: '
       + (GF.boxBody === 0
         ? 'emptying the body list changes nothing in that box, so the sheet there is not body ink at all'
         : GF.boxBody + ' px of that box ARE body ink (bodies in, bodies out, everything else standing) and '
-          + GF.boxMask + ' of them carry the coverage mask, so '
-          + (GF.boxBody - GF.boxMask) + ' px are paint the body draw lays WITHOUT stamping a face - the '
-          + 'fixed-pixel strip the issue names (js/13_mesh.js:553, :2599), which no per-face reject reaches'
+          + GF.boxMask + ' of them carry the coverage mask; the shadow arm says ' + GF.boxShadow
+          + ' px are the bodys CONTACT SHADOW, which is painted by the ground pass and legitimately'
+          + ' carries no coverage stamp, and ' + GF.boxDrawn + ' px survive the shadow held off - so'
+          + ' ' + GF.boxOther + ' px there are body ink that neither arm accounts for, and that - not the'
+          + ' fixed-pixel strip this row used to name - is the figure a fix has to move'
           + (GF.out === 0 ? '; and no shipped body pixel resolves outside a published volume, so nothing a '
               + 'per-face test could refuse is on trial here' : '; ' + GF.out + ' shipped body px land outside '
               + 'every volume, but only ' + GF.near + ' of them within half a metre of a body where a per-face or '
