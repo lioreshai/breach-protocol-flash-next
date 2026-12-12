@@ -25988,8 +25988,20 @@ if (MODE === 'stats') {
          counts the px the body's own faces deliver with the shadow held off. Measured at this seat:
          boxShadow 1852, boxDrawn 1109, boxMask 1109 - so the box's unmasked ink is the contact shadow and
          the fixed-pixel strip the row used to name (js/13_mesh.js:553, :2599) is not what this box is made
-         of. SHADOW is restored before the row returns and the shipped frame is rendered back into px. */
-      let boxShadow = 0, boxDrawn = 0, boxOther = 0;
+         of. SHADOW is restored before the row returns and the shipped frame is rendered back into px.
+
+       WHY boxOther IS BUILT OFF THE MASK AND NOT OFF THE TWO FRAMES (review of PR #1057 at 252ad83): with
+       only three frames - shipped, bodies out, shadow out - a pixel's membership in either arm is decided
+       by two frame comparisons, and equality is transitive, so a third bucket carved out of those same two
+       comparisons (was, and neither arm test) is EMPTY BY CONSTRUCTION: every pixel is in one arm or the
+       other and a 0 printed there describes the arithmetic, not the game. A residual that can be nonzero
+     needs a dimension the arms do not share, and the coverage mask is exactly that: tri stamps every px
+     it writes, so an unstamped px that the shadow term does not own either was written by a body pass that
+     stamps nothing - the strip - or by something outside both arms. THAT population (boxNoStamp) and THAT
+     residual (boxOther) are printed below, with boxNoStamp beside boxOther as the arm's own ceiling: if the
+     shadow arm were disconnected the residual would read boxNoStamp, so a 0 in it is earned. Measured at
+     this seat: boxNoStamp 1852, boxShadow 1852, boxOther 0. */
+      let boxShadow = 0, boxDrawn = 0, boxNoStamp = 0, boxOther = 0;
       ENEMIES.length = 0;
       COV.fill(0); rest(); renderWorld();
       for (let y = by0; y < by1; y++) for (let x = bx0; x < bx1; x++) {
@@ -26024,12 +26036,19 @@ if (MODE === 'stats') {
         const faceOne = was && noBody[i] !== px[i];    // the faces own it, with the shadow held off
         if (shOne) boxShadow++;
         if (faceOne) boxDrawn++;
-        if (was && !shOne && !faceOne) boxOther++;
+        /* The residual, off the mask rather than off the frames: body ink that carries NO coverage stamp
+           (boxNoStamp - the population an unstamped body draw would show) and does not move when the shadow
+           term alone leaves (so the shadow cannot be its writer either). Reachable by construction: give
+           the strip a pixel in this box and it lands here, stamped by nothing and untouched by SHADOW. */
+        if (was && cov[i] !== 1) {
+          boxNoStamp++;
+          if (dumped[i] === px[i]) boxOther++;
+        }
       }
       SHADOW = sh0;
       COV = null; rest(); renderWorld();               // put the shipped frame back in px
       r.box = box; r.boxBody = bodyInk; r.boxMask = maskInk;
-      r.boxShadow = boxShadow; r.boxDrawn = boxDrawn; r.boxOther = boxOther;
+      r.boxShadow = boxShadow; r.boxDrawn = boxDrawn; r.boxOther = boxOther; r.boxNoStamp = boxNoStamp;
       r.boxOut = boxOut; r.boxNear = boxNear; r.boxMid = boxMid; r.boxFar = boxFar;
       r.boxRect = [bx0, bx1, by0, by1];
       r.seat = [P.x, P.y, P.ang]; r.bodies = vols.length; r.bw = BW; r.bh = BH;
@@ -26061,16 +26080,20 @@ if (MODE === 'stats') {
           + ' volume (' + GF.boxNear + ' near / ' + GF.boxMid + ' mid / ' + GF.boxFar + ' far)'
           + '; WHO WROTE THEM: ' + GF.boxShadow + ' px of that box move when ONLY the contact shadow is off,'
           + ' ' + GF.boxDrawn + ' px are what the body faces deliver with the shadow held off (the mask stamps '
-          + GF.boxMask + '), and ' + GF.boxOther + ' px there are body ink that neither arm accounts for'));
+          + GF.boxMask + '), ' + GF.boxNoStamp + ' px of body ink carry NO stamp at all, and ' + GF.boxOther
+          + ' of those do not move when the shadow leaves either - so ' + GF.boxOther + ' px are ink no writer'
+          + ' explains, against a population of ' + GF.boxNoStamp + ' the shadow arm could have explained'));
     if (!noG && okShip) console.log('       ATTRIBUTION AT THE FILED FRAME: '
       + (GF.boxBody === 0
         ? 'emptying the body list changes nothing in that box, so the sheet there is not body ink at all'
         : GF.boxBody + ' px of that box ARE body ink (bodies in, bodies out, everything else standing) and '
-          + GF.boxMask + ' of them carry the coverage mask; the shadow arm says ' + GF.boxShadow
-          + ' px are the bodys CONTACT SHADOW, which is painted by the ground pass and legitimately'
-          + ' carries no coverage stamp, and ' + GF.boxDrawn + ' px survive the shadow held off - so'
-          + ' ' + GF.boxOther + ' px there are body ink that neither arm accounts for, and that - not the'
-          + ' fixed-pixel strip this row used to name - is the figure a fix has to move'
+          + GF.boxMask + ' of them carry the coverage mask; ' + GF.boxNoStamp + ' px carry NO stamp and the'
+          + ' shadow arm accounts for ' + GF.boxShadow + ' of them (the contact shadow is painted by the'
+          + ' ground pass and legitimately stamps nothing), leaving ' + GF.boxOther + ' px unstamped ink that'
+          + ' does not move when the shadow term alone leaves either. THAT residual is a measurement, not a'
+          + ' partition: it is 0 against a population of ' + GF.boxNoStamp + ', and a pixel from the'
+          + ' fixed-pixel strip this row used to name would land in it - so at this seat the figure a fix has'
+          + ' to move is the shadow term and the faces, ' + GF.boxShadow + ' px and ' + GF.boxDrawn + ' px'
           + (GF.out === 0 ? '; and no shipped body pixel resolves outside a published volume, so nothing a '
               + 'per-face test could refuse is on trial here' : '; ' + GF.out + ' shipped body px land outside '
               + 'every volume, but only ' + GF.near + ' of them within half a metre of a body where a per-face or '
