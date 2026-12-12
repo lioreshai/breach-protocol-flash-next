@@ -1541,6 +1541,47 @@ const XBH = 1.41421356, XBS = 2.41421356;        // sqrt(2), and 1 / (sqrt(2) - 
    one-constant A/B of that claim, beside `gndwalk` and `gndmean`: `DEV.set('gndbox', 1)` is the arm. */
 let GCBX = 0;
 
+/* #952, TAKE TWENTY-THREE - THE STRIP'S OWN MIDDLE, and the mechanism it falsifies.
+   Issue #952's dark deck, edge-on, combs into 1-2 px strings, and PR #969 priced them as the graded
+   blend's coarse SHARE. Reading that share's tap placement shows what twenty-two takes had never touched:
+   at a walked level the pair sits at `+/- fox`, and `fox` is HALF THE FOOTPRINT in the level it is read
+   from, so the two taps stand at the STRIP'S TWO ENDS and the texel the pixel is standing in is never
+   loaded. That is a two-sample estimate of an F-texel average, and it predicts the fix - so the arm reads
+   THREE texels of the strip: both ends at a quarter each and the pixel's OWN texel in that level at a
+   half, the midpoint rule, weights still summing to one so no pixel brightens or darkens from WHERE its
+   area is read. One extra load, on a pixel whose footprint is already minified. Second copy: groundPixel.
+
+   MEASURED, AND THE PREDICTION IS FALSE - so the mechanism named above is not what the strings are. At
+   `mip`'s four grazing seats (SEED 12345, pitch 0, floor-side streak and that row's own deck census), two
+   runs of this same checkout differing only in this one constant:
+     GNDMD 1 (arm)   31 / 30 / 43 / 39   deck-vs-share-off census 78668 / 69440 / 78992 / 68487 px
+     GNDMD 0 (ships) 31 / 31 / 45 / 39   the same census           80992 / 71003 / 80768 / 69671 px
+   Two points on one sector and nothing on the other three, inside the +-3 this metric carries across
+   processes - the same null take fifteen's walk depth and take twenty-one's interpolated box produced,
+   and the pixels really did move (the census shifts by ~2 %), so this is an arm that ran, not one that
+   was gated out. A third sample of the strip does not quiet a deck that two samples comb. What that
+   leaves is the share's own WEIGHT on a coarse level (take six / take eight) - and take twenty-two
+   measured that taking the weight out takes the fetch's anti-aliasing out with it. That trade is what
+   #952 still turns on; it is not a tap-count question.
+
+   While measuring it one more instrument fact came out, and it is the reason no threshold is written
+   against this row: `GNDFA = 0` - the arm that makes the strings go away - moves the floor STREAK the
+   WRONG WAY, +16 % to +30 % ABOVE the shipped figure (36/38/53/46 against 31/31/45/39), because a
+   minified pixel read from one texel aliases harder than one read from the chain. So the streak prices
+   the share's anti-aliasing, never the comb, and an accepted figure on it can only ever say "no worse
+   than the look this was accepted at". A dark-run census (runs of 3+ px sitting 6 luma under the mean of
+   their own 9-row column window) was built for this and fails the same way - shipped 1225/559/2356/1866
+   runs against `GNDFA = 0`'s 1497/743/2511/2024, i.e. the control carries MORE dark runs than the look -
+   so no figure the harness currently computes separates the strings from the aliasing next to them.
+
+   SHIPS AT 0: main's picture, byte for byte, nothing re-keyed - PROVEN, not argued: at 0 both copies take
+   the `else` branch, which is main's three lines unchanged, and this tree prints main's digits to the
+   point on every `mip` row (grazing floor 31/31/45/39, deck census 80992/71003/80768/69671, ceiling
+   31/57/29/17) with `MIP ok` and both smoke lanes green. The A/B stays for the next reader: a no-argument
+   `DEV.set('gndmid')` READS it and `DEV.set('gndmid', 1)` is the arm (#969's rule), falsifiable against
+   `DEV.set('gndfade', 0)`, which is the control that changes the picture. */
+let GNDMD = 0;
+
 /* #19, TAKE TWENTY - THE TAPS' OWN SPAN, and the falsification it carries.
    Take fifteen handed the strip a selected texel cannot carry UP the chain, to a pair one level coarser,
    and measured that walking deeper changes nothing. The obvious next question is the one this term answers
@@ -3176,9 +3217,18 @@ function castGround(flash, fcR, fcG, fcB) {
           }
           const cA = fd[((t3 - foy) & fmy) * fmw + ((t2 - fox) & fmx)];
           const cB = fd[((t3 + foy) & fmy) * fmw + ((t2 + fox) & fmx)];
-          ar += ((cA & 255) + (cB & 255)) * 0.5 * sq;
-          ag += (((cA >> 8 & 255) + (cB >> 8 & 255)) * 0.5) * sq;
-          ab += (((cA >> 16 & 255) + (cB >> 16 & 255)) * 0.5) * sq;
+          if (GNDMD) {
+            /* #952 take twenty-three, ROW copy: the strip's middle, which is this pixel's OWN texel in the
+               level being read - `t2,t3` before the end offsets are added. Second copy: groundPixel. */
+            const cM = fd[t3 * fmw + t2];
+            ar += ((cA & 255) * 0.25 + (cB & 255) * 0.25 + (cM & 255) * 0.5) * sq;
+            ag += (((cA >> 8 & 255) + (cB >> 8 & 255)) * 0.25 + (cM >> 8 & 255) * 0.5) * sq;
+            ab += (((cA >> 16 & 255) + (cB >> 16 & 255)) * 0.25 + (cM >> 16 & 255) * 0.5) * sq;
+          } else {
+            ar += ((cA & 255) + (cB & 255)) * 0.5 * sq;
+            ag += (((cA >> 8 & 255) + (cB >> 8 & 255)) * 0.5) * sq;
+            ab += (((cA >> 16 & 255) + (cB >> 16 & 255)) * 0.5) * sq;
+          }
           /* Colour only, as the single coarse tap was: a coarse texel's alpha describes an AREA, not this
              pixel's footprint, and deeper mips go uniformly 253 (#124). */
         }
@@ -4229,9 +4279,16 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
     const cA = fd[((t3 - foy) & fmy) * fmw + ((t2 - fox) & fmx)];
     const cB = fd[((t3 + foy) & fmy) * fmw + ((t2 + fox) & fmx)];
     const wq = sq;
-    gar += ((cA & 255) + (cB & 255)) * 0.5 * wq;
-    gag += (((cA >> 8 & 255) + (cB >> 8 & 255)) * 0.5) * wq;
-    gab += (((cA >> 16 & 255) + (cB >> 16 & 255)) * 0.5) * wq;
+    if (GNDMD) {                              // #952 take twenty-three, DEFERRED copy - second copy
+      const cM = fd[t3 * fmw + t2];           // (AGENTS.md): the strip's middle, same weights
+      gar += ((cA & 255) * 0.25 + (cB & 255) * 0.25 + (cM & 255) * 0.5) * wq;
+      gag += (((cA >> 8 & 255) + (cB >> 8 & 255)) * 0.25 + (cM >> 8 & 255) * 0.5) * wq;
+      gab += (((cA >> 16 & 255) + (cB >> 16 & 255)) * 0.25 + (cM >> 16 & 255) * 0.5) * wq;
+    } else {
+      gar += ((cA & 255) + (cB & 255)) * 0.5 * wq;
+      gag += (((cA >> 8 & 255) + (cB >> 8 & 255)) * 0.5) * wq;
+      gab += (((cA >> 16 & 255) + (cB >> 16 & 255)) * 0.5) * wq;
+    }
   }
   if (gnw) { cr = cr * gW0 + gar; cg = cg * gW0 + gag; cb = cb * gW0 + gab; }
   if (em === 253) { px[i] = 0xFF000000 | clampi(cb * gMInv + gMFB) << 16 | clampi(cg * gMInv + gMFG) << 8 | clampi(cr * gMInv + gMFR); continue; }

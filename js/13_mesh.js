@@ -293,6 +293,39 @@ const MESH = (function () {
      calls it, and at the filing seat the arm it removes is NOT the sheet - see the row in `stats`.
      CEN stays null in play, so the loop carries one predictable branch, not counters. */
   let CEN = null, BFC = false;
+  /* #983 THE FACE-EXTENT GATE and its census, same shape as #985's pair above and for the same reason:
+     the row that has to show this gate failing needs an arm that puts the shipped behaviour back WITHOUT
+     deleting the measurement, so the gate's geometry question (does THIS face's own projected seam period
+     fall under the slope the shipped law holds at that period?) is computed whether or not the answer is
+     acted on. `FGON` is true in play
+     and the shipped path never calls the setter; `FCS` is null in play, so the triangle loop carries one
+     predictable branch and nothing per pixel. */
+  let FGON = true, FCS = null;
+  const newFcs = () => ({ faces: 0, engaged: 0, pxUng: 0 });
+  /* #983 THE HALF-ON REJECT and its census, the same pair of registers for the same reason: the row that has
+     to show the reject FAILING needs the head-before's bytes without deleting the measurement. ERJ is true
+     in play and nothing in the shipped build calls the setter; ECS is null in play, so a BODY draw carries
+     one predictable false branch. seen counts the BODY draws that reached the half-on test (tYc > 0.12) and
+     rej the ones it refuses, so criterion 3 - "shown to remove draws, not add them" - is asked of the build
+     instead of argued. ALLOCATED by the arm only, so play pays neither arrays nor counters. */
+  let ERJ = true, ECS = null;
+  const newEcs = () => ({ seen: 0, rej: 0 });
+  /* #983 THE RAY-LENGTH DEPTH ARM and its census, the same pair again, for a lead that has to be CLOSED
+     rather than re-argued: the proposal was to compare the body's depth against `zbuf` after multiplying it
+     by `sqrt(1 + planeLen^2 * camX^2)` - the length of the pixel's own ray - on the theory that `zbuf` is
+     written in that currency and the body in the other one. It is not: the wall march stores `perp`, the DDA
+     parameter whose projection on `dir` IS the depth along the view axis (`dir . rdir = 1`, js/40_render.js:5179),
+     and the body's `z` is `1/izi`, the same depth (`toCam`, js/13_mesh.js:2425). Both sides already agree; the
+     factor is `|rdir| >= 1`, so arming it can only make the body LOSE pixels the frame's own test awards it -
+     up to 1.16x at the border with `plane = 0.72`, i.e. a hostile in front of a wall at the edge of frame
+     loses the wall that is BEHIND him. `RDT` is false in play and the shipped build never calls the setter;
+     `RDC` is null in play, so a BODY pixel carries one predictable false branch. `seen`/`del` count the
+     pixels that reached the compare and won them; `drop` counts the ones the shipped build delivers and the
+     arm would take away, and `dropNearer` the ones of those where `zbuf` is strictly FARTHER than the body -
+     pixels the frame itself says he owns. A build that ships the term makes `dropNearer` non-zero, which is
+     exactly what `stats` bills. */
+  let RDT = false, RDC = null;
+  const newRdc = () => ({ seen: 0, del: 0, bad: 0, badCentre: 0, maxF: 1 });
   const newCen = () => ({ tris: [0, 0], proj: [0, 0], del: [0, 0], lostBody: [0, 0], lostWorld: [0, 0], culled: [0, 0] });
   let ALPHA = 1, FLASH = 0, TINT = null;               // per-draw terms the enemy list carries
   let EMIS = false, DIM = 0, EM = null;                // the light-exempt registers: entry-wide, per-vertex
@@ -2377,6 +2410,23 @@ const MESH = (function () {
           if (occ < z) { if (CW && CW[off] === 1) CN.lostBody[fArm]++; else CN.lostWorld[fArm]++; continue; }
           CN.del[fArm]++;
         }
+        /* #983 the depth-currency census and its arm, inert in play (RDC null, RDT false). Both registers
+           are asked at THIS pixel, in the frame's own units, so the row cannot be satisfied by the arm's
+           arithmetic agreeing with itself: it bills a body pixel the shipped build delivers that a
+           ray-length reading would hand to a surface the frame's own `zbuf` puts BEHIND the body. */
+        if (BODY && (RDC || RDT)) {
+          const rx = (x + 0.5 - BW * 0.5) / (BW * 0.5);
+          const rf = Math.sqrt(1 + planeLen * planeLen * rx * rx);
+          const cut = RDT ? occ < z * rf : occ < z;
+          if (RDC) {
+            RDC.seen++;
+            if (!cut) RDC.del++;
+            if (cut && occ > z) RDC.bad++;              // refused while the frame's own depth gives him the px
+            if (cut && occ >= z && rx > -0.25 && rx < 0.25) RDC.badCentre++;
+            if (rf > RDC.maxF) RDC.maxF = rf;
+          }
+          if (cut) continue;
+        }
         if (occ < z) continue;
         // writing the winner is the whole point: without it these triangles are
         // painted in emit order, and a torso emitted before an arm loses to it
@@ -2603,6 +2653,36 @@ const MESH = (function () {
     ALPHA = o.alpha === undefined ? 1 : o.alpha;
     FLASH = o.flash ? 1 : 0;
     TINT = o.tint || null;
+    /* #983 TAKE TWO: THE SLOPE LAW, ASKED OF THE FACE RATHER THAN OF THE DRAW.
+       What a player saw: a hostile off to one side arrived as a torn sheet of his own paint, often
+       wider than he was. The cause is a PRICE read at the wrong place. `TAMP` is set from `TPR`, the
+       seam's projected period at the DRAW centre, i.e. the period of a face turned SQUARE at that
+       depth (`TS_SLOPE` is what that holds constant - luma per screen pixel, TS_SLOPE/4 of it, #371).
+       A face seen at an oblique bearing is foreshortened: its own projected period collapses while the
+       authored swing priced at the draw centre does not, so the luma the eye actually receives is
+       `TS_SLOPE * TPR / fpr` instead of `TS_SLOPE`, and past a few times that is not texture, it is
+       crumple. A body beside the frustum projects his front-to-back depth sideways (the `tXc / tYc^2`
+       term above), so at that bearing EVERY one of his faces is foreshortened at once - which is why
+       the mass was at both frame edges and nowhere else. The previous passes proved no per-draw number
+       can express this: off the draw's own bearing or its own facing the mass moved 0.974x and 0.999x.
+         WHAT THIS TAKE DOES, at the one seam site below: it reads the period off the face itself -
+       `fpr`, one seam period measured IN SCREEN PIXELS between this face's own three projected corners -
+       and applies the law `tri` and `TAMP` already use, `TS_SLOPE * fpr * 0.25`, as a CEILING on the
+       amplitude this face is allowed. It is not a second law and it has no new constant: it is TS_SLOPE,
+       and it is a ceiling only. So whenever the face's own period is at least the one the draw priced
+       (`fpr >= TPR`, and TAMP is by construction `<= TS_SLOPE*TPR*0.25`) the ceiling sits ABOVE the
+       shipped amplitude and the byte is the shipped byte - the centred frame is identical by
+       construction, not by a rail tuned to make it so. That is the clause the first take of this fix
+       failed: it compared the face's projected WIDTH to `TPR`, which are different quantities - a
+       torso's faces are one to three periods wide, so that gate engaged on a body standing dead
+       centre, took ~70% of the torso gradient (`contrast` cam 0/1/2 1.60/1.72/1.78 -> 0.47/0.52/0.55)
+       and called it a coarsening. Width is not room; the room a seam has is its own period.
+         Cost: six divides and one hypot per BODY triangle that carries a seam term, nothing per pixel.
+       Props and the view model never take it (`FEG`), the one-read-site argument #407 makes. A face
+       whose seam is flat in projection (zero screen gradient of the torso coord) has no detail to give
+       up and is skipped, and a face straddling the near plane is beside the eye, where the projection
+       stops meaning width, and is left alone. */
+    const FEG = BODY && !MDL;
     const PD = m.p, T = m.t, nV = Math.min(m.nV, MAXV);
     if (nV !== m.nV) console.warn('MESH: ' + m.kind + ' has ' + m.nV + ' verts, over MAXV ' + MAXV + ' - it will be drawn truncated');
     cam.x = camX; cam.y = camY; cam.dirX = dirX; cam.dirY = dirY; cam.planeX = planeX; cam.planeY = planeY;
@@ -2650,7 +2730,9 @@ const MESH = (function () {
       const half = (BW * 0.5) * (hwT / tYn);
       const xlo = sx - half, xhi = sx + half;
       const onPx = Math.min(BW, xhi) - Math.max(0, xlo);
-      if (onPx > 0 && onPx < 0.5 * (xhi - xlo) && onPx < 0.5 * BW) return;
+      const halfOn = onPx > 0 && onPx < 0.5 * (xhi - xlo) && onPx < 0.5 * BW;
+      if (ECS) { ECS.seen++; if (halfOn) ECS.rej++; }        // probe-only: nothing in play reads ECS
+      if (halfOn && ERJ) return;
     }
     /* The pose comes AFTER the cull, for the reason AGENTS.md already states about rigs: work done
        for a body nobody sees is not free. A corpse topples about the contact line its own yaw points
@@ -2881,6 +2963,7 @@ const MESH = (function () {
       toCam(VX[i1], VY[i1], VZ[i1], cam); CX[1] = cam.tx; CY[1] = cam.ty; CZ[1] = cam.tz;
       toCam(VX[i2], VY[i2], VZ[i2], cam); CX[2] = cam.tx; CY[2] = cam.ty; CZ[2] = cam.tz;
       if (CY[0] < NEAR && CY[1] < NEAR && CY[2] < NEAR) { trisCulled++; continue; }
+      let FPU = false;                            // #983 census flag: this face was over its own ceiling, arm off
       const dc = (CY[0] + CY[1] + CY[2]) / 3;
       const fog = fogAt(dc), inv = 1 - fog;
       let lr, lg, lb;
@@ -2942,6 +3025,17 @@ const MESH = (function () {
            is neutral for what the eye receives at every range - #371's `PROP_DMEAN` trick has no value to
            sit at for a body, because a body's FACE MIX moves with range and a box's does not. That is why
            this centres on 0.5 and lets the distance rows measure what the pixels actually average. */
+        /* #983 ASKED AND REFUSED, by this issue's own mean-hold clause. The same factor read off the KEY
+           ramp - `1 + R1 * FGS * (d - 0.5)` - is stronger than the seam read (0.794x of the left mass's
+           gradient against 0.889x) and it is not shippable: +7.1 luma on that mass's mean and purple
+           pixels +36 %, because a face's key term has NO detail inside it to give up (a flat-shaded face
+           delivers one colour), so "the face's own mean" is the face's own `d` and the only thing a
+           per-face gate can do to this term is pull it to the ramp's CENTRE, 0.5. The shipped mean of d
+           over the faces a body puts on screen is not 0.5 - #922 measured 0.43 at 4-6 m and 0.69 at 8 m -
+           so the gate moves the mean, and moves it the other way at another range. The seam read is mean
+           neutral by construction (the seam is already zero-mean, tkc); this term is not. What is left of
+           this term is #954's question - the face MIX, not a constant in the ramp - and the measurement
+           that says so is in this PR, not a tuned rail. */
         const sh = MDL || !BODY || !BODYSHADE ? R0 + R1 * d : 1 + R1 * (d - 0.5);
         const fk = FL ? FL * 1.1 * Math.exp(-dc * 0.30) : 0;
         /* #371: on a PROP the form term scales the WHOLE light, ambient included, and it is centred on
@@ -3024,6 +3118,47 @@ const MESH = (function () {
           TK = amp * (TF + (1 - TF) * q);
           const tcy = hh ? TCYH : TCYC;
           TQ0 = sa * tcy; TQ1 = sb * tcy; TQ2 = sz * tcy;
+          /* #983 TAKE TWO: THE SEAM'S OWN PERIOD, MEASURED ON THIS FACE. `TAMP` above is priced at the
+             DRAW centre (`TPR`), so it is what a face turned SQUARE at that depth is owed; TS_SLOPE holds
+             the luma-per-pixel that price buys. A face turned away from the eye has the SAME authored
+             swing arriving in FEWER pixels, and `TS_SLOPE * TPR / fpr` of it is not texture but crumple -
+             the torn sheet this issue files at the frame edge. So ask the face: `fpr` is one seam period
+             in screen pixels, read off the three projected corners and their own torso coords (`TQ`, in
+             periods), by the plane through them: period = |triangle area term| / |screen gradient of the
+             coord|. Then apply the ceiling the draw already obeys, `TS_SLOPE * fpr * 0.25` - TS_SLOPE, no
+             new constant, and a CEILING only, never a boost. Where the face's own period is at least the
+             draw priced, the ceiling sits above the shipped amplitude and the byte is the shipped byte:
+             the centred frame is identical by construction. Where it collapses, the swing is capped, which
+             is a coarsening of the zero-mean seam and so holds the face's mean - which is why this term and
+             not the key ramp is the one a per-face gate may touch (see the note at `sh`).
+               One currency by construction: `fpr` and `TPR` are both screen px per period, one read off
+             this face's own corners and one off the draw's centre. The first take of this fix compared the
+             face's projected WIDTH to `TPR` - different quantities, and torso faces are one to three
+             periods wide - so it engaged on bodies standing dead centre and deleted ~70% of the torso
+             gradient (`contrast` cam 0/1/2 1.60/1.72/1.78 -> 0.47/0.52/0.55, 6 FAILURES). That is the row
+             this comment is written for. `FGON` is the probe's A/B the way #985's `setCullBack` is: true in
+             play, false only inside the row that has to show the ceiling failing, and the geometry question
+             is still answered with the arm off so the census can bill the pixels it was supposed to coarsen
+             (`FPU`). A face whose coord is flat in projection has no detail to give up; a face straddling
+             the near plane is beside the eye, where projection stops meaning width, and is left alone. */
+          if (FEG && CY[0] >= NEAR && CY[1] >= NEAR && CY[2] >= NEAR) {
+            if (FCS) FCS.faces++;
+            const iz0 = 1 / CY[0], iz1 = 1 / CY[1], iz2 = 1 / CY[2];
+            const hx2 = BW * 0.5;
+            const e1x = hx2 * (CX[1] * iz1 - CX[0] * iz0), e1y = BH * ((eyeZ - CZ[1]) * iz1 - (eyeZ - CZ[0]) * iz0);
+            const e2x = hx2 * (CX[2] * iz2 - CX[0] * iz0), e2y = BH * ((eyeZ - CZ[2]) * iz2 - (eyeZ - CZ[0]) * iz0);
+            const du1 = TQ1 - TQ0, du2 = TQ2 - TQ0;
+            const det = e1x * e2y - e1y * e2x;
+            const nx = du1 * e2y - du2 * e1y, ny = du2 * e1x - du1 * e2x;
+            const gl = Math.hypot(nx, ny);
+            if (det !== 0 && gl > 1e-9) {
+              const cap = TS_SLOPE * 0.25 * (det < 0 ? -det : det) / gl;    // TS_SLOPE fpr / 4, px per period
+              if (TK > cap) {
+                if (FCS) FCS.engaged++;
+                if (FGON) TK = cap; else FPU = true;                         // the revert arm leaves the byte shipped
+              }
+            }
+          }
         } else TK = 0;
       } else TK = 0;
       if (PKN) { r = pkneeling(r); g = pkneeling(g); b = pkneeling(b); }
@@ -3031,7 +3166,9 @@ const MESH = (function () {
       // the hit flash the billboard applied per pixel is per triangle here: a flat-shaded face has
       // one colour, so the same 0.72 pull toward white after fog lands in the three registers
       if (FLASH) { CR = (CR + (250 - CR) * 0.72) | 0; CG = (CG + (242 - CG) * 0.72) | 0; CB = (CB + (236 - CB) * 0.72) | 0; }
+      const px0 = FCS ? pxFilled : 0;                // #983 census: pixels THIS face delivers, read once per face
       tri();
+      if (FPU) FCS.pxUng += pxFilled - px0;
     }
     /* #611 THE MEASURED STEP, and the push it owes. `own` is the pixels this draw took over - the ones
        whose DEPTH came down - which is his silhouette as the frame actually received it, not an estimate
@@ -3080,7 +3217,27 @@ const MESH = (function () {
        counters and cull are keyed on BODY, so a prop or the rig cannot enter the split. */
     setCensus: v => { CEN = v ? newCen() : null; return !!v; },
     census: () => CEN,
+    /* #983 probe-only, and the same shape: `setFaceGate(false)` is the arm with the ceiling OFF (the bytes
+       of the head before this fix), `setFaceCensus(true)` counts the body faces that carry a seam term, how
+       many of them arrived with more luma-per-pixel than their OWN projected period pays for, and the pixels
+       those faces delivered while the arm left them ungated. Both are keyed on BODY, so no prop or the rig
+       enters the split, and nothing in play reads either register. */
+    setFaceGate: v => { FGON = !!v; return FGON; },
+    setFaceCensus: v => { FCS = v ? newFcs() : null; return !!v; },
+    faceCensus: () => FCS,
+    /* #983 probe-only, setFaceGate's shape for the half-on reject: setEdgeReject(false) is the arm of the
+       build BEFORE the clause - it computes the same test and does not act on it - and setEdgeCensus(true)
+       counts the BODY draws that reached it and how many it refused. Neither register is read in play. */
+    setEdgeReject: v => { ERJ = !!v; return ERJ; },
+    setEdgeCensus: v => { ECS = v ? newEcs() : null; return !!v; },
+    edgeCensus: () => ECS,
     setCullBack: v => { BFC = !!v; return BFC; },
+    /* #983 probe-only, `setFaceGate`'s shape: `setRayDepth(true)` is the arm with the ray-length factor in
+       the body's depth compare - the build the last three cycles were asked to ship - and `setRayCensus(true)`
+       counts what it would take. Both read only BODY draws; props, the orb and the view model never enter. */
+    setRayDepth: v => { RDT = !!v; return RDT; },
+    setRayCensus: v => { RDC = v ? newRdc() : null; return !!v; },
+    rayCensus: () => RDC,
     setWRaw: v => { WRAW = !!v; return WRAW; },          // probe-only (#186): make the key serve nothing
     setHands: v => { VHANDS = !!v; WEPO.clear(); wBytes = 0; return VHANDS; },
     /* probe-only (#587): emit the gun without its ROUND parts (every tube under `wg`). Same shape as

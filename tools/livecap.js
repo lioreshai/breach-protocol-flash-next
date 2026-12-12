@@ -974,6 +974,14 @@ async function cost(o) {
   }
 
   let swung = 0, ident = 0, drift = 0, paid = 0, flatN = 0, worst = null, spreadN = 0;
+  /* HOW MANY HEADINGS PAY, AND WHICH END CARRIES THE SWING (#728 Done-when 1). The row has always
+   * printed the circle's extremes, so "a 4x swing" has always read as if one direction were slow. It
+   * can equally be one direction being FAST - a short sight line whose culled spans make the frame
+   * cheap - and those two shapes have different fixes: a dear bearing says a pass pays there, a cheap
+   * bearing says every OTHER bearing is the seat's real price and there is no payer to name. The seat's
+   * own median is the only thing that tells them apart, so count headings against it. */
+  let dearHead = 0, cheapHead = 0, headN = 0, dearEnd = 0, cheapEnd = 0;
+  const shapeList = [];
   let pairHeld = 0, pairSwap = 0, pairFlat = 0;      // what the re-timed pair said, per sector
   const swapList = [];
   /* Every ablation, at every sector whose pair held. The closing row names ONE pass, and naming the
@@ -1011,6 +1019,18 @@ async function cost(o) {
     const idR = dms / Math.max(1e-6, hms), spread = hi / Math.max(1e-6, lo);
     ident++; if (!(Math.abs(idR - 1) <= ID_TOL)) drift++;
     if (spread >= YAW_FLAT) { paid++; spreadN++; } else flatN++;
+    /* The same circle read against the seat's MEDIAN rather than against its own cheapest sample.
+     * `spread` is hi/lo, so one cheap sample inflates it without any heading getting dearer. */
+    const srt = circle.slice().sort((p, q) => p - q);
+    const cmed = srt.length & 1 ? srt[srt.length >> 1] : (srt[srt.length / 2 - 1] + srt[srt.length / 2]) / 2;
+    const dearR = hi / Math.max(1e-6, cmed), cheapR = cmed / Math.max(1e-6, lo);
+    const payN = circle.filter(v => v >= YAW_FLAT * cmed).length;
+    const cheapN = circle.filter(v => v * YAW_FLAT <= cmed).length;
+    headN += S; dearHead += payN; cheapHead += cheapN;
+    if (dearR > cheapR) dearEnd++; else cheapEnd++;
+    shapeList.push('L' + r.level + ' median ' + cmed.toFixed(1) + ' ms, ' + payN + '/' + S +
+      ' headings dear (max ' + dearR.toFixed(2) + 'x) and ' + cheapN + '/' + S + ' cheap (min ' +
+      cheapR.toFixed(2) + 'x)');
     /* #728, the question the circle has never actually timed. Every arm above re-poses, SETTLES for two
      * frames, and then times the frames AFTER the settle - so every number in this read is the cost of a
      * HELD frame at some heading. A player sweeping a room does not get held frames: while the hand is
@@ -1054,7 +1074,8 @@ async function cost(o) {
       ' dealt ' + dealt.toFixed(3) + ' rad (' + (differs ? 'a turned seat' : 'the pinned heading itself') +
       ')  dealt ' + dms + '  pinned ' + pms + '  up ' + ums + '  hold ' + hms + ' ms/frame | dealt/pinned ' + ratio.toFixed(2) +
       'x, turned up ' + upR.toFixed(2) + 'x, one pose twice ' + idR.toFixed(2) + 'x, yaw circle ' + S + ' headings '
-      + lo.toFixed(2) + '-' + hi.toFixed(2) + ' ms/frame, spread ' + spread.toFixed(2) + 'x  [' +
+      + lo.toFixed(2) + '-' + hi.toFixed(2) + ' ms/frame, spread ' + spread.toFixed(2) + 'x, median '
+      + cmed.toFixed(2) + ' (' + dearR.toFixed(2) + 'x dear end, ' + cheapR.toFixed(2) + 'x cheap end)  [' +
       r.tier + '/' + r.gfx + ' ' + r.buf.join('x') + ', layout ' + r.layout + ', ' + a.dealt.length + ' round(s), headings visited in a fresh seeded order every round' +
       (Math.abs(idR - 1) <= ID_TOL ? '' : ', IDENTITY DRIFT ' + idR.toFixed(2) + 'x') + ']');
     console.log('COST L' + r.level + '   THE TURN ITSELF: the first frame after a re-pose costs ' + turnMs.toFixed(2)
@@ -1342,6 +1363,17 @@ async function cost(o) {
     + S0 + ' headings, a fresh seeded visit order every round, ' + pairHeld + ' of them keeping the '
     + 'gap when the pair was re-timed beside each other, one pose twice within ' + ID_TOL.toFixed(2)
     + 'x) - a hitch in the hand while a player sweeps a room. '
+    /* Which headings pay, in the issue's own words. "Spread 3.17x" is a difference of extremes; this
+     * says how many of the headings inside it are actually outside the seat's own price, and whether
+     * the swing is a slow direction or a fast one. */
+    + 'WHICH HEADINGS PAY: across the ' + (paid + flatN) + ' sector(s) x ' + S0 + ' headings, '
+    + dearHead + ' of ' + headN + ' headings cost at or over ' + YAW_FLAT.toFixed(2) + 'x their OWN seat '
+    + 'median and ' + cheapHead + ' cost at or under 1/' + YAW_FLAT.toFixed(2) + ' of it - so the spread '
+    + 'is carried by the ' + (cheapEnd >= dearEnd ? 'CHEAP end: most of a turn costs about the same and '
+      + 'one or two bearings are FAST (a short sight line whose spans get culled), which is why no pass '
+      + 'can be named: the dear headings are the seat\'s normal price, not an extra. A player reads this '
+      + 'as one direction feeling snappy, not one direction hitching' : 'DEAR end, which is the shape a '
+      + 'paying pass would make; name it with the pass split below') + '. Per seat: ' + shapeList.join('; ') + '. '
     + (!abRan
       ? 'No pass ablation ran (--passes 0), so NOTHING here is attributed to a pass: the gap is measured, '
         + 'not explained. Re-run without --passes 0 to name one.'
