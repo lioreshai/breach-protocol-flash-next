@@ -310,28 +310,6 @@ const MESH = (function () {
      instead of argued. ALLOCATED by the arm only, so play pays neither arrays nor counters. */
   let ERJ = true, ECS = null;
   const newEcs = () => ({ seen: 0, rej: 0 });
-  /* #983 THE GRAZING FLANK AT THE FRAME BORDER, and its census - the third register pair on this issue and
-     the same shape for the same reason. What a player saw: a hostile OFF TO ONE SIDE did not slide out of
-     the side of the frame, he smeared across it - a torn sheet of his own paint, often wider than he was.
-     The filing seat's faces were attributed in the run this clause was written from: the pixels belong to
-     faces turned nearly EDGE-ON to the eye that arrive in the outer part of the buffer, where the projected
-     front-to-back depth of a flank is read as WIDTH (`tXc / tYc^2`, the term the half-on test above is built
-     on). A face square to the eye delivers its own width; the same face at 0.15 of edge-on, projected into
-     the outer quarter of a side, delivers a magnified sliver of the torso's paint. So the clause refuses
-     THAT face, and only there.
-       TWO TERMS, BOTH REQUIRED, BORDER TERM EVALUATED FIRST: `|latN| > GF_BAND` is two multiplies and two
-     compares and no transcendental, so a centred face stops there and pays nothing else; the hypot of the
-     incidence term is reached only by a face that is already at the side of the frame. That ordering is what
-     makes the centred frame identical BY CONSTRUCTION rather than by a rail tuned to land there, which is the
-     property the earlier per-draw takes of this fix could not hold (they moved 0.974x / 0.999x of the mass
-     off the draw's own bearing because no per-DRAW number can express a per-FACE incidence).
-       `GRJ` is TRUE in play and nothing in the shipped build calls the setter; `GRC` is null in play, so a
-     BODY face carries one predictable branch and no counters. `setGrazingReject(false)` is the row's A/B -
-     the bytes of the build without the clause, computed and not acted on - the pair `setCullBack`,
-     `setFaceGate` and `setEdgeReject` already establish. */
-  const GF_BAND = 0.5, GF_INC = 0.15;
-  let GRJ = true, GRC = null;
-  const newGrc = () => ({ band: 0, grazed: 0, rej: 0, px: 0 });
   /* #983 THE RAY-LENGTH DEPTH ARM and its census, the same pair again, for a lead that has to be CLOSED
      rather than re-argued: the proposal was to compare the body's depth against `zbuf` after multiplying it
      by `sqrt(1 + planeLen^2 * camX^2)` - the length of the pixel's own ray - on the theory that `zbuf` is
@@ -2986,25 +2964,6 @@ const MESH = (function () {
       toCam(VX[i2], VY[i2], VZ[i2], cam); CX[2] = cam.tx; CY[2] = cam.ty; CZ[2] = cam.tz;
       if (CY[0] < NEAR && CY[1] < NEAR && CY[2] < NEAR) { trisCulled++; continue; }
       let FPU = false;                            // #983 census flag: this face was over its own ceiling, arm off
-      let GFP = false;                            // #983 census flag: this face is the clause's, arm left OFF
-      /* #983 THE GRAZING FLANK AT THE FRAME BORDER. See the register block for the filing and the A/B; the
-         ordering (lateral band first, hypot only for a face already at the side) is load-bearing, not tidying,
-         and it is what keeps a centred body byte-identical instead of merely close. A face straddling the near
-         plane is beside the eye, where projection stops meaning width, and is left alone - the same rule the
-         face-extent ceiling applies above. */
-      if (BODY && (GRJ || GRC) && CY[0] >= NEAR && CY[1] >= NEAR && CY[2] >= NEAR) {
-        const gD = (CY[0] + CY[1] + CY[2]) * 0.3333333333;
-        const gL = (CX[0] + CX[1] + CX[2]) * 0.3333333333;
-        const gB = GF_BAND * gD;
-        if (gL > gB || gL < -gB) {                          // outer part of one side: two compares, no hypot
-          if (GRC) GRC.band++;
-          if (vd < GF_INC * Math.hypot(evx, evy, evz)) {     // ...and turned within 0.15 of edge-on
-            if (GRC) GRC.grazed++;
-            if (GRJ) { if (GRC) GRC.rej++; trisCulled++; continue; }
-            GFP = true;                                      // census arm: bill the pixels the clause would take
-          }
-        }
-      }
       const dc = (CY[0] + CY[1] + CY[2]) / 3;
       const fog = fogAt(dc), inv = 1 - fog;
       let lr, lg, lb;
@@ -3207,10 +3166,9 @@ const MESH = (function () {
       // the hit flash the billboard applied per pixel is per triangle here: a flat-shaded face has
       // one colour, so the same 0.72 pull toward white after fog lands in the three registers
       if (FLASH) { CR = (CR + (250 - CR) * 0.72) | 0; CG = (CG + (242 - CG) * 0.72) | 0; CB = (CB + (236 - CB) * 0.72) | 0; }
-      const px0 = (FCS || GFP) ? pxFilled : 0;      // #983 census: pixels THIS face delivers, read once per face
+      const px0 = FCS ? pxFilled : 0;                // #983 census: pixels THIS face delivers, read once per face
       tri();
       if (FPU) FCS.pxUng += pxFilled - px0;
-      if (GFP && GRC) GRC.px += pxFilled - px0;     // #983: the pixels the grazing-flank clause refuses
     }
     /* #611 THE MEASURED STEP, and the push it owes. `own` is the pixels this draw took over - the ones
        whose DEPTH came down - which is his silhouette as the frame actually received it, not an estimate
@@ -3271,13 +3229,6 @@ const MESH = (function () {
        build BEFORE the clause - it computes the same test and does not act on it - and setEdgeCensus(true)
        counts the BODY draws that reached it and how many it refused. Neither register is read in play. */
     setEdgeReject: v => { ERJ = !!v; return ERJ; },
-    /* #983 probe-only, the same pair again: `setGrazingReject(false)` is the head-before's bytes with the
-       test still computed, and `setGrazingCensus(true)` counts the BODY faces that reached the border band,
-     how many of those are turned within GF_INC of edge-on, how many the clause refused, and - with the arm
-     OFF - the pixels those faces delivered. Nothing in play reads either register. */
-    setGrazingReject: v => { GRJ = !!v; return GRJ; },
-    setGrazingCensus: v => { GRC = v ? newGrc() : null; return !!v; },
-    grazingCensus: () => GRC,
     setEdgeCensus: v => { ECS = v ? newEcs() : null; return !!v; },
     edgeCensus: () => ECS,
     setCullBack: v => { BFC = !!v; return BFC; },

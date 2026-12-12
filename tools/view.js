@@ -25191,52 +25191,58 @@ if (MODE === 'stats') {
     if (!okCtl) { console.log('STATS FAILED #983: the ray-length factor refused ' + C1.arm.bad + ' px of a body standing ON the view axis, where its own term is 1.0000 - it is not a lateral correction'); process.exit(1); }
   }
 
-  /* #983 THE GRAZING FLANK, ATTRIBUTED AT THE DEALT SEAT, CENSUS=1 - the row the rework asked for: a
-     census that reads `MESH.setGrazingReject` / `MESH.grazingCensus`, so the clause can be shown FAILING
-     and can be shown WIDENING, instead of a prose claim that it works.
-       WHY THIS SHAPE: the previous pass tried a 36-heading compass sweep of one held-still body for this
-     clause and it printed "0 body px shipped" - an EMPTY MASK, which is a blind instrument reporting a
-     clean picture, not evidence. The compass row above is the instrument that demonstrably delivers
-     12,015 body px, so this row uses the SAME mask construction and the SAME pixel oracle, and it is run
-     where the defect was filed: one frame of the dealt ABATOIR sector, every body asleep where the game
-     put it. The heading sweep is NOT claimed here; the sweep that failed is stated as still open below.
-       THE A/B IS THE ROW. `shot(true)` is the shipped draw; `shot(false)` is `setGrazingReject(false)`,
-     the bytes of the head before the clause - the same A/B shape `setCullBack` and `setFaceGate` are. The
-     two coverage masks differ by exactly the pixels the clause refuses, counted in the frame rather than
-     off a counter, and split by where they LAND (left third / centre / right third) because the filed
-     defect is a sheet at the SIDE of the frame.
-       THE ORACLE ASKS THE PIXEL, not the clause. Every pixel that differs is inverse-projected through
-     this renderer's own `cam + dz*(dir + plane*c)`, `eyeZ - (y-horizon)*dz/BH` and billed when it resolves
-     outside the published volume of EVERY body in the sector (`spanFor(kind)` plan radius and z-span times
-     scale, +0.2 m). That is what attributes the smear: if the pixels the clause refuses land outside every
-     body, the clause is refusing a sheet; if they land inside, it is refusing geometry he is entitled to
-     and GF_BAND / GF_INC must not be tuned. Nothing here reads the clause's arithmetic.
+  /* #983 THE BODY INK AT THE FRAME'S EDGE, PRICED AT THE SEAT THE SMEAR IS FILED AT, CENSUS=1.
+       WHY THIS ROW REPLACES THE CLAUSE'S ROW: the clause this branch first shipped refused a BODY face
+     turned nearly edge-on whose centroid projects into the side of the frame. The previous head read it
+     at `startLevel(2, true)`'s dealt seat and found it inert there (0 of 2,806 px), which proved nothing
+     about the picture. This head rebuilt the row at the camera the defect is filed at - the derived
+     `scene 2 0` camera, rebuilt line for line below - and the clause moved 2 of 2,079 body pixels, of
+     which NONE resolved outside the published volume of a body: it was taking a pixel of his own
+     shoulder, not a sheet. A clause that removes a pixel of geometry he is entitled to and leaves the
+     filed mass standing is a cost with no bought benefit, so THE REFUSAL IS OUT OF THE SHIPPED PATH
+     (js/13_mesh.js is main's, byte for byte) and this row keeps the instrument the decision was made
+     with, re-aimed at the question that is still open: IS THE FILED MASS BODY INK AT ALL?
+       TWO CENSUSES, BOTH AT THE FILED FRAME.
+     (a) `COV`, the coverage mask the merged compass row uses (last-writer-wins, 1 = a body's own draw),
+         billed pixel by pixel through this renderer's own inverse projection `cam + dz*(dir + plane*c)`,
+         `eyeZ - (y-horizon)*dz/BH`, against the published volume of every body in the sector
+         (`MESH.spanFor(kind)` plan radius and z-span times scale, +0.2 m). A body pixel resolving outside
+         every volume is the smear; one resolving inside is a body. Split left third / centre / right
+         third because the filed defect is a sheet at the SIDE of the frame.
+     (b) A mask-free A/B of the box the review read the sheet in (buffer x 45..82, y 135..235, the
+         frame's left edge): the same frame rendered twice, once with the sector's bodies and once with
+         none. Pixels that differ there ARE body ink; pixels that are in the box, are loud, and do NOT
+         differ are ink the body draw writes without stamping the mask - the fixed-pixel strip
+         (`js/13_mesh.js:553`, `:2599`) the issue names as its other suspect. That is the attribution the
+         clause could not make, and it does not depend on any clause being in the build.
        THE SABOTAGE RUNS IN THE SAME TREE (AGENTS.md): the shipped pixels are billed a second time against
-     every volume slid one metre down the view axis, and it must FIRE - the same instrument, the same
-     pixels, a volume a metre wrong. A row whose only red case is a live defect goes quietly inert the day
-     the defect is fixed, and a zero from an audit that cannot bill anything is a vacuous zero, which is a
-     FAILURE and never a debt. It is not required to bill EVERY pixel: two bodies a metre apart still
-     overlap a shifted box, and the merged compass row applies the same `> 0` teeth for the same reason.
-       WHAT MAKES THIS ROW RED: no setter in the build (the clause reverted); no body pixel shipped at all;
-     an audit that bills nothing against a deliberately wrong volume; a clause that never reaches its border
-     term at any body. No reference, seat, seed, threshold or shipped constant moves - nothing in play
-     reads either register. */
+     every volume slid one metre down the view axis and that must FIRE, or the zero above it is a
+     vacuous zero. WHAT MAKES THIS ROW RED: no body pixel in the mask at all (a blind instrument); an
+     audit that bills nothing against a deliberately wrong volume; an A/B of the box that moves nothing,
+     which would mean no body stands anywhere in it. No reference, seat, seed, threshold or shipped
+     constant moves - nothing in play reads any of this. */
   if (process.env.CENSUS) {
     const GF = run(`(function(){
-      if (typeof MESH.setGrazingReject !== 'function' || typeof MESH.grazingCensus !== 'function')
-        return {absent: 'MESH.setGrazingReject / MESH.grazingCensus are not in this build'};
       if (!COV || COV.length !== BW * BH) COV = new Uint8Array(BW * BH);
-      const shot = (rej) => {
-        MESH.setGrazingReject(rej); MESH.setGrazingCensus(true);
-        S.t = 3.5; renderWorld();
-        const c = MESH.grazingCensus();
-        return {cov: COV.slice(), zb: zbuf.slice(), band: c.band, grazed: c.grazed, rej: c.rej, px: c.px};
-      };
-      startLevel(2, true);
-      for (const e of ENEMIES) { e.state = 'sleep'; e.alert = false; e.movingAmt = 0; e.anim = 0; e.air = false; }
+      /* THE FILED SEAT, built the way the scene probe builds it: LVL 2, CAM 0, and the same living body
+         parked along the axis, so the frame this row bills is the one scene 2 0 dumps. Backticks stay out
+         of this string: it is a template literal and one of them ends the row early. */
+      startLevel(2, true); S.mode = 'play'; S.locked = false;
+      (() => {
+        const cs = []; for (let y = 1; y < MH - 1; y++) for (let x = 1; x < MW - 1; x++) if (!isSolid(x + .5, y + .5)) cs.push([x, y]);
+        const c = cs.length ? cs[((cs.length * 0.31 + 0) | 0) % cs.length] : [P.x | 0, P.y | 0];
+        let best = 0, bd = -1;
+        for (let k = 0; k < 48; k++) { const a = k * Math.PI / 24;
+          const d = castRayDist(c[0] + .5, c[1] + .5, Math.cos(a), Math.sin(a), 9).dist; if (d > bd) { bd = d; best = a; } }
+        P.x = c[0] + .5; P.y = c[1] + .5; P.ang = best; P.pitch = BH * 0.02;
+        for (const e of ENEMIES) { e.state = 'sleep'; e.alert = false; e.movingAmt = 0; e.air = false; e.anim = 0.3 + ((e.x * 3) % 1); }
+        if (ENEMIES.length) {
+          const e = ENEMIES[0]; let bx = P.x, by = P.y;
+          for (let s = 1; s <= 6; s++) { const nx = P.x + Math.cos(best) * s, ny = P.y + Math.sin(best) * s; if (isSolid(nx, ny)) break; bx = nx; by = ny; }
+          e.x = bx; e.y = by; e.state = 'idle'; e.anim = 0.37;
+        }
+      })();
       if (!ENEMIES.length) return {none: 'no enemy on this sector'};
-      const A = shot(true), B = shot(false);                 // shipped, then the clause armed OFF
-      MESH.setGrazingReject(true); MESH.setGrazingCensus(false); COV = null;
       const vols = ENEMIES.map(e => { const sp = MESH.spanFor(e.kind);
         return {x: e.x, y: e.y, z: e.z, r: sp.r * e.scale, y0: sp.y0 * e.scale, y1: sp.y1 * e.scale}; });
       const inAny = (wx, wy, wz, sh) => {
@@ -25244,57 +25250,75 @@ if (MODE === 'stats') {
             wz >= v.z + v.y0 - 0.2 && wz <= v.z + v.y1 + 0.2) return true;
         return false;
       };
-      const sh = Math.max(0.6, Math.min(3, 1.0));            // one metre, the sabotage offset
-      const r = {ship: 0, diff: 0, l: 0, c: 0, rt: 0, outOff: 0, sab: 0, sabN: 0};
+      const sh = 1.0;                                        // one metre, the sabotage offset
+      COV.fill(0); S.t = 3.5; renderWorld();
+      const cov = COV.slice(), zb = zbuf.slice(), fA = px.slice();
       const ux = Math.cos(P.ang) * sh, uy = Math.sin(P.ang) * sh;
+      const r = {ship: 0, out: 0, l: 0, c: 0, rt: 0, outL: 0, outC: 0, outR: 0, sab: 0, sabN: 0};
       for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
         const i = y * BW + x;
-        if (A.cov[i] === 1) r.ship++;
-        const on = B.cov[i] !== A.cov[i];
-        if (!on && A.cov[i] !== 1) continue;
-        const dz = (on && B.cov[i] === 1) ? B.zb[i] : A.zb[i];
-        if (!(dz > 0) || !(dz < 1e8)) { if (on) r.outOff++; continue; }
+        if (cov[i] !== 1) continue;
+        r.ship++;
+        const dz = zb[i];
+        if (!(dz > 0) || !(dz < 1e8)) continue;
         const c = x * 2 / BW - 1;
         const wx = camX + dz * (dirX + planeX * c), wy = camY + dz * (dirY + planeY * c);
         const wz = eyeZ - ((y - horizon) / BH) * dz;
-        if (on) {
-          r.diff++;
-          if (c < -0.5) r.l++; else if (c > 0.5) r.rt++; else r.c++;
-          if (!inAny(wx, wy, wz, 0)) r.outOff++;
-        }
-        if (A.cov[i] === 1) { r.sabN++; if (!inAny(wx, wy, wz, sh)) r.sab++; }   // SAME px, volumes 1 m wrong
+        const third = c < -0.5 ? 'l' : c > 0.5 ? 'rt' : 'c';
+        r[third]++;
+        if (!inAny(wx, wy, wz, 0)) { r.out++; if (third === 'l') r.outL++; else if (third === 'rt') r.outR++; else r.outC++; }
+        r.sabN++; if (!inAny(wx - ux, wy - uy, wz, 0)) r.sab++;   // SAME px, volumes 1 m wrong
       }
-      r.band = B.band; r.grazed = B.grazed; r.rejOn = A.rej; r.pxOff = B.px; r.bodies = vols.length;
+      /* census (b): the box the review read the sheet in, with the bodies and without them */
+      const bx0 = Math.floor(BW * 0.075), bx1 = Math.ceil(BW * 0.135);
+      const by0 = Math.floor(BH * 0.40), by1 = Math.ceil(BH * 0.70);
+      let box = 0, bodyInBox = 0, maskInBox = 0;
+      const keep = ENEMIES.slice();
+      ENEMIES.length = 0;
+      COV.fill(0); renderWorld();
+      const fB = px;
+      for (let y = by0; y < by1; y++) for (let x = bx0; x < bx1; x++) {
+        const i = y * BW + x;
+        box++;
+        if (cov[i] === 1) maskInBox++;
+        if (fA[i] !== fB[i]) bodyInBox++;
+      }
+      for (const q of keep) ENEMIES.push(q);
+      COV = null;
+      r.box = box; r.boxBody = bodyInBox; r.boxMask = maskInBox;
+      r.boxRect = [bx0, bx1, by0, by1];
+      r.seat = [P.x, P.y, P.ang]; r.bodies = vols.length; r.bw = BW; r.bh = BH;
       return r;
     })()`);
-    const noG = !GF || !!GF.absent || !!GF.none;
+    const noG = !GF || !!GF.none;
     const okShip = !noG && GF.ship > 0;                       // vacuity: a mask with no body pixel is blind
     const okTeeth = okShip && GF.sab > 0;                     // the SAME pixels, billed against a wrong volume
-    const okReach = okShip && GF.band > 0;                    // the border term is evaluated at this seat
-    const okG = okShip && okTeeth && okReach;
-    console.log((okG ? '  ok   ' : '  FAIL ') + 'the grazing-flank clause is bounded by the pixels it owns (#983)'
-      + (noG ? ': ' + (GF ? (GF.absent || GF.none) : 'the row did not run')
-        : ': ' + GF.bodies + ' bodies asleep where the sector dealt them, ' + GF.ship + ' body px shipped'
-          + '; the clause moves ' + GF.diff + ' of them (' + GF.l + ' left third, ' + GF.c + ' centre, '
-          + GF.rt + ' right third), and ' + GF.outOff + ' of those resolve OUTSIDE the published volume of'
-          + ' every body - that is the sheet it is refusing'
-          + '; the draw-side register saw ' + GF.band + ' faces reach the border term, ' + GF.grazed
-          + ' within 0.15 of edge-on, refused ' + GF.rejOn + ', and those faces deliver ' + GF.pxOff
-          + ' px with the clause armed off'
+    const okBox = okShip && GF.boxBody > 0;                   // a body does stand in the filed box
+    const okG = okShip && okTeeth && okBox;
+    console.log((okG ? '  ok   ' : '  FAIL ') + 'the body ink at the frame\'s edge is inside the volumes its bodies publish (#983)'
+      + (noG ? ': ' + (GF ? GF.none : 'the row did not run')
+        : ': seat ' + GF.seat[0].toFixed(2) + ',' + GF.seat[1].toFixed(2) + ' ang ' + GF.seat[2].toFixed(4)
+          + ' (the derived `scene 2 0` camera, rebuilt line for line here), ' + GF.bodies + ' bodies, '
+          + GF.ship + ' body px shipped - ' + GF.l + ' left third, ' + GF.c + ' centre, ' + GF.rt + ' right third'
+          + '; ' + GF.out + ' of them (' + GF.outL + ' / ' + GF.outC + ' / ' + GF.outR + ') resolve OUTSIDE the'
+          + ' published volume of every body - that, not a clause, is the smear'
           + '; the same shipped pixels billed against volumes slid 1 m down the view axis bill ' + GF.sab
-          + ' of ' + GF.sabN + ', so the audit can bill and the zero above is a measurement'));
-    const sheetShare = okShip && GF.diff > 0 ? GF.outOff / GF.diff : 0;
-    if (!noG && okShip) console.log('       ATTRIBUTION at the DEALT START seat (not the derived `scene 2 0`'
-      + ' camera the review measured): ' + (GF.diff === 0
-        ? 'the clause moves NO pixel here, and the faces it refuses deliver ' + GF.pxOff + ' px with the arm'
-          + ' off - at this seat the clause is inert, so nothing visible at this seat may be attributed to it'
-          + ' and GF_BAND / GF_INC must not be tuned against this frame'
-        : GF.outOff + ' of the ' + GF.diff + ' px it moves (' + (100 * sheetShare).toFixed(0) + ' %) resolve'
-          + ' outside every body, so that share of the smear at this seat IS this clause and the rest is not'
-          + '; the clause\'s own refused faces deliver ' + GF.pxOff + ' px'));
-    if (noG || !okShip) { console.log('STATS FAILED #983: the grazing census shipped no body pixel - an empty mask is a blind instrument, not a clean picture'); process.exit(1); }
+          + ' of ' + GF.sabN + ', so the audit can bill and the zero above is a measurement'
+          + '; in the box the sheet is read at (x ' + GF.boxRect[0] + '..' + GF.boxRect[1] + ', y '
+          + GF.boxRect[2] + '..' + GF.boxRect[3] + ' of ' + GF.bw + 'x' + GF.bh + ') ' + GF.boxBody + ' of '
+          + GF.box + ' px are body ink and ' + GF.boxMask + ' of those carry the mask'));
+    if (!noG && okShip) console.log('       ATTRIBUTION at the FILED SEAT: '
+      + (GF.out === 0
+        ? 'no shipped body pixel resolves outside a published volume, so the mass at the left edge is NOT a'
+          + ' body drawn too wide - ' + (GF.boxBody - GF.boxMask) + ' px in that box are loud, do not carry the'
+          + ' coverage mask, and are the fixed-pixel strip the issue names next (js/13_mesh.js:553, :2599)'
+            + ' rather than a face any per-face reject could reach'
+        : GF.out + ' shipped body px resolve outside every volume, ' + (100 * GF.out / GF.ship).toFixed(1)
+          + '% of the body ink, ' + (GF.outL + GF.outR) + ' of them in an outer third - the smear is a body'
+          + ' drawn outside himself and this row is the row a fix is priced against'));
+    if (noG || !okShip) { console.log('STATS FAILED #983: the coverage mask shipped no body pixel at the filed seat - an empty mask is a blind instrument, not a clean picture'); process.exit(1); }
     if (!okTeeth) { console.log('STATS FAILED #983: the audit billed ' + GF.sab + ' of ' + GF.sabN + ' px against volumes a metre off the body - it cannot bill a pixel, so its zero means nothing'); process.exit(1); }
-    if (!okReach) { console.log('STATS FAILED #983: no body face reached the border term at this seat - the clause is evaluating nothing here, so a clean frame proves nothing about it'); process.exit(1); }
+    if (!okBox) { console.log('STATS FAILED #983: the filed box moved ' + GF.boxBody + ' px between the sector with bodies and without - no body stands in the frame the defect is filed in, so this row is measuring nothing'); process.exit(1); }
   }
 
   console.log('--- materials ---');
