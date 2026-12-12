@@ -6258,19 +6258,43 @@ function genLevel(li) {
            - the one the wake view reaches in the room you wake in, the room's centre elsewhere - so this
            moves no dice and relocates no prop, lamp, enemy or seat. Cells the pass may not spend (a shot
            run, a feature's approach, an authored height, a prop, a wall) are refused here exactly as the
-           loop refuses them further down, and the two jambs additionally need `ringOpen`, because unlike a
-           tread a jamb DELETES a walkable cell. */
+           loop refuses them further down.
+           A JAMB MAY STAND ON AUTHORED DECK (#631, product decision 1). The opening itself is still asked
+           at the DATUM - `frameGap` frames a doorway between two solids only where the gap cell is at the
+           datum, so a gap on a deck would paint no frame and the room would show a hole under a lip. The
+           two cells that FLANK it were refused by `ringOpen`, whose datum term demands all eight neighbours
+           be floor at the datum, and a wake room whose own march crosses its band deck has no such cell at
+           all: `doorK` read -1 in every arrival room and the room kept its deck lip. That datum rule is the
+           right proof for a cell the pass DELETES out of a datum floor, and it is the wrong question for a
+           cell standing ON a deck the level already authored, which is exactly the case product decision 1
+           authorises this pass to spend - a tread may stand there, and a jamb is the same spend plus a face.
+           So the pair is now proved the way a tread is: an open ring in the CELL sense (`jambRing`, no floor
+           term) for the two flanking cells, and the `bfsReach` pair at the foot of this loop for the one
+           thing a predicate cannot see - that standing two cells did not put a walkable cell in the dark.
+           A jamb that strands is unwound with the line, like every other cell of it. Full-height piers keep
+           `ringOpen` unchanged: they delete a datum cell and a hole in a band is a void with a lip. */
         let doorK = -1;
         if (low) {
+          /* The pair's own proof: every neighbour OPEN, at whatever height the level authored it. Compare
+             `ringOpen` above, which adds `fzTry[j] === 0`; that extra term is what made an arrival room
+             crossed by its own deck carry no doorway at all. */
+          const jambRing = (x, y) => {
+            for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+              if (!dx && !dy) continue;
+              if (cell[(y + dy) * N + x + dx] !== 0) return false;
+            }
+            return true;
+          };
           const spendable = (x, y, needRing) => {
             if (x < 1 || y < 1 || x >= N - 1 || y >= N - 1) return false;
             const j = y * N + x;
-            if (cell[j] || fzTry[j] !== 0 || shotRun[j] || occupied[j] || featTry[j] !== FEAT_NONE) return false;
+            if (cell[j] || shotRun[j] || occupied[j] || featTry[j] !== FEAT_NONE) return false;
+            if (fzTry[j] !== 0 && !needRing) return false;    // the OPENING stays at the datum; a jamb may stand on deck
             for (let d = 0; d < 4; d++) {
               const j2 = (y + DIRY[d]) * N + x + DIRX[d];
               if (j2 >= 0 && j2 < N * N && featTry[j2] !== FEAT_NONE) return false;
             }
-            return !needRing || ringOpen(x, y);
+            return !needRing || jambRing(x, y);
           };
           const want0 = gapAt(r, alongX, pos, inRoom, seatAng);
           const ks = [];
