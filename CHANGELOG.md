@@ -1,5 +1,46 @@
 # Changelog
 
+## [v1.4.47] - 2026-12-12
+
+### Changed
+
+- **The room you wake in now has a doorway you walk through** (#631, PR #1049). Every generated sector's
+  arrival room already had a break in it — a one-step rise across the floor — but a step is air over a lip, so
+  there was nothing solid to hang a door frame on and the room read as one long box you could see straight
+  through. The generator now picks the opening first, then stands the two cells either side of it as wall, so
+  the break reads as a way through: wall carrying past an opening on both sides, a frame mounted in its jambs,
+  and you step up over the lip and through it. On the shipped deal the door count goes from 8 to 10 in ARCHIVE
+  SUBLEVEL and from 2 to 4 in RING TRANSPORT, and the first frames of RING TRANSPORT and ABATOIR CORE are the
+  ones that change — ARCHIVE SUBLEVEL's and THE STACK's opening frames are byte-identical to the previous
+  build. No prop, lamp or spawn seat moves and no light was touched, so a room that gained a doorway is the
+  same room otherwise.
+
+- **Two look regressions are now caught by the build instead of by someone noticing** (#952 PR #1045, #959
+  PR #1004, #983 PRs #1050-#1051). A floor that combs into thin dark strings worse than the look we accepted
+  now fails the build rather than printing a figure nobody reads, and the two defects still visible at the
+  edge of the frame — a hostile sawn off along a ceiling line, and a body smearing as it leaves view — are
+  timed and counted rather than argued about. Running each sector for ten seconds with every hostile loose,
+  16 bodies across the four sectors sit under a ceiling shorter than themselves and *stay* there instead of
+  walking through it; the worst is a brute whose top stands 1.52 m in a room with one metre of air, holding a
+  silhouette cut off at the neck for more than nine seconds. That settles it as a defect rather than a
+  one-frame flicker. None of these four changes paints a pixel by itself: they are what makes the fixes for
+  them verifiable. The instructions kept with the published screenshots now name the exact URL a re-take must
+  come from, so an evidence frame can never quietly be a different room (#1028, PR #1033).
+
+### Still open
+
+- An enemy at the very edge of your vision still smears as he leaves the frame (#983). The fix is written and
+  in review, not in this build.
+- A wall you walk along still reads as a fence of vertical strings rather than masonry (#1042, in rework), and
+  looking along a dark deck still combs it into strings — gated now, cause still open (#952).
+- A hostile who walks into a room shorter than himself and stays there is now measured but still not drawn:
+  he should read as ducking, not sawn off along the ceiling (#959).
+- The new doorway's wall can arrive too close to read. In RING TRANSPORT's first frame the wall carrying past
+  the opening fills the left of the screen as one flat, unfurnished face — the room gained a way through and
+  lost some of its opening view in the same stroke (#631).
+- Rooms still read emptier than the earlier reports asked for: the arrival room gained one doorway, not the
+  several walls and openings the hangar complaint wanted (#631, and the open room-shape work #860, #695, #611).
+
 ## [v1.4.46] - 2026-12-11
 
 ### Changed
