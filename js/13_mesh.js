@@ -1690,23 +1690,50 @@ const MESH = (function () {
        here the slide is 0.175 m of rectangular tube and the grip rakes back on its own axis. */
     pistol(b, s) {
       const MU = VMUZZLE.pistol;
+      /* #780 THE PISTOL'S OWN HOUSINGS ARE ROUND AT THE HIP. The `rounds` row prices how many of a gun's
+         own PRISM pixels reach the screen, and the pistol printed 15 px of 10,482 against an 839 px bar -
+         not because the hand paints the gun out (deleting every hand prism reads 185 px, so the hand's
+         whole ceiling is a quarter of the bar) but because everything the pistol is made of was authored
+         with `b.box`, and `setRounds` counts geometry through `Builder.prototype.tube` only. A box part is
+         invisible to that row wherever it is placed, and a flat face is also what stops the held object
+         reading as a machined one: at the hip the visible pistol was two slabs and a plate.
+         So the four housings that own the pistol's hip pixels - slide, frame, magazine base, hammer - are
+         authored as prisms INSIDE their own envelopes, the same lever #780 funded and shipped for the
+         rifle's handguard. Nothing is added to the silhouette and nothing is moved along the bore: the
+         pixels move from box to tube, which is why the hip paint total, both fist seats and the whole ADS
+         build hold, and only the `rounds` delta moves. EIGHT sides, as on the rifle: 37 mm of slide across
+         the hip's own projection is a facet wide enough at six to read as a flat with an edge on it.
+         HIP-ONLY, and the switch is a switch: a shape is not a multiplier, so it cannot ramp to 1.0 at
+         `ads = 1` (the note beside the rifle's handguard records this and the product decision that goes
+         with it). The parts therefore swap at `ads = 0.5` - mid-lift, with the gun already crossing the
+         frame - and at `ads = 1` the builder emits MAIN'S OWN BOXES, so `sight` and every frame hash that
+         carries the aimed rig build the recorded bytes by construction. What it costs is printed beside
+         the gain: a round section hands back the four corners of the box it replaces, so 239 px of gun
+         become air and the fists behind them come back into view (`hands` rises, it does not fall); the
+         `grip` row reads the same pixels as 2 pp less hand-on-metal. */
+      const hipk = 1 - clamp(s.ads || 0, 0, 1);
+      const hipR = hipk > 0.5;                           // exactly main's boxes at ads >= 0.5, so ADS is untouched
       vArm(b, 0.016, -0.026, 0.024, 1.0, false, s);
       vArm(b, -0.026, -0.040, 0.048, 0.96, true, s);
       b.wg = 1;                                        // #587 the metal gets the surface; the sleeve above and the fists below do not
-      b.box(0, 0.007, 0.088, 0.0185, 0.0135, 0.086, VW.steel);          // the slide
+      if (hipR) { b.ns = 8; b.tube(0, 0.007, 0.004, 0, 0.007, 0.172, 0.0185, 0.018, VW.steel); b.ns = 0; }
+      else b.box(0, 0.007, 0.088, 0.0185, 0.0135, 0.086, VW.steel);   // the slide
       b.box(0, 0.0235, 0.088, 0.008, 0.0035, 0.070, VW.black);          // the serrated rib on top
       b.tube(0, 0.004, MU - 0.024, 0, 0.004, MU, 0.0115, 0.0105, VW.dark); // the barrel crown
       b.box(0, 0.004, MU, 0.0125, 0.0125, 0.004, VW.black);             // the muzzle face
       b.box(0, -0.0075, 0.086, 0.0175, 0.0022, 0.082, VW.seam);         // the slide/frame parting line
-      b.box(0, -0.017, 0.062, 0.0165, 0.0105, 0.060, VW.poly);          // the frame under the slide
+      if (hipR) { b.ns = 8; b.tube(0, -0.017, 0.002, 0, -0.017, 0.122, 0.0165, 0.016, VW.poly); b.ns = 0; }
+      else b.box(0, -0.017, 0.062, 0.0165, 0.0105, 0.060, VW.poly);   // the frame under the slide
       b.tube(0, -0.022, 0.038, 0, -0.118, -0.012, 0.0205, 0.018, VW.poly);  // the grip, raked back
-      b.box(0, -0.132, -0.015, 0.018, 0.006, 0.016, VW.black);          // the magazine base plate
+      if (hipR) { b.ns = 8; b.tube(0, -0.132, -0.031, 0, -0.132, 0.001, 0.010, 0.0095, VW.black); b.ns = 0; }
+      else b.box(0, -0.132, -0.015, 0.018, 0.006, 0.016, VW.black);   // the magazine base plate
       b.tube(0, -0.030, 0.010, 0, -0.058, -0.014, 0.0055, 0.005, VW.dark);  // trigger guard, front leg
       b.tube(0, -0.058, -0.014, 0, -0.030, -0.028, 0.005, 0.005, VW.dark);  // and its rear leg
       b.box(-0.0135, 0.026, 0.014, 0.0042, 0.0075, 0.0055, VW.black);   // rear sight, left ear
       b.box(0.0135, 0.026, 0.014, 0.0042, 0.0075, 0.0055, VW.black);    // and right ear
       b.box(0, 0.026, 0.178, 0.0035, 0.0085, 0.0045, VW.black);         // the front post
-      b.box(0, -0.006, -0.004, 0.008, 0.011, 0.010, VW.steel);          // the hammer
+      if (hipR) { b.ns = 8; b.tube(0, -0.006, -0.016, 0, -0.006, 0.008, 0.010, 0.0095, VW.steel); b.ns = 0; }
+      else b.box(0, -0.006, -0.004, 0.008, 0.011, 0.010, VW.steel);   // the hammer
       if (s.slideBack) b.box(0, 0.014, 0.088 - s.slideBack * 0.026, 0.019, 0.008, 0.050, VW.dark);
       b.wg = 0;
       vHand(b, 0.016, -0.026, 0.024, 1.0, false, s);
