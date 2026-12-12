@@ -25914,12 +25914,30 @@ if (MODE === 'stats') {
             wz >= v.z + v.y0 - 0.2 && wz <= v.z + v.y1 + 0.2) return true;
         return false;
       };
+      /* HOW FAR outside the nearest published volume a billed pixel lands, in metres of plan (and of z).
+         A pixel a hand's width outside a body's radius is that body drawn a shade too wide - a per-face or
+         per-body test can reach it. A pixel that lands metres from every body in the sector is not that
+         body: its depth solve is somebody else's surface, and no reject aimed at a face can remove it.
+         Those two are different defects and printing them as one number is how a census retires the wrong
+         suspect. */
+      const miss = (wx, wy, wz) => {
+        let best = 1e9;
+        for (const v of vols) {
+          const dx = Math.max(0, Math.abs(wx - v.x) - v.r - 0.2);
+          const dy = Math.max(0, Math.abs(wy - v.y) - v.r - 0.2);
+          const dz = Math.max(0, (v.z + v.y0 - 0.2) - wz, wz - (v.z + v.y1 + 0.2));
+          const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+          if (d < best) best = d;
+        }
+        return best;
+      };
       const rest = () => { if (typeof VM !== 'undefined') { VM.ang = P.ang; VM.lag = 0; VM.vy = 0; } };
       COV.fill(0); rest(); renderWorld();
       let moved = 0; for (let i = 0; i < dumped.length; i++) if (dumped[i] !== px[i]) moved++;
       const cov = COV.slice(), zb = zbuf.slice();
       const sh = 1.0, ux = Math.cos(P.ang) * sh, uy = Math.sin(P.ang) * sh;
-      const r = {moved: moved, ship: 0, out: 0, l: 0, c: 0, rt: 0, outL: 0, outC: 0, outR: 0, sab: 0, sabN: 0};
+      const r = {moved: moved, ship: 0, out: 0, l: 0, c: 0, rt: 0, outL: 0, outC: 0, outR: 0, sab: 0, sabN: 0,
+        near: 0, mid: 0, far: 0, boxOut: 0, boxNear: 0, boxMid: 0, boxFar: 0, worst: 0};
       for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
         const i = y * BW + x;
         if (cov[i] !== 1) continue;
@@ -25931,24 +25949,42 @@ if (MODE === 'stats') {
         const wz = eyeZ - ((y - horizon) / BH) * dz;
         const t3 = c < -0.5 ? 'l' : c > 0.5 ? 'rt' : 'c';
         r[t3]++;
-        if (!inAny(wx, wy, wz, 0, 0)) { r.out++; if (t3 === 'l') r.outL++; else if (t3 === 'rt') r.outR++; else r.outC++; }
+        if (!inAny(wx, wy, wz, 0, 0)) {
+          r.out++;
+          if (t3 === 'l') r.outL++; else if (t3 === 'rt') r.outR++; else r.outC++;
+          const md = miss(wx, wy, wz);
+          if (md > r.worst) r.worst = md;
+          if (md < 0.5) r.near++; else if (md < 2) r.mid++; else r.far++;
+        }
         r.sabN++; if (!inAny(wx - ux, wy - uy, wz, 0, 0)) r.sab++;   // SAME px, volumes 1 m wrong
       }
       /* the filed box, with bodies and without them */
       const bx0 = Math.floor(BW * 0.075), bx1 = Math.ceil(BW * 0.135);
       const by0 = Math.floor(BH * 0.40), by1 = Math.ceil(BH * 0.70);
       let box = 0, bodyInk = 0, maskInk = 0;
+      let boxOut = 0, boxNear = 0, boxMid = 0, boxFar = 0;
       ENEMIES.length = 0;
       COV.fill(0); rest(); renderWorld();
       for (let y = by0; y < by1; y++) for (let x = bx0; x < bx1; x++) {
         const i = y * BW + x;
         box++;
-        if (cov[i] === 1) maskInk++;
+        if (cov[i] === 1) {
+          maskInk++;
+          const dz = zb[i], c = x * 2 / BW - 1;
+          if (dz > 0 && dz < 1e8 && !inAny(camX + dz * (dirX + planeX * c), camY + dz * (dirY + planeY * c),
+              eyeZ - ((y - horizon) / BH) * dz, 0, 0)) {
+            boxOut++;
+            const md = miss(camX + dz * (dirX + planeX * c), camY + dz * (dirY + planeY * c),
+                eyeZ - ((y - horizon) / BH) * dz);
+            if (md < 0.5) boxNear++; else if (md < 2) boxMid++; else boxFar++;
+          }
+        }
         if (dumped[i] !== px[i]) bodyInk++;
       }
       for (const q of kept) ENEMIES.push(q);
       COV = null; rest(); renderWorld();               // put the shipped frame back in px
       r.box = box; r.boxBody = bodyInk; r.boxMask = maskInk;
+      r.boxOut = boxOut; r.boxNear = boxNear; r.boxMid = boxMid; r.boxFar = boxFar;
       r.boxRect = [bx0, bx1, by0, by1];
       r.seat = [P.x, P.y, P.ang]; r.bodies = vols.length; r.bw = BW; r.bh = BH;
       return r;
@@ -25966,14 +26002,17 @@ if (MODE === 'stats') {
           + GF.bodies + ' bodies, '
           + GF.moved + ' px moved between the dumped frame and this re-render of the SAME state with the mask armed'
           + '; ' + GF.ship + ' body px shipped - ' + GF.l + ' left third, ' + GF.c + ' centre, ' + GF.rt + ' right third'
-          + '; ' + GF.out + ' of them (' + GF.outL + ' / ' + GF.outC + ' / ' + GF.outR + ') resolve OUTSIDE the published'
-          + ' volume of every body - that, not a clause, is the smear'
+          + '; ' + GF.out + ' of them (' + GF.outL + ' / ' + GF.outC + ' / ' + GF.outR + ') land OUTSIDE the published'
+          + ' volume of every body - ' + GF.near + ' within half a metre of one (a body drawn too wide, which a'
+          + ' per-face test can reach), ' + GF.mid + ' within 2 m, ' + GF.far + ' further (worst '
+          + GF.worst.toFixed(1) + ' m: paint whose depth solve belongs to another surface, not a wide body)'
           + '; the same shipped pixels billed against volumes slid 1 m down the view axis bill ' + GF.sab + ' of '
           + GF.sabN + ', so the audit can bill and the zero above is a measurement'
           + '; in the box the sheet is read at (x ' + GF.boxRect[0] + '..' + GF.boxRect[1] + ', y ' + GF.boxRect[2] +
           '..' + GF.boxRect[3] + ' of ' + GF.bw + 'x' + GF.bh + ') ' + GF.boxBody + ' of ' + GF.box + ' px are body ink ('
-          + (100 * GF.boxBody / GF.box).toFixed(1) + '%, floor ' + (100 * BOX_FLOOR).toFixed(0) + '%) and ' + GF.boxMask +
-          ' of those carry the mask'));
+          + (100 * GF.boxBody / GF.box).toFixed(1) + '%, floor ' + (100 * BOX_FLOOR).toFixed(0) + '%), '
+          + GF.boxMask + ' of those carry the mask, and ' + GF.boxOut + ' of the masked ones land outside every'
+          + ' volume (' + GF.boxNear + ' near / ' + GF.boxMid + ' mid / ' + GF.boxFar + ' far)'));
     if (!noG && okShip) console.log('       ATTRIBUTION AT THE FILED FRAME: '
       + (GF.boxBody === 0
         ? 'emptying the body list changes nothing in that box, so the sheet there is not body ink at all'
@@ -25982,9 +26021,15 @@ if (MODE === 'stats') {
           + (GF.boxBody - GF.boxMask) + ' px are paint the body draw lays WITHOUT stamping a face - the '
           + 'fixed-pixel strip the issue names (js/13_mesh.js:553, :2599), which no per-face reject reaches'
           + (GF.out === 0 ? '; and no shipped body pixel resolves outside a published volume, so nothing a '
-              + 'per-face test could refuse is on trial here' : '; ' + GF.out + ' shipped body px resolve '
-              + 'outside every volume, ' + (GF.outL + GF.outR) + ' of them in an outer third - that is the '
-              + 'smear and this is the row a fix is priced against')));
+              + 'per-face test could refuse is on trial here' : '; ' + GF.out + ' shipped body px land outside '
+              + 'every volume, but only ' + GF.near + ' of them within half a metre of a body where a per-face or '
+              + 'per-body test could reach them - ' + GF.far + ' land further than 2 m from the nearest body '
+              + '(worst ' + GF.worst.toFixed(1) + ' m), so they are a depth solve belonging to another surface, not '
+              + 'a body drawn wide'
+              + '; IN THE FILED BOX ' + GF.boxOut + ' of ' + GF.boxMask + ' masked px land outside every volume ('
+              + GF.boxNear + ' near / ' + GF.boxMid + ' mid / ' + GF.boxFar + ' far) and '
+              + (GF.boxBody - GF.boxMask) + ' px there are unmasked strip ink: those two figures, not the frame-wide '
+              + 'out count, are what a fix has to move')));
     if (noG || !okShip) { console.log('STATS FAILED #983: the coverage mask shipped no body pixel in the dumped frame - an empty mask is a blind instrument, not a clean picture'); process.exit(1); }
     if (!okFrame) { console.log('STATS FAILED #983: ' + GF.moved + ' px moved when the row re-rendered the state it was handed - the row is billing a frame other than the one this command dumped'); process.exit(1); }
     if (!okTeeth) { console.log('STATS FAILED #983: the audit billed ' + GF.sab + ' of ' + GF.sabN + ' px against volumes a metre off the body - it cannot bill a pixel, so its zero means nothing'); process.exit(1); }
