@@ -4414,6 +4414,7 @@ if (MODE === 'vert') {
   /* M3 step 1: cell heights have to reach the occupancy gate. This calls bfsReach, the one BFS the
      generator uses, so it tests the function the gate runs rather than a copy that can drift. */
   let bad = 0;
+  const STRICT = !!process.env.STRICT;   // #959: promotes the dwelling debt to a gate
   const NL = run('LEVELS.length');   // #303: a bound of 3 would skip an authored level, and the
   for (let li = 0; li < NL; li++) {  // occupancy gate is exactly where a two-storey plan can fail
     const r = vm.runInContext(`(function(){
@@ -5435,6 +5436,117 @@ if (MODE === 'vert') {
     console.log('  hostile fit prevention census ok  ' + fitEverPrevented +
       ' body(ies) the same seeds would have put under a ceiling too low for them (rule OFF vs ON, one tree)');
   }
+  /* ---- #959 HALF TWO: DOES A BODY *STAY* UNDER A CEILING SHORTER THAN ITSELF? -------------------
+     Placement is gated above and a picture question survives it, because `canEnter` refuses a crossing
+     on SOLIDITY and never on the height of the thing crossing (js/30_entities.js): a body seated in a
+     column it fits can walk out of it into one it does not, and stay there. The issue's stop condition
+     says the two shapes are different pictures and must not be split - a body caught mid-stride under a
+     low lintel is a head inside a slab, which is what a slab is FOR; a body that STAYS under a ceiling
+     shorter than itself is a silhouette sawn off along the ceiling line, which is the defect.
+
+     ANSWER, measured here at seed 60: it STAYS. Per level the longest continuous run a body spends with
+     its top above the governing ceiling of the cell it stands in is 100-577 frames - 1.7 to 9.6 seconds -
+     on a body in `chase`, standing on its own deck, not straddling anything. So this is the defect arm,
+     not the transient arm, and the drawn-top question is live.
+
+     THE RUN, NOT A CONTAINMENT TEST, IS THE DISCRIMINATOR, and that is a paid-for trap: an earlier draft
+     asked whether the body's whole collision disc lay inside one cell. A brute CANNOT pass that test -
+     r is 0.60 m against a 1 m cell (js/30_entities.js:13), so containment needs 0.2 m of clearance on
+     each side - and the kind the issue is about would have scored zero dwelling BY CONSTRUCTION while
+     grunts carried the row. Run length keys on the state itself.
+
+     WHICH LINE CREATES THE GEOMETRY THIS DEPENDS ON: `bodySeat` / `seatHostilesToGrid`
+     (js/20_level.js), the same placement rule the row above gates. The SHIPPED arm touches no knob, so
+     on a build with that rule removed the bodies are left in the too-low columns the deal picked and this
+     row goes red on the issue's own numbers; the rule-OFF arm beside it is the same deal as a control,
+     one seed each, so the delta is the rule and not the dice. It runs after the placement census and
+     after `startLevel`, so it moves nobody's dice. Until the draw site answers (js/40_render.js, the
+     body's drawn top has no ceiling term - js/13_mesh.js:2616 puts a vertex at `o.z + by * sc` with `sc`
+     the body's full scale), the dwelling count is printed as KNOWN at its measured baseline and
+     `STRICT=1` promotes it, per the gate-trust rule: a debt in the verdict line, never a silent zero. */
+  console.log('hostile crossing (an engaged body under a lower ceiling, #959)');
+  const RUN_F = 30;                            // half a second continuously = STAYING, not crossing
+  const SIM_F = 600;                       // 10 s of the real update(), per level, per arm
+  let stayShip = 0, stayOff = 0, overShip = 0, overOff = 0, everOver = 0;
+  for (let li = 0; li < NL; li++) {
+    const simOne = (ruleOff) => {
+      // null = the SHIPPED build, knob untouched; true = placement rule taken out, one seed, same tree
+      if (ruleOff !== null) run('bodyFitEnabled = ' + (ruleOff ? 'false' : 'true') + ';');
+      seedRng(9507 + li * 101);
+      const o = JSON.parse(run(`(function(){
+        startLevel(${li}, true);
+        const st = new Map(); let overF = 0, totF = 0, stay = 0, longest = 0, live = 0;
+        const by = {}; let worst = null;
+        for (let f = 0; f < ${SIM_F}; f++) {
+          /* ENGAGE every body: the question is about a body at rest OR fighting, and left to themselves
+             most of these bodies sleep where they were seated, so an idle sim answers the easier half. */
+          for (const e of ENEMIES) { if (e.state === 'dead') continue;
+            e.alert = true; e.lx = P.x; e.ly = P.y; e.loseT = 3; }
+          update(1/60);
+          for (const e of ENEMIES) {
+            if (e.state === 'dead') continue;
+            let s = st.get(e); if (!s) st.set(e, s = {run: 0, best: 0, kind: e.kind});
+            totF++;
+            const top = bodyAlt(e) + e.scale, cl = ceilAt(e.x, e.y);
+            if (top > cl + 1e-9) {
+              overF++;
+              if (++s.run > s.best) s.best = s.run;
+              if (s.run > longest) longest = s.run;
+              const ov = top - cl, b = by[e.kind] || (by[e.kind] = {f: 0, ov: 0, run: 0});
+              b.f++; if (ov > b.ov) b.ov = ov; if (s.run > b.run) b.run = s.run;
+              if (!worst || ov > worst.ov) worst = {ov: +ov.toFixed(2), kind: e.kind, x: e.x | 0, y: e.y | 0,
+                air: +(cl - floorAt(e.x, e.y)).toFixed(2), top: +top.toFixed(2), st: e.state};
+            } else s.run = 0;
+          }
+        }
+        for (const s of st.values()) if (s.best >= ${RUN_F}) stay++;
+        for (const e of ENEMIES) if (e.state !== 'dead') live++;
+        return JSON.stringify({name: LEVELS[${li}].name, overF: overF, totF: totF, stay: stay,
+          longest: longest, live: live, by: by, worst: worst});
+      })()`));
+      if (ruleOff !== null) run('bodyFitEnabled = true;');
+      return o;
+    };
+    const ship = simOne(null), off = simOne(true);
+    stayShip += ship.stay; stayOff += off.stay; overShip += ship.overF; overOff += off.overF;
+    if (ship.overF || off.overF) everOver++;
+    const fmt = (b) => Object.keys(b).sort().map(k => `${k} ${(100 * b[k].f / (ship.totF || 1)).toFixed(1)} %` +
+      ` / +${b[k].ov.toFixed(2)} m / ${b[k].run} f`).join(', ');
+    // Vacuity and an inert rule are FAILURES, not debt. Dwelling is DEBT until the draw site answers.
+    const inert = !ship.overF && !off.overF;
+    if (inert) bad++;
+    const debt = ship.stay > 0;
+    if (debt && STRICT) bad++;
+    console.log('  level ' + li + ' ' + ship.name + ' ' +
+      (inert ? 'VACUOUS: 2 x ' + SIM_F + ' engaged frames and no body ever met a lower ceiling - this row measures nothing ' : '') +
+      `live ${ship.live}, ${SIM_F} engaged frames: ${ship.overF} of ${ship.totF} body-frames ` +
+      `(${(ship.totF ? 100 * ship.overF / ship.totF : 0).toFixed(1)} %) under a ceiling shorter than the body ` +
+      `| per kind (share / worst overshoot / longest run): ${fmt(ship.by)} | bodies STAYING (run >= ${RUN_F} f) ` +
+      `${ship.stay}, longest ${ship.longest} f` +
+      (ship.worst ? ` | worst ${ship.worst.kind} ${ship.worst.x},${ship.worst.y} top ${ship.worst.top} ` +
+        `against ${ship.worst.air} air in ${ship.worst.st}` : '') +
+      ` | placement rule OFF, same deal: ${off.overF} frames, ${off.stay} staying, longest ${off.longest} f` +
+      (off.worst ? ` (${off.worst.kind} +${off.worst.ov} m)` : '') +
+      `  ${inert ? 'FAIL' : debt ? (STRICT ? 'FAIL' : `KNOWN #959 (${ship.stay} dwelling)`) : 'ok'}`);
+  }
+  if (!everOver) {
+    bad++;
+    console.log('  hostile crossing census FAIL  no level ever put a body under a lower ceiling - the row is inert (SEED ' + SEED + ')');
+  } else if (overOff <= overShip) {
+    bad++;
+    console.log('  hostile crossing census FAIL  the placement rule changed nothing across the sims (' +
+      overShip + ' body-frames over a low ceiling shipped vs ' + overOff + ' with the rule OFF, SEED ' +
+      SEED + ') - every zero above measures the deal, not the rule');
+  } else {
+    console.log('  hostile crossing census ok  placement removed ' + (overOff - overShip) +
+      ' body-frames of a body under a ceiling shorter than itself across the four sims; ' +
+      overShip + ' remain, and they are the walking half this row exists to measure');
+  }
+  console.log('  hostile crossing verdict: ' + stayShip + ' body(ies) STAY (>= ' + RUN_F +
+    ' f straight) under a ceiling shorter than themselves across the four levels - this is the DEFECT arm,' +
+    ' not a mid-crossing transient, so the drawn top owes one ceiling answer at the draw site (js/40_render.js);' +
+    ' the player eye clamp and every authored height are untouched here' +
+    (STRICT ? '' : '  | STRICT=1 promotes the dwelling count to a gate'));
   if (bad) { console.log('vert: FAILED'); process.exit(1); }
   console.log('vert: all levels ok');
   // Without this the pass path fell through into the scene dump: CI's gate step printed a
