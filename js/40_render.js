@@ -1264,6 +1264,29 @@ let GJIT = 1, GLRP = 1, GNDAX = 1, AXMIN = 1, GLC = null, GNDFT = 1, GNDRO = 1, 
    exactly parallel to a sheet - where the fetch is answering for an infinite strip of it - cannot fall
    through the bottom of the chain into the mean. */
 let WTAX = 1, WTAXMIN = 0.06;
+/* #1042 THE FETCH HAS TWO AXES AND THE MIP IS CHOSEN ON THE WIDER ONE. `WTAX` prices the along-face
+   axis into `spanPx`, and the fetch's tap pair straddles it; measured at ABATOIR CORE's two arrival
+   seats that term is LIVE (turning it off moves the bytes) and NOT the carrier of what the eye reads:
+   the near faces stay a comb of vertical strings with it gone, and `WTAXMIN` widened 0.06 -> 0.004 is
+   byte-identical there. Attributed with two more arms at the same seats: a flat wall texel removes the
+   strings entirely (so the wall row loop's fetch writes them, not the grit relief, the accent or the
+   seam), and forcing the sheet's deepest mip removes them too. What the ladder is given is the
+   perpendicular footprint divided by an ANGLE, `spanPx = hpx * g`; what the fetch needs is the mip
+   whose texel is at least as wide as the strip one screen column walks ALONG the sheet, and the
+   ladder's own thresholds sit above that requirement everywhere (`spanPx < 0.6 * tex.h` arms mip 1
+   where the along axis needs it at `spanPx < tex.h / 2`), so a grazing near face keeps a mip that
+   reads one texel per column while the column walks several - one bright or dark string per column,
+   constant down the face, because `u` is constant down a column.
+   `WTAXW` takes the max of the two axes in the units the fetch works in: with `mh0` the sheet's own
+   height, the along-face footprint is `aT = mh0 / (hpx * g)` texels per screen column and the mip
+   must be at least `ceil(log2(aT))` deep. Where `aT <= 1` - a face-on wall, and any wall seen from
+   further back than the sheet's own scale - the term runs no arithmetic and those columns are main's
+   bytes, which is the A/B and the guard, not a threshold tuned to the two seats. A FLAT LEVEL IS NOT
+   SUCH A CASE and the record says so: `flatparity`'s PARITY bytes re-key on all four levels, bands
+   flattened away or not, because a level with no altitude still has near faces that walk several
+   texels of their own sheet per screen column.
+   `WTAXW = 0` is the selection main ships, and it combs. */
+let WTAXW = 1;
 /* #375 the ROW copy's half of the off-map light rule, on its own switch so a probe can build the
    one-copy arm: GNDOF is the rule in both copies, GNDOFR=0 with GNDOF=1 is the build PR #453 shipped -
    groundPixel sampling the field, castGround's off-map crossing branch still paying bare ambient. */
@@ -5193,7 +5216,15 @@ function castWalls(flash, fcR, fcG, fcB) {
         wG = (wdn < 0 ? -wdn : wdn) * wK;
         if (wG < 1) { const wg = wG < WTAXMIN ? WTAXMIN : wG; spanPx = hpx * wg; }
       }
-      const mk = spanPx < tex.h * 0.6 ? (spanPx < tex.h * 0.3 ? (spanPx < tex.h * 0.15 ? 3 : 2) : 1) : 0;
+      let mk = spanPx < tex.h * 0.6 ? (spanPx < tex.h * 0.3 ? (spanPx < tex.h * 0.15 ? 3 : 2) : 1) : 0;
+      /* #1042: the along-face axis, in texels of THIS sheet per screen column, and the mip it needs.
+         `wG` is unclamped here on purpose - the floor exists to stop the LADDER walking off the end of
+         the sheet on a face that is nearly parallel to the ray, but the fetch still walks the real
+         strip, and it is exactly those faces that comb. The depth is capped by the chain itself. */
+      if (WTAXW && wG < 1) {
+        const aT = tex.h / (hpx * wG);
+        if (aT > 1) { let d = Math.ceil(Math.log2(aT)); const cap = tex.mips.length - 1; if (d > cap) d = cap; if (d > mk) mk = d; }
+      }
       const m = tex.mips[Math.min(mk, tex.mips.length - 1)];
       /* Crossfade into the next mip instead of switching at a threshold, so the mip
        * boundary stops being a visible seam at grazing angles. */
