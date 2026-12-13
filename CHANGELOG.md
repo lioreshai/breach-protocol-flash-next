@@ -1,5 +1,65 @@
 # Changelog
 
+## [v1.4.48] - 2026-12-13
+
+### Fixed
+
+- **A hostile off to one side leaves your vision instead of tearing across the edge of it** (#983, PR #1059). A body
+  standing beside you — ninety degrees off the direction you are facing — used to reach the rasterizer with screen
+  coordinates in the millions, because the check that keeps off-screen bodies out of the frame tested one point, his
+  centre, and a centre that sits exactly on your view plane projects to nowhere. The near-plane clip then turned one
+  face of him into a sheet of paint dragged down the side of the buffer: at RING TRANSPORT's arrival seat that was a
+  violet mass welded to the left edge of every frame. Each body is now bounded by the interval his own model can put
+  a pixel in, which costs four divides per body per frame and nothing per pixel. That mass is gone, and the rooms and
+  the other bodies in them are unchanged: RING TRANSPORT's two arrival frame records re-key while their frame means
+  hold to the tenth, which is pixels moving, not light. What is still on screen at the edge of your vision is his
+  contact shadow, and #983 stays open for that.
+
+### Changed
+
+- **A wall you walk alongside reads as one surface instead of a fence of strings** (#1042, PR #1052). Walk up to a
+  wall in ABATOIR CORE and look along it — the long lip face of a sunken bay, the wall beside a corridor. It used to
+  comb into a dense row of bright and dark vertical strings a few pixels apart running the whole length of the nearest
+  face. The cause was the texture level the wall fetch reads: it was chosen from how wide a wall looks across your
+  view, and never from how far one screen column slides along the surface. On a near face seen at a shallow angle the
+  column walks several texels of the sheet while reading one of them, so every column contributed one stripe and the
+  stripes lined up into a fence. The fetch now takes the coarser of the two axes, so a grazing near face reads a sheet
+  that is actually resolved. Faces seen face-on, and any wall further away than the sheet's own scale, run the old
+  path and draw exactly what they drew before. This changes the nearest faces at all four sectors' arrival views; the
+  frame means hold to the tenth, because the strings were evened out rather than brightened.
+
+- **Rooms that used to ship with every upper wall bare now carry a wall fitting** (#860, PR #875). The generator
+  carves rooms out of rock that later passes open up again, so on a great many deals a room's own recorded bounds
+  contain no wall cell at all — and the wall-lamp pass had nothing to hang. Measured over twelve seeded deals per
+  sector, ARCHIVE SUBLEVEL placed no wall fitting at all in 7 of 12 deals and RING TRANSPORT in 6 of 12; those deals
+  shipped a lit deck, a band of unlit wall, and a lid. A room that furnishes nothing from its own bounds is now asked
+  once more against the wall two cells outside them, under the same span bar, the same shoulder-height law and the
+  same one-fitting-per-room claim. Fittings per deal go from 1.42 to 2.25 on ARCHIVE SUBLEVEL and 1.67 to 2.17 on RING
+  TRANSPORT, and ABATOIR CORE's worst deal rises from 1 fitting to 2 — the bare-deal class, closed on that sector.
+  Rooms that furnish themselves draw the same picture byte for byte.
+
+- **The wall inside the view you are shown when a sector starts can now hold the light** (#860, PRs #1060, #1061).
+  The wall lamp pass used to answer only the face you are pointed at, and at an arrival seat that face is usually the
+  side of a raised deck, which the fitting's own bars correctly refuse. The pass now marches the fan of rays the
+  renderer actually casts across the frame you are given and mounts one sconce on the nearest solid face inside it that
+  clears the shipped bars, and only when nothing in that view already carries a wall source. On the deals it reaches —
+  three of the forty-eight sampled — the room you wake in has a light standing on the wall off to one side with its
+  band of paint lit beneath it, instead of light from floor posts and a pendant alone. No prop, lamp, enemy, spawn seat
+  or roll moves, and a deal whose view already shows a fitting is unchanged. A build that quietly stops asking the
+  wall for that light now fails `exposure` by name rather than staying green (#860, PR #1061).
+
+### Still open
+
+- On deals whose arrival view is the side of a slab, nothing new appears. Measured: reaching the faces past that lip
+  triples the solid surfaces inside the frame and places zero extra fittings, because they are corridor and bay walls
+  with a metre of span — a sconce there would be a second floor lamp at hip height. That class needs a face law, not
+  a wider reach (#860).
+- ARCHIVE SUBLEVEL and RING TRANSPORT still deal rooms that furnish no wall light at all (#860).
+- A hostile's contact shadow is still drawn at the very edge of your vision (#983), and looking along a dark deck
+  still combs it into strings (#952).
+- The room you wake in still has no jambs around its opening, so the doorway you step through reads as a gap rather
+  than a way through (#631, in rework).
+
 ## [v1.4.47] - 2026-12-12
 
 ### Changed
