@@ -2894,22 +2894,131 @@ function placeWallLamps(cfgL) {
     }
     got += n;
   }
-  function mountSconce(ax, ay, d) {
-    const wx = ax + DIRX[d], wy = ay + DIRY[d];
-    const k = (wy * N + wx) * 4 + d;
-    if (!isWall(wx, wy) || WFIX_USED[k]) return false;
-    const fl = floorAt(ax + 0.5, ay + 0.5), cz = ceilAt(ax + 0.5, ay + 0.5);
-    const z0 = faceZ0(ax, ay, d), span = cz - z0;
-    if (!(span > WF_MIN_SPAN)) return false;
-    const z = Math.min(z0 + span * FIX_SPAN.SCONCE[0], cz - 0.3);
-    if (z - fl < WF_MIN_ABOVE) return false;         // it would sit IN the floor lamp's pool, not above it
-    WFIX_USED[k] = 1;
-    addWFix(WFIX.SCONCE, wx, wy, DIRX[d] !== 0 ? 0 : 1, DIRX[d] !== 0 ? ay + 0.5 : ax + 0.5,
-      z, Math.max(0.06, span * FIX_SPAN.SCONCE[1] * 0.5), 0.30, FIX_DEP.SCONCE);
-    LIGHTS.push({ x: ax + 0.5 + DIRX[d] * 0.32, y: ay + 0.5 + DIRY[d] * 0.32, z: z, band: fl,
-      r: WF_R, str: WF_STR, col: cfgL.lampCol, stat: 1, wfix: 1 });
-    return true;
+  function mountSconce(ax, ay, d) { return mountSconceFace(cfgL, ax, ay, d) !== false; }
+}
+
+/* ONE MOUNT, ONE ARITHMETIC (#860 take seven). `placeWallLamps` and the arrival FAN below ask the same
+   question of the same face - is there a band above the floor lamp's pool to hang a lens on - and a
+   second copy of the span/height arithmetic is the AGENTS' own warning: change one copy and you have
+   silently changed the other. So the bars live here once. It returns the lens height `z` on success and
+   `false` on refusal; `why`, when handed an object, is told WHICH bar refused (the census the acceptance
+   asks for is only honest if it names the bar, not the outcome); `dry` asks the question without
+   claiming the face or writing a DECOR entry, which is what lets the fan test sight lines BEFORE the
+   face is committed. The shipped `placeWallLamps` path passes neither and gets byte-identical behaviour. */
+function mountSconceFace(cfgL, ax, ay, d, why, dry) {
+  const N = MAP.w, cell = MAP.cell;
+  const wx = ax + DIRX[d], wy = ay + DIRY[d];
+  if (!(wx >= 0 && wy >= 0 && wx < N && wy < N && cell[wy * N + wx] !== 0)) {
+    if (why) why.refuse = 'not a wall'; return false;
   }
+  const k = (wy * N + wx) * 4 + d;
+  if (!WFIX_USED) return false;                      // the claim table is built by placeWallLamps
+  if (WFIX_USED[k]) {
+    if (why) why.refuse = WFIX_USED[k] === 2 ? 'a sconce is already on it' : 'face already dressed';
+    return false;
+  }
+  const fl = floorAt(ax + 0.5, ay + 0.5), cz = ceilAt(ax + 0.5, ay + 0.5);
+  const z0 = faceZ0(ax, ay, d), span = cz - z0;
+  if (!(span > WF_MIN_SPAN)) { if (why) why.refuse = 'span under ' + WF_MIN_SPAN.toFixed(1) + ' m'; return false; }
+  const z = Math.min(z0 + span * FIX_SPAN.SCONCE[0], cz - 0.3);
+  if (z - fl < WF_MIN_ABOVE) {                        // it would sit IN the floor lamp's pool, not above it
+    if (why) why.refuse = 'lens under ' + WF_MIN_ABOVE.toFixed(1) + ' m up'; return false;
+  }
+  if (dry) return z;
+  WFIX_USED[k] = 1;
+  addWFix(WFIX.SCONCE, wx, wy, DIRX[d] !== 0 ? 0 : 1, DIRX[d] !== 0 ? ay + 0.5 : ax + 0.5,
+    z, Math.max(0.06, span * FIX_SPAN.SCONCE[1] * 0.5), 0.30, FIX_DEP.SCONCE);
+  LIGHTS.push({ x: ax + 0.5 + DIRX[d] * 0.32, y: ay + 0.5 + DIRY[d] * 0.32, z: z, band: fl,
+    r: WF_R, str: WF_STR, col: cfgL.lampCol, stat: 1, wfix: 1 });
+  return z;
+}
+
+/* THE FAN THE RENDERER ACTUALLY CASTS, NOT THE NOSE (#860 take seven, the pm ruling of 2026-12-12).
+   Pass 4 of `placeWallFixtures` answers the wall the dealt bearing falls on and the two axis sight lines
+   nearest it - at most three sight lines for a frame that is 71.7 degrees wide (plane 0.72,
+   js/00_core.js:208). Measured over the deals this probe deals (issue #860, the seat census): on three
+   of the four sectors that bearing stops at a blocked uphill crossing, so the face filling the arrival
+   frame is a deck lip - one band of slab side, 1.00 m of face - and the light-carrying kind is refused by
+   its own geometry there, while a solid furnished wall sits inside the same picture 13-36 degrees off the
+   centre line and nothing ever asks it. So march the FAN: the bearing plus rays at `WF_FAN_STRIDE` out to
+   the frame's own edge, each answered where the EYE stops (a solid cell, or a blocked uphill crossing - a
+   lip is refused, not walked over, which is pass 3c's own `dropFace` and take eight's lesson), and mount
+   ONE sconce on the nearest face inside the frame that clears the shipped bars.
+   Three things keep this inside the shipped model. (1) Nothing is relaxed: `WF_MIN_SPAN`, `WF_MIN_ABOVE`,
+   the `WFIX_USED` face claim, `FIX_VIS_MAX`, `FIX_SEAT_MIN` and the lip refusal are the pass-4 rules with
+   their shipped values, read through `mountSconceFace` so there is one copy of them. (2) A deal whose
+   arrival arc ALREADY shows a wall-mounted source places nothing and stays byte-for-byte main's - the
+   class already places 2.2-4.0 fittings a deal, so this pass is a rescue for the bare frames, not a second
+   lighting system. (3) No RNG is drawn and no cell or height is written, so no roll, prop, lamp, body or
+   light downstream of it moves (#96). It runs BEFORE the splat loop because its source has to bake into
+   MAP.light like a lamp, and AFTER the deck give-back and the deck top-up, which are the last writers of
+   the heights it measures (#959). Its bearing is `seatFacing`, the same pure call `P.ang` is assigned
+   from: the only lines between the two call sites splat and smooth the lightmap, and neither a cell nor a
+   prop changes, so the fan is pointed down the frame the player is actually shown. */
+let seatFanEnabled = true;                  // `false` is main's deal byte for byte: the A/B switch
+const WF_FAN_STRIDE = 0.1396;               // 8 degrees: 11 rays across a 71.7-degree frame
+function placeSeatFan(cfgL, seat) {
+  const N = MAP.w, cell = MAP.cell;
+  const isOpen = (x, y) => x > 0 && y > 0 && x < N - 1 && y < N - 1 && cell[y * N + x] === 0;
+  const isWall = (x, y) => x >= 0 && y >= 0 && x < N && y < N && cell[y * N + x] !== 0;
+  const cens = { rays: 0, got: 0, already: 0, reason: '' };
+  MAP.seatFan = cens;
+  if (!seatFanEnabled || !wallFixEnabled() || !ceilFixEnabled() || !WFIX_USED || !seat) return 0;
+  const sx = seat[0] | 0, sy = seat[1] | 0;
+  const a0 = seatFacing(seat[0], seat[1], cfgL.seatAng);
+  const half = Math.atan(cfg.plane);
+  const eyeZ = floorAt(seat[0], seat[1]) + cfg.eye;
+  /* The march of pass 4 with its own stops returned: where the eye stops, on what, and how far out. */
+  const marchFan = (a1) => {
+    const ex = sx + 0.5, ey = sy + 0.5, dx = Math.cos(a1), dy = Math.sin(a1);
+    let cx = sx, cy = sy;
+    const ux = Math.abs(dx) < 1e-9 ? Infinity : Math.abs(1 / dx);
+    const uy = Math.abs(dy) < 1e-9 ? Infinity : Math.abs(1 / dy);
+    let tx = dx > 0 ? (cx + 1 - ex) / dx : dx < 0 ? (cx - ex) / dx : Infinity;
+    let ty = dy > 0 ? (cy + 1 - ey) / dy : dy < 0 ? (cy - ey) / dy : Infinity;
+    for (let step = 0; step < 4 * FIX_VIS_MAX; step++) {
+      let d, ax, ay, nx, ny;
+      if (tx < ty) { d = dx > 0 ? 0 : 2; ax = cx; ay = cy; nx = cx + DIRX[d]; ny = cy; tx += ux; cx = nx; }
+      else { d = dy > 0 ? 1 : 3; ax = cx; ay = cy; nx = cx; ny = cy + DIRY[d]; ty += uy; cy = ny; }
+      const rad = Math.max(Math.abs(nx - sx), Math.abs(ny - sy));
+      if (rad > FIX_VIS_MAX) return { kind: 'far', ax, ay, d, rad };
+      if (isWall(nx, ny)) return { kind: 'wall', ax, ay, d, rad };
+      if (!isOpen(nx, ny)) return { kind: 'off', ax, ay, d, rad };
+      const kf = (ny * N + nx) * 4 + d, kn = (ay * N + ax) * 4 + (d ^ 2);
+      if (WFIX_USED[kf] || WFIX_USED[kn]) return { kind: 'sconce', ax, ay, d, rad };
+      const wx = ax + DIRX[d], wy = ay + DIRY[d];
+      if (isOpen(ax, ay) && isOpen(wx, wy) && MAP.fz[wy * N + wx] - MAP.fz[ay * N + ax] > 1 &&
+          !linkedClimb(MAP.vb, MAP.feat, ay * N + ax, wy * N + wx, d))
+        return { kind: 'lip', ax, ay, d, rad };
+    }
+    return { kind: 'far', ax: sx, ay: sy, d: 0, rad: FIX_VIS_MAX };
+  };
+  const offs = [0];
+  for (let k = 1; k * WF_FAN_STRIDE < half; k++) { offs.push(k * WF_FAN_STRIDE); offs.push(-k * WF_FAN_STRIDE); }
+  offs.push(half, -half);
+  const stops = [];
+  for (const o of offs) {
+    const st = marchFan(a0 + o);
+    st.off = o; cens.rays++;
+    if (st.kind === 'sconce') { cens.already = 1; continue; }   // this arc is furnished: leave the deal alone
+    if (st.kind === 'wall' && st.rad >= FIX_SEAT_MIN) stops.push(st);
+    else if (st.rad < FIX_SEAT_MIN) cens.reason += (cens.reason ? ', ' : '') + 'wall nearer than ' + FIX_SEAT_MIN + ' m';
+    else if (st.kind === 'lip') cens.reason += (cens.reason ? ', ' : '') + 'a deck lip at ' + st.rad.toFixed(0) + ' m';
+    else cens.reason += (cens.reason ? ', ' : '') + 'nothing solid within ' + FIX_VIS_MAX + ' m';
+  }
+  if (cens.already) { cens.reason = 'a wall fitting is already in the arc'; return 0; }
+  stops.sort((p, q) => p.rad - q.rad || Math.abs(p.off) - Math.abs(q.off));
+  for (const st of stops) {
+    const why = {};
+    const z = mountSconceFace(cfgL, st.ax, st.ay, st.d, why, true);
+    if (z === false) { cens.reason += (cens.reason ? ', ' : '') + why.refuse + ' at ' + st.rad.toFixed(0) + ' m'; continue; }
+    // A face the dealt eye cannot reach is not in the frame, and a fitting on it is furniture behind a wall.
+    if (!losZ(seat[0], seat[1], eyeZ, st.ax + 0.5 + DIRX[st.d] * 0.32, st.ay + 0.5 + DIRY[st.d] * 0.32, z)) {
+      cens.reason += (cens.reason ? ', ' : '') + 'hidden at ' + st.rad.toFixed(0) + ' m'; continue;
+    }
+    if (mountSconceFace(cfgL, st.ax, st.ay, st.d) !== false) { cens.got = 1; cens.reason = ''; return 1; }
+  }
+  return 0;
 }
 
 function placeWallFixtures(cfgL, seat, ang) {
@@ -4273,6 +4382,7 @@ function buildAuthored(li) {
   // goes in as well, so the entry room is guaranteed a fitting above it (see pass 0).
   placeCeilFixtures(cfgL, sx + 0.5, sy + 0.5);
   placeWallLamps(cfgL);                         // #860: and a fitting on the wall, before the same splat
+  placeSeatFan(cfgL, nearestOpen(sx + 0.5, sy + 0.5));   // #860 take seven: the authored finale's own frame
   for (const L of LIGHTS) splatLight(L, L.str);
   kneeLampField();                              // #408: the authored pool's PEAK, its radius untouched
   floorLampField();                             // #199: and its TROUGH, in the authored plan too
@@ -5623,6 +5733,8 @@ function genLevel(li) {
        splat bakes it - see lightUnauthoredDecks. Order is the whole design: running it before the
        give-back would make a lamp change the deal's geometry. */
     lightUnauthoredDecks(cfgL, seat);
+    // #860 take seven: the wall INSIDE the arrival frame, in front of the same splat (see placeSeatFan).
+    placeSeatFan(cfgL, seat);
     /* #959: THE BODIES FIT THE GRID AS FINISHED. Run HERE, after the overlook pairing and the deck
        light pass and before the splat bakes the lightmap: those two passes are the last writers of
        `fz`/`cz` on a dealt level, so asking the fit question at the spawn loop alone leaves a body
