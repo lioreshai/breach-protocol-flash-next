@@ -2961,7 +2961,13 @@ function placeSeatFan(cfgL, seat) {
   const N = MAP.w, cell = MAP.cell;
   const isOpen = (x, y) => x > 0 && y > 0 && x < N - 1 && y < N - 1 && cell[y * N + x] === 0;
   const isWall = (x, y) => x >= 0 && y >= 0 && x < N && y < N && cell[y * N + x] !== 0;
-  const cens = { rays: 0, got: 0, already: 0, reason: '' };
+  /* `bars` is the refusal CENSUS the acceptance asks for, counted per RAY the fan marched, and
+     `declined` names the bar that refused the NEAREST eligible face - the one the frame actually
+     offers. A probe needs both: `got: 0` alone cannot tell "the frame is a deck lip" from "the pass
+     forgot to run", and those are different sentences about a room (#860, and AGENTS' vacuity rule).
+     The two fields are census only: they write no cell, no height and no source. */
+  const cens = { rays: 0, got: 0, already: 0, reason: '', at: null,
+    bars: { wall: 0, lip: 0, far: 0, near: 0, sconce: 0 }, declined: '' };
   MAP.seatFan = cens;
   if (!seatFanEnabled || !wallFixEnabled() || !ceilFixEnabled() || !WFIX_USED || !seat) return 0;
   const sx = seat[0] | 0, sy = seat[1] | 0;
@@ -3000,23 +3006,34 @@ function placeSeatFan(cfgL, seat) {
   for (const o of offs) {
     const st = marchFan(a0 + o);
     st.off = o; cens.rays++;
-    if (st.kind === 'sconce') { cens.already = 1; continue; }   // this arc is furnished: leave the deal alone
-    if (st.kind === 'wall' && st.rad >= FIX_SEAT_MIN) stops.push(st);
-    else if (st.rad < FIX_SEAT_MIN) cens.reason += (cens.reason ? ', ' : '') + 'wall nearer than ' + FIX_SEAT_MIN + ' m';
-    else if (st.kind === 'lip') cens.reason += (cens.reason ? ', ' : '') + 'a deck lip at ' + st.rad.toFixed(0) + ' m';
-    else cens.reason += (cens.reason ? ', ' : '') + 'nothing solid within ' + FIX_VIS_MAX + ' m';
+    if (st.kind === 'sconce') { cens.already = 1; cens.bars.sconce++; continue; }  // arc furnished: leave it alone
+    if (st.kind === 'wall' && st.rad >= FIX_SEAT_MIN) { stops.push(st); cens.bars.wall++; }
+    else if (st.rad < FIX_SEAT_MIN) { cens.reason += (cens.reason ? ', ' : '') + 'wall nearer than ' + FIX_SEAT_MIN + ' m'; cens.bars.near++; }
+    else if (st.kind === 'lip') { cens.reason += (cens.reason ? ', ' : '') + 'a deck lip at ' + st.rad.toFixed(0) + ' m'; cens.bars.lip++; }
+    else { cens.reason += (cens.reason ? ', ' : '') + 'nothing solid within ' + FIX_VIS_MAX + ' m'; cens.bars.far++; }
   }
   if (cens.already) { cens.reason = 'a wall fitting is already in the arc'; return 0; }
   stops.sort((p, q) => p.rad - q.rad || Math.abs(p.off) - Math.abs(q.off));
   for (const st of stops) {
     const why = {};
     const z = mountSconceFace(cfgL, st.ax, st.ay, st.d, why, true);
-    if (z === false) { cens.reason += (cens.reason ? ', ' : '') + why.refuse + ' at ' + st.rad.toFixed(0) + ' m'; continue; }
+    if (z === false) {
+      cens.reason += (cens.reason ? ', ' : '') + why.refuse + ' at ' + st.rad.toFixed(0) + ' m';
+      if (!cens.declined) cens.declined = why.refuse;
+      continue;
+    }
     // A face the dealt eye cannot reach is not in the frame, and a fitting on it is furniture behind a wall.
     if (!losZ(seat[0], seat[1], eyeZ, st.ax + 0.5 + DIRX[st.d] * 0.32, st.ay + 0.5 + DIRY[st.d] * 0.32, z)) {
-      cens.reason += (cens.reason ? ', ' : '') + 'hidden at ' + st.rad.toFixed(0) + ' m'; continue;
+      cens.reason += (cens.reason ? ', ' : '') + 'hidden at ' + st.rad.toFixed(0) + ' m';
+      if (!cens.declined) cens.declined = 'out of sight';
+      continue;
     }
-    if (mountSconceFace(cfgL, st.ax, st.ay, st.d) !== false) { cens.got = 1; cens.reason = ''; return 1; }
+    if (mountSconceFace(cfgL, st.ax, st.ay, st.d) !== false) {
+      cens.got = 1; cens.reason = '';
+      cens.at = { x: st.ax + 0.5 + DIRX[st.d] * 0.32, y: st.ay + 0.5 + DIRY[st.d] * 0.32, z: z,
+        band: floorAt(st.ax + 0.5, st.ay + 0.5), rad: st.rad };
+      return 1;
+    }
   }
   return 0;
 }

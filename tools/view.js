@@ -10708,11 +10708,20 @@ const EXPO_MED = refRecord('exposure', 'MEDIAN', 'num', [76, 76, 69, 93])   /* #
      in this tolerance. */
   const WALL_MIN = [1.4, 1.6, 3.4, 4.0];   // MEAN wall sources per deal, measured on THIS tree over the 12 seeded deals (17 / 20 / 42 / 48 sources over 12 deals)
   const WALL_BURY_MAX = [0, 1, 1, 0];      // measured baseline of the BURIED count, see the row
+  /* #860 take eight: the floor the arrival-fan row reads. It is a count of deals that BOTH gained a
+     sconce inside the delivered picture AND brightened the band under it against the shipped switch-off
+     arm, measured over the 12 seeded deals per sector at this head (L0 2, L1 0, L2 1, L3 0 - L3 is the
+     authored sector, whose one seat marches a frame of deck lip and is refused). It is a FLOOR, not a
+     ceiling, so the fan placing more furnished frames cannot redden it, and it is not a threshold
+     widened to buy a pass: at 0 it would be vacuous on three of four sectors, which is why the row's
+     first clause is the census's own ray count and not this number. */
+  const FAN_LIT_MIN = [1, 0, 1, 0];
   const covAgg = [];
   if (COV_ROLLS > 0) for (let lv = 0; lv < N; lv++) {
     const A = { deals: 0, big: 0, bigDark: 0, bigNoStand: 0, allDark: 0, cells: 0, dark: 0, smallCells: 0, smallDark: 0,
       lamps: 0, fixes: 0, deck: 0, wall: 0, wallMin: Infinity, wallBury: 0, wallOffAt: undefined, wallOff: 0,
-      fanGot: 0, fanAlready: 0,
+      fanGot: 0, fanAlready: 0, fanRays: 0, fanQuiet: 0, fanUnnamed: 0, fanLit: 0, fanDark: 0,
+      fanBars: {}, fanDeclines: 0, fanGain: 0,
       deckOff: 0, deckPopMax: 0, deckMaxDeal: 0, deckOffAt: undefined,
       gap: Infinity, gapReserve: Infinity, bands: 0, worstBand: '', darkBands: [], standBands: [], allDarkBands: [] };
     for (let r = 0; r < COV_ROLLS; r++) {
@@ -10885,8 +10894,54 @@ const EXPO_MED = refRecord('exposure', 'MEDIAN', 'num', [76, 76, 69, 93])   /* #
       /* #860 take seven: the arrival-fan census. `got` is the fitting this deal's own arrival frame gained,
          `already` says the arc was furnished before this pass ran (the deal is then byte-for-byte main's),
          and `reason` names the BAR that refused every face inside the frame when nothing was placed. */
+      /* #860 take eight: the FAN'S OWN ROW, so that the arrival frame's wall light is a GATE and not a
+         print. Take seven shipped `placeSeatFan` with its census reachable only behind `WFC=1`, which is
+         the shape AGENTS names as untrustworthy: with the pass switched off the row read zero and stayed
+         green. Three clauses, all read off the deal:
+           (i) RAN - `rays` is written by `placeSeatFan` itself, so `rays === 0` means the march did not
+               run at all (that is what `seatFanEnabled = false` does). A pass that asked nothing is a
+               FAILURE, not a quiet sector (the #199 vacuity rule).
+          (ii) NAMED - every deal that placed nothing and found no fitting already must carry the bar
+               that refused it (`reason`). "no sconce" and "no sconce, because the frame is a deck lip"
+               are different sentences about a room and only the second is a result.
+         (iii) PAID - where a sconce IS placed, the same seed is dealt a second time with the shipped
+               `seatFanEnabled = false` and the light delivered to the band under the lens is compared.
+               This is the switch-off arm in ONE tree: a fitting that adds no light is the #199/#204
+               invisible source, and a fitting that adds light but was never placed cannot get here at
+               all. The off-arm is main's deal byte for byte (the pass draws no RNG), so the delta is the
+               sconce and nothing else. It costs one extra deal per PLACED fitting - three in 48 at this
+               head - because the arm only exists where there is a fitting to switch off. */
       S.fanGot += (c.wfan && c.wfan.got) || 0;
       S.fanAlready += (c.wfan && c.wfan.already) || 0;
+      S.fanRays += (c.wfan && c.wfan.rays) || 0;
+      if (!c.wfan || !c.wfan.rays) S.fanQuiet++;
+      else if (!c.wfan.got && !c.wfan.already && !c.wfan.reason) S.fanUnnamed++;
+      if (c.wfan && c.wfan.bars) for (const k in c.wfan.bars) S.fanBars[k] = (S.fanBars[k] || 0) + c.wfan.bars[k];
+      if (c.wfan && !c.wfan.got && !c.wfan.already) S.fanDeclines++;
+      if (c.wfan && c.wfan.got && c.wfan.at) {
+        const at = c.wfan.at;
+        const litOn = run(`(()=>{ const N = MAP.w, out = [];
+          for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) {
+            const i = y * N + x; if (MAP.cell[i]) continue;
+            if (Math.abs(MAP.fz[i] * ZQ - ${at.band}) > ZQ + 1e-9) continue;      // the kernel's own band test
+            if (Math.hypot(x + 0.5 - ${at.x}, y + 0.5 - ${at.y}) > 3.0) continue;  // under the lens, not across the room
+            out.push(MAP.light[i]); }
+          return out; })()`);
+        seedRng(1000 + lv * 97 + r * 13);
+        run('seatFanEnabled = false;');
+        run(`startLevel(${lv}, true);`);
+        const sumOff = run(`(()=>{ const N = MAP.w; let s = 0;
+          for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) {
+            const i = y * N + x; if (MAP.cell[i]) continue;
+            if (Math.abs(MAP.fz[i] * ZQ - ${at.band}) > ZQ + 1e-9) continue;
+            if (Math.hypot(x + 0.5 - ${at.x}, y + 0.5 - ${at.y}) > 3.0) continue;
+            s += MAP.light[i]; }
+          return s; })()`);
+        run('seatFanEnabled = true;');
+        let sumOn = 0; for (const v of litOn) sumOn += v;
+        S.fanGain += sumOn - sumOff;
+        if (sumOn > sumOff + 0.02) S.fanLit++; else S.fanDark++;
+      }
       if (process.env.WFC) console.log('WFC L' + lv + ' roll ' + r + '  got ' + ((c.wfan && c.wfan.got) || 0) +
         '  already ' + ((c.wfan && c.wfan.already) || 0) + '  rays ' + ((c.wfan && c.wfan.rays) || 0) +
         '  ' + ((c.wfan && c.wfan.reason) || ''));
@@ -11017,6 +11072,28 @@ const EXPO_MED = refRecord('exposure', 'MEDIAN', 'num', [76, 76, 69, 93])   /* #
       + ' none fails this row by name whatever the lightmap did. Separate count, same loop: ' + A.wallBury +
       ' of them whose own cell a LATER cell write (the room-partition wall at js/20_level.js:5688, which'
       + ' runs after the splat) turned solid - a stated debt at the measured baseline ' + WALL_BURY_MAX[lv] + ', not an allowance for more.');
+  }
+  /* #860 take eight: the row that makes the arrival fan a GATE. It is the acceptance's own falsifier -
+     "the row must fail with the pass disabled" - which take seven left as a `WFC=1` print. Read in the
+     same 12 seeded deals per sector the coverage rows use, so it is the twelve-deal census criterion 2
+     asked for rather than the one dealt deal every earlier pass quoted. */
+  if (COV_ROLLS > 0) for (let lv = 0; lv < N; lv++) {
+    const A = covAgg[lv], deals = A.deals;
+    const barTxt = Object.keys(A.fanBars).sort((x, y) => A.fanBars[y] - A.fanBars[x])
+      .map(k => k + ' ' + A.fanBars[k]).join(', ') || 'no rays marched';
+    row('L' + lv + ' the wall inside the arrival frame is asked for a light',
+      A.fanQuiet === 0 && A.fanUnnamed === 0 && A.fanDark === 0 && A.fanLit >= FAN_LIT_MIN[lv],
+      A.fanGot + ' of ' + deals + ' deals gained a sconce ON THE WALL INSIDE THE ARRIVAL FRAME by marching the '
+      + (A.fanRays / deals).toFixed(1) + '-ray fan the renderer casts (bearing +-' + (Math.atan(0.72) * 180 / Math.PI).toFixed(1)
+      + ' degrees at an 8 degree stride), ' + A.fanAlready + ' were left alone because the arc already shows one, '
+      + A.fanDeclines + ' were refused. The rays, all ' + A.fanRays + ' of them over these deals, stopped on: '
+      + barTxt + '. The switch-off arm ran on ' + (A.fanLit + A.fanDark) + ' placed fitting(s) and delivered '
+      + A.fanGain.toFixed(2) + ' more light into the band under the lens with the ask ON than with '
+      + 'seatFanEnabled = false - ' + A.fanLit + ' fitting(s) brightened it, ' + A.fanDark
+      + ' did not, against a floor of ' + FAN_LIT_MIN[lv] + ' measured on this tree. A build that does not ask at '
+      + 'all prints rays 0 and fails clause one; a fitting that carries no light fails clause three; neither is '
+      + 'a zero that reads like a quiet sector.' + (A.fanQuiet ? ' (' + A.fanQuiet + ' deal(s) where the fan '
+      + 'marched NO ray at all - the pass did not run)' : ''));
   }
   row('the sampled frames are not vacuous',
     gpix > 0 && grand / gpix > 5 && grand / gpix < 250 && 100 * gdark / gpix < 80,
