@@ -6347,6 +6347,65 @@ if (MODE === 'sight') {
         barrels.forEach((p, k) => { p.dead = bWas[k]; if (!p.dead) p.boom = 0; });
         return o;
       })();
+      /* #1054 THE SAME OPEN AIR, SPELLED THE WAY A DROP WITH NO WAY BACK IS SPELLED. The guard arm above
+         asks a byte that means "you cannot walk off here" and rules it out of the blast's answer (#421).
+         This asks the other byte a tall drop can carry - EK_CLIFF, which means "there is no route BACK
+         up" - and it is the half of #953's law that never shipped: shockClear asked edgeStop, whose
+         stop set is WALK plus RAIL, at the BLAST's own floor, and at a tall edge that floor IS the
+         higher lip. Everything outside the set therefore cancelled the shock from the deck you are
+         standing on, and EK_CLIFF is the only tall kind outside it. A player sees one staircase carry a
+         blast and the next one swallow it, with the same open drop and nothing on screen saying why -
+         the byte records a TRAVERSAL fact, whether you can get back up, and pressure across air does not
+         care. So this arm takes one tall deck edge the deal already authored, blasts across it twice on
+         identical geometry - the byte as authored, then the byte spelled EK_CLIFF - and asks for ONE
+         number, and then asks the parked half unchanged: a blast from the band below still must not
+         reach a body on the deck above, because there the crossing is a riser FACE (that question is
+         #1054's parked half and smoke V4, and this row exists to keep it out of this change).
+         SABOTAGE: put the walk/rail-only stop set back in the shock's path - shockClear asking
+         edgeStop at the blast's floor, the byte this replaces - and hpCliff reads 100 here while
+         hpAuthored stays at its damage and every other blast row stays ok. Measured that way against
+         origin/main's js/ with this probe and JSDIR: cliff 100 vs authored 29.7, row red. */
+      out.cliff = (function () {
+        const o = {found: 0};
+        let hit = null;
+        for (let y = 1; y < MH - 2 && !hit; y++) for (let x = 1; x < MW - 2 && !hit; x++) {
+          const i = y * MW + x;
+          if (MAP.cell[i]) continue;
+          for (let d = 0; d < 4 && !hit; d++) {
+            const k = ekAt(x, y, d);
+            if (k !== EK_DROP && k !== EK_RAIL) continue;      // the deck's own side of a tall drop
+            const nx = x + DIRX[d], ny = y + DIRY[d];
+            if (nx < 0 || ny < 0 || nx >= MW || ny >= MH) continue;
+            const j = ny * MW + nx;
+            if (MAP.cell[j]) continue;                          // a wall column answers this, not the edge
+            if (MAP.fz[j] > MAP.fz[i] - 1) continue;            // and it has to FALL past one quantum
+            hit = {i: i, d: d, x: x, y: y, nx: nx, ny: ny, k: ekName(k),
+                   f0: MAP.fz[i] * ZQ, f1: MAP.fz[j] * ZQ};
+          }
+        }
+        if (!hit) return o;
+        o.found = 1; o.kindAt = hit.k; o.x = hit.x; o.y = hit.y; o.f0 = hit.f0; o.f1 = hit.f1;
+        const bx = hit.x + 0.5, by = hit.y + 0.5;                // the blast, on the deck it stands on
+        const tx = hit.nx + 0.5, ty = hit.ny + 0.5;              // the body, one cell out, on the band BELOW
+        const put = (x, y, hp) => { en.x = x; en.y = y; en.z = floorAt(x, y); en.state = 'idle';
+          en.alert = false; en.dead = false; en.vx = en.vy = 0; en.hp = hp; };
+        P.x = bx; P.y = by; P.z = floorAt(bx, by); P.hp = 0; P.deadT = 1;   // the player is out
+        const barrels = PROPS.filter(p => p.kind === 'barrel'), bWas = barrels.map(p => p.dead);
+        put(tx, ty, 100);
+        explode(bx, by, floorAt(bx, by) + 0.1, 3.2, 90, 0);
+        o.hpAuthored = +en.hp.toFixed(1);
+        const ei = (hit.i << 2) + hit.d, keep = MAP.ek[ei];
+        MAP.ek[ei] = EK_CLIFF;
+        put(tx, ty, 100);
+        explode(bx, by, floorAt(bx, by) + 0.1, 3.2, 90, 0);
+        o.hpCliff = +en.hp.toFixed(1);
+        MAP.ek[ei] = keep;
+        put(bx, by, 100);                                        // body back on the deck ABOVE
+        explode(tx, ty, floorAt(tx, ty) + 0.1, 3.2, 90, 0);      // blast from the band BELOW
+        o.hpUp = +en.hp.toFixed(1);
+        barrels.forEach((p, k) => { p.dead = bWas[k]; if (!p.dead) p.boom = 0; });
+        return o;
+      })();
       return out; })()`);
     if (PJ.skip) row(`L${li} arc and blast rows`, false, PJ.skip + ' - VACUOUS');
     else {
@@ -6378,6 +6437,21 @@ if (MODE === 'sight') {
         + 'arm above stays ok - which is the fork this row exists to close');
       else row(`L${li} an authored guard stops the feet and carries the arc and the shock`, false,
         'no EK_RAIL edge with a clear launch lane on this level - VACUOUS, the guard has no author here');
+      const c = PJ.cliff;
+      if (c.found) row(`L${li} a blast crosses an unguarded drop the way it crosses every other open edge`,
+        c.hpCliff < 100 && Math.abs(c.hpCliff - c.hpAuthored) < 0.05 && c.hpUp >= 100,
+        `tall deck edge at ${c.x},${c.y} (${ef2(c.f0)} -> ${ef2(c.f1)}, ${ef2(c.f0 - c.f1)} of open air, body one cell out): `
+        + `hp 100 -> ${c.hpAuthored} with the boundary spelled ${c.kindAt} and 100 -> ${c.hpCliff} spelled the EK_CLIFF a drop `
+        + `with no route back takes; blast from the band below, body on the deck above 100 -> ${c.hpUp}  `
+        + '| the byte says whether you can get BACK up, which is a traversal fact: from the deck you drop off there is nothing '
+        + 'between the two columns but air, so the shock goes where the guarded and walk-off edges above carry it (#953: a blast '
+        + 'crosses a floor change, a wall protects). The third term is the parked half held in place - a blast downstairs does '
+        + 'not reach the deck above, because that crossing is a riser FACE (smoke V4, KNOWN #105) - and the arc is asked by '
+        + '`edgeStop` at its own altitude, untouched by this  '
+        + '| SABOTAGE: the walk/rail-only stop set back in the shock\'s path (shockClear asking edgeStop at the blast\'s floor) '
+        + 'reads hpCliff 100 on this deal while hpAuthored and every other blast row stay ok');
+      else row(`L${li} a blast crosses an unguarded drop the way it crosses every other open edge`, false,
+        'no tall drop edge with a clear cell below it on this level - VACUOUS, the row has no geometry to ask');
     }
   }
   console.log(bad ? `SIGHT ${bad} FAILURES` : 'SIGHT ok - hit tests follow the body they hit');
