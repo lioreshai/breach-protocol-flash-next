@@ -2854,6 +2854,35 @@ const WF_STR = 0.5;                        // against a floor lamp's 1.05 and a 
 const WF_MIN_SPAN = 1.6;                   // metres of face: below this there is no band above the pool
 const WF_MIN_ABOVE = 1.5;                  // metres above its own deck the lens must sit: shoulder height
 const WF_FALLBACK = 2;                     // cells outside the room rect the second ask may reach
+/* THE SWEEP AND THE VANTAGE (#860 take ten). The centre march asks the faces the four AXIS LINES happen to
+   cross, and tests the sight line from ONE cell - the room's own middle. Measured over the same 12 seeded
+   deals per sector (issue #860, the take-nine census): a typical bare room offers `cand 3, qual 1`, while
+   inside the same `FIX_VIS_MAX` neighbourhood of that very room 36 faces clear the span bar and 35 clear the
+   shoulder-height bar - both shipped bars are passable SOMEWHERE within reach, and the march asks three
+   faces and gives up. The same census reads `seen from the centre 0, seen from some cell the room owns 19`:
+   the qualified face the march does ask is hidden from one square behind a partition or a prop, and stands
+   in plain sight from anywhere else in the room it belongs to.
+   So two things change, and nothing else does.
+   (1) THE SWEEP: a room the axes leave bare also asks the faces of the cell RINGS outside its rect - the
+   wall it looks at through the opening the generator later cut - out to `WF_VIS_RINGS`, the same metres the
+   axes already reach. A face enters the list only if its air cell can carry the span at all:
+   `ceilAt(air) - faceZ0(face) > WF_MIN_SPAN` is two grid reads and no sight line, i.e. the same bar
+   `mountSconceFace` applies, evaluated once at collection so a doomed face never costs a ray. Without that
+   filter the sweep multiplied the march by the perimeter - one deal reached 284 faces against main's ~10 -
+   and an unpriced generation cost is not a free win, so the sweep is capped (`96` candidates, `WF_LOS_MAX`
+   sight lines a room may spend) and the count is printed by the row rather than argued here.
+   (2) THE VANTAGE: the centre is still asked FIRST, so a room the middle already sees gets main's fitting on
+   main's face at main's height; only a face the centre cannot see is re-asked from a stride sample of the
+   cells this room OWNS, at most `WF_VANT_MAX` of them. No vantage is a cell outside the room, so a fitting
+   still has to be visible from the room it lights - which is the #199/#204 rule, stated per room rather than
+   per square.
+   What does NOT move: `WF_MIN_SPAN`, `WF_MIN_ABOVE`, the `WFIX_USED` face claim, the one-fitting-per-room
+   entitlement, the 24-fitting budget, `FIX_VIS_MAX`, and every lamp, seat, dice and RNG draw downstream (#96).
+   The sweep is a FOURTH ask reached only by a room the own rect, the ring and the centre line all left bare,
+   so every room that furnishes itself deals byte-for-byte main's frame. */
+const WF_VIS_RINGS = FIX_VIS_MAX;              // cells outside the rect the sweep reaches: the axes' own reach
+const WF_VANT_MAX = 4;                     // extra vantages after the centre, sampled from the room's OWN cells
+const WF_LOS_MAX = 40;                     // sight lines one room may spend before it gives up
 /* THE ROOM'S OWN CENTRE LINE (#860 take eight, the pm ruling of 2026-12-13 05:19).
    `exposure` prints `FEWEST in any one deal 0` for ARCHIVE SUBLEVEL and RING TRANSPORT: on some deals the
    whole sector carries NO wall-mounted light anywhere, which is the first clause of this issue's own
@@ -2889,7 +2918,8 @@ function placeWallLamps(cfgL) {
      (independent of the switch, so a build that stopped marching still prints them and cannot hide behind
      its own zero), `rays` the faces the centre march asked, `bars` the refusal of each, `got` the fittings
      this pass actually stands, and `at` the first of them for the switch-off arm. */
-  const cens = { rays: 0, got: 0, bareRooms: 0, asked: 0, bars: {}, cells: 0, tallCells: 0, at: null };
+  const cens = { rays: 0, got: 0, bareRooms: 0, asked: 0, bars: {}, cells: 0, tallCells: 0, skip: 0, vant: 0, los: 0, at: null };
+  const own = [];
   MAP.centreMarch = cens;
   for (let ri = 0; ri < rooms.length && got < 24; ri++) {
     const r = rooms[ri], faces = [];
@@ -2937,12 +2967,30 @@ function placeWallLamps(cfgL) {
         if (!isOpen(x, y)) continue;
         cens.cells++;
         if (ceilAt(x + 0.5, y + 0.5) - floorAt(x + 0.5, y + 0.5) > WF_MIN_SPAN) cens.tallCells++;
+        own.push(x, y);                                    // the vantage sample below reads this room's cells
       }
       const eye = nearestOpen(((r.x + (r.w >> 1)) | 0) + 0.5, ((r.y + (r.h >> 1)) | 0) + 0.5);
       const ex = eye[0], ey = eye[1], ez = floorAt(ex, ey) + cfg.eye;
       const cx = ex | 0, cy = ey | 0;
       const cand = [];
       const seen = new Set();
+      /* A face joins the ask list only when its air cell can carry the span at all. The grid answer and the
+         bar are the same arithmetic, so a face refused HERE is refused with the SAME label the mount would
+         have written - the refusal census stays honest while the doomed faces stop costing a sight line. */
+      const push = (into, ax, ay, dd) => {
+        const wx = ax + DIRX[dd], wy = ay + DIRY[dd];
+        if (!isWall(wx, wy)) return;
+        const key = (wy * N + wx) * 4 + dd;
+        if (seen.has(key)) return;
+        seen.add(key);
+        if (!(ceilAt(ax + 0.5, ay + 0.5) - faceZ0(ax, ay, dd) > WF_MIN_SPAN)) {
+          cens.rays++; cens.skip++;
+          cens.bars['span under ' + WF_MIN_SPAN.toFixed(1) + ' m'] = (cens.bars['span under ' + WF_MIN_SPAN.toFixed(1) + ' m'] || 0) + 1;
+          return;
+        }
+        const ddx = ax + 0.5 - ex, ddy = ay + 0.5 - ey;
+        cand.push([ax, ay, dd, ddx * ddx + ddy * ddy]);
+      };
       for (let d = 0; d < 4; d++) {
         for (let step = 1; step <= FIX_VIS_MAX; step++) {
           const ax = cx + DIRX[d] * step, ay = cy + DIRY[d] * step;   // the AIR cell the sight line is in
@@ -2952,32 +3000,55 @@ function placeWallLamps(cfgL) {
              stands ALONG the line out of its middle, so a march that stops at the first cell ahead never asks
              it, and the face it does ask is the 1-unit partition the line happens to cross. The face key keeps
              one mount per (wall cell, side) so the four axes cannot ask the same face four times. */
-          for (let k = 0; k < 3; k++) {
-            const dd = k === 0 ? d : (k === 1 ? (d + 1) & 3 : (d + 3) & 3);
-            const wx = ax + DIRX[dd], wy = ay + DIRY[dd];
-            if (!isWall(wx, wy)) continue;
-            const key = (wy * N + wx) * 4 + dd;
-            if (seen.has(key)) continue;
-            seen.add(key);
-            cand.push([ax, ay, dd, step]);
+          for (let k = 0; k < 3; k++) push(cand, ax, ay, k === 0 ? d : (k === 1 ? (d + 1) & 3 : (d + 3) & 3));
+        }
+      }
+      /* THE SWEEP: still nothing qualified, so ask the RINGS outside the rect - the same metres the axes
+         reach, starting one cell past the ring the second ask already refused - nearest the room's middle
+         first, and never ahead of the axis faces, so a room the centre line furnished keeps main's face. */
+      const sweep = [];
+      for (let ring = WF_FALLBACK + 1; ring <= WF_VIS_RINGS && sweep.length < 96; ring++) {
+        for (let y = r.y - ring; y < r.y + r.h + ring; y++) {
+          const rowEdge = y === r.y - ring || y === r.y + r.h - 1 + ring;
+          for (let x = r.x - ring; x < r.x + r.w + ring && sweep.length < 96; x++) {
+            if (!rowEdge && x !== r.x - ring && x !== r.x + r.w - 1 + ring) continue;  // perimeter only
+            if (!isOpen(x, y)) continue;
+            for (let d = 0; d < 4; d++) push(sweep, x, y, d);
           }
         }
       }
-      cand.sort((p, q) => p[3] - q[3]);                 // nearest enclosing face first
-      for (const f of cand) {
+      sweep.sort((p, q) => p[3] - q[3]);
+      /* THE VANTAGES: the centre (index 0, main's own test) then a stride sample of this room's cells. */
+      const vants = [[ex, ey, ez]];
+      const ncell = own.length >> 1;
+      const stride = Math.max(1, Math.ceil(ncell / Math.max(1, WF_VANT_MAX))) * 2;
+      for (let i = 0; i + 1 < own.length && vants.length < 1 + WF_VANT_MAX; i += stride) {
+        const vx = own[i], vy = own[i + 1];
+        if (vx === cx && vy === cy) continue;
+        vants.push([vx + 0.5, vy + 0.5, floorAt(vx + 0.5, vy + 0.5) + cfg.eye]);
+      }
+      let los = 0;
+      for (const f of cand.concat(sweep)) {
         cens.rays++;
         const why = {};
         const z = mountSconceFace(cfgL, f[0], f[1], f[2], why, true);
         if (z === false) { cens.bars[why.refuse] = (cens.bars[why.refuse] || 0) + 1; continue; }
         const lx = f[0] + 0.5 + DIRX[f[2]] * 0.32, ly = f[1] + 0.5 + DIRY[f[2]] * 0.32;
-        if (!losZ(ex, ey, ez, lx, ly, z)) { cens.bars.hidden = (cens.bars.hidden || 0) + 1; continue; }
+        /* Seen from anywhere in its own room, or it is furniture in somebody else's (#199/#204). */
+        let vis = los < WF_LOS_MAX && ++los && losZ(ex, ey, ez, lx, ly, z), vantage = 0;
+        for (let i = 1; !vis && i < vants.length && los < WF_LOS_MAX; i++) {
+          if (++los && losZ(vants[i][0], vants[i][1], vants[i][2], lx, ly, z)) { vis = true; vantage = i; }
+        }
+        if (!vis) { cens.bars.hidden = (cens.bars.hidden || 0) + 1; continue; }
+        if (vantage) cens.vant++;
         if (mountSconceFace(cfgL, f[0], f[1], f[2]) !== false) {
           n = 1; cens.got++;
           if (!cens.at) cens.at = { x: lx, y: ly, z: z, band: floorAt(lx, ly) };
           break;
         }
       }
-      if (cand.length) cens.asked++;
+      cens.los = los;
+      if (cand.length || sweep.length) cens.asked++;
     }
     got += n;
   }
