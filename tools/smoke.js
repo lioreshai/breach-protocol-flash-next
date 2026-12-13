@@ -911,7 +911,7 @@ const release = () => fire('mouseup', { button: 0 });
         S1(`{explode(${ln[0]}+0.5,${ln[1]}+0.5,floorAt(${ln[0]}+0.5,${ln[1]}+0.5)+0.1,3.2,90,0);return 0}`);
         frames(6);
         const hp1 = S1('{ENEMIES[0].hp}');
-        vrow('a blast on the lower band spares the band above (#1068 rule)', hp1 >= hp0,
+        vrow('a blast on the lower band spares the band above (#1068)', hp1 >= hp0,
           `hp ${hp0} -> ${hp1}, 2.0 m away in xy, ${sep.toFixed(2)} m above the blast centre: the riser face of the deck he`
           + ` stands on is the barrier, so the shock stops there and climbs nothing - the same edge the eye, the round, the feet`
           + ` and the grenade's own arc all stop at (#1068, rule stated at shockStop; V7 is the arm that must OPEN)`);
