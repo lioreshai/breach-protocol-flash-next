@@ -2918,6 +2918,13 @@ const WF_FALLBACK = 2;                     // cells outside the room rect the se
 const WF_VIS_RINGS = FIX_VIS_MAX;              // cells outside the rect the sweep reaches: the axes' own reach
 const WF_VANT_MAX = 4;                     // extra vantages after the centre, sampled from the room's OWN cells
 const WF_LOS_MAX = 40;                     // sight lines one room may spend before it gives up
+/* THE ROOM IS BIGGER THAN FOUR SQUARES (#860 take eleven). `exposure` prints `hidden` as the second-largest
+   refusal on every generated sector - 128 / 260 / 486 faces over the twelve seeded deals - and the census
+   could not say whether a sight line was ever CAST for those faces: `vis` was false both when a ray said
+   "blocked" and when the room's 40-ray budget had simply run out. Those are different sentences, and the
+   second one is not a bar at all. `WF_LOS2` is the budget of the second look below, counted separately so
+   the generation cost of this increment is a printed number (`los2`) and not an argument. */
+const WF_LOS2 = 96;                        // sight lines the room-wide look may spend, AFTER the 40 above
 /* THE ROOM'S OWN CENTRE LINE (#860 take eight, the pm ruling of 2026-12-13 05:19).
    `exposure` prints `FEWEST in any one deal 0` for ARCHIVE SUBLEVEL and RING TRANSPORT: on some deals the
    whole sector carries NO wall-mounted light anywhere, which is the first clause of this issue's own
@@ -2992,6 +2999,7 @@ function placeWallLamps(cfgL) {
        claim and the sight line from the room's own middle. Only a room the own rect AND the ring both left
        bare reaches here, so no room that furnished itself is asked twice and no already-lit room changes. */
     if (!n && centreMarchEnabled && got < 24) {
+      const here = [];                     // THIS room's open cells, row order: the second look's vantages
       /* HOW TALL THE ROOM THIS MARCH IS ASKED ACTUALLY IS. The bar it has to clear is WF_MIN_SPAN metres of
          face, and the span of a face is the CLEARANCE OF ITS AIR CELL, so a room authored at CZ_DEF - four
          quanta, 1.00 m - offers 1.00 m of face on every wall it owns, at any distance, along any line. This
@@ -3003,6 +3011,8 @@ function placeWallLamps(cfgL) {
         cens.cells++;
         if (ceilAt(x + 0.5, y + 0.5) - floorAt(x + 0.5, y + 0.5) > WF_MIN_SPAN) cens.tallCells++;
         own.push(x, y);                                    // the vantage sample below reads this room's cells
+        here.push(x, y);          // THIS room only: `own` is function-wide, and the second look must not
+        //  judge a fitting seen from a cell in somebody else's room (#199/#204 stated per room, not per map)
       }
       const eye = nearestOpen(((r.x + (r.w >> 1)) | 0) + 0.5, ((r.y + (r.h >> 1)) | 0) + 0.5);
       const ex = eye[0], ey = eye[1], ez = floorAt(ex, ey) + cfg.eye;
@@ -3063,6 +3073,11 @@ function placeWallLamps(cfgL) {
         vants.push([vx + 0.5, vy + 0.5, floorAt(vx + 0.5, vy + 0.5) + cfg.eye]);
       }
       let los = 0;
+      /* Faces the first look refused WITHOUT a verdict: hidden behind a partition from the centre and the
+         four stride-sampled squares, or never ray-tested because the 40-ray budget ran out. The label each
+         one was counted under is carried with it, so a face the second look does place is taken back out of
+         that bucket - the row's accounting clause (`rays == refusals + placed`) stays true across two looks. */
+      const pend = [];
       for (const f of cand.concat(sweep)) {
         cens.rays++;
         const why = {};
@@ -3070,17 +3085,53 @@ function placeWallLamps(cfgL) {
         if (z === false) { cens.bars[why.refuse] = (cens.bars[why.refuse] || 0) + 1; continue; }
         const lx = f[0] + 0.5 + DIRX[f[2]] * 0.32, ly = f[1] + 0.5 + DIRY[f[2]] * 0.32;
         /* Seen from anywhere in its own room, or it is furniture in somebody else's (#199/#204). */
-        let vis = los < WF_LOS_MAX && ++los && losZ(ex, ey, ez, lx, ly, z), vantage = 0;
+        const asked = los < WF_LOS_MAX;
+        let vis = asked && ++los && losZ(ex, ey, ez, lx, ly, z), vantage = 0;
         for (let i = 1; !vis && i < vants.length && los < WF_LOS_MAX; i++) {
           if (++los && losZ(vants[i][0], vants[i][1], vants[i][2], lx, ly, z)) { vis = true; vantage = i; }
         }
-        if (!vis) { cens.bars.hidden = (cens.bars.hidden || 0) + 1; continue; }
+        if (!vis) {
+          const lab = asked ? 'hidden' : 'no sight line was left';
+          cens.bars[lab] = (cens.bars[lab] || 0) + 1;
+          pend.push({ f: f, z: z, lx: lx, ly: ly, lab: lab });
+          continue;
+        }
         if (vantage) cens.vant++;
         if (mountSconceFace(cfgL, f[0], f[1], f[2]) !== false) {
           n = 1; cens.got++;
           if (!cens.at) cens.at = { x: lx, y: ly, z: z, band: floorAt(lx, ly) };
           break;
         }
+      }
+      /* THE SECOND LOOK, for a room the first look left bare. FOUR SQUARES IS NOT A ROOM: the vantage sample
+         above is the centre plus `WF_VANT_MAX` stride-sampled cells, and the take-nine census on this issue
+         measured `seen from the centre 0, seen from some cell the room owns 19` for a typical bare room - the
+         qualified face stands in plain sight from a cell the sample missed. So walk the room's OWN cells and
+         ask each pending face from them, one sight line per pair, faces in the order the ask list held them
+         and cells in row order, and stand the first fitting the room can actually see. Nothing is relaxed to
+         get here: the same span bar, the same shoulder-height bar, the same face claim, the same one-fitting
+         entitlement, the same `FIX_VIS_MAX` reach, and the faces themselves are the SAME faces the first look
+         already qualified - only the point the room is looked out of is new. It runs ONLY for a room the first
+         look placed nothing in, so every room that furnished itself deals the identical fitting on the
+         identical face at the identical height and those rooms and deals are byte-for-byte main's. */
+      if (!n && pend.length) {
+        let los2 = 0;
+        for (const p of pend) {
+          if (los2 >= WF_LOS2) break;
+          for (let i = 0; i + 1 < own.length; i += 2) {
+            const vx = own[i] + 0.5, vy = own[i + 1] + 0.5;
+            if (++los2 > WF_LOS2) break;
+            if (!losZ(vx, vy, floorAt(vx, vy) + cfg.eye, p.lx, p.ly, p.z)) continue;
+            if (mountSconceFace(cfgL, p.f[0], p.f[1], p.f[2]) === false) break;
+            cens.bars[p.lab] = (cens.bars[p.lab] || 1) - 1;      // the first look's label was not a verdict
+            if (cens.bars[p.lab] <= 0) delete cens.bars[p.lab];
+            n = 1; cens.got++; cens.vant++;
+            if (!cens.at) cens.at = { x: p.lx, y: p.ly, z: p.z, band: floorAt(p.lx, p.ly) };
+            break;
+          }
+          if (n) break;
+        }
+        cens.los2 = los2;
       }
       cens.los = los;
       if (cand.length || sweep.length) cens.asked++;
