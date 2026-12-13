@@ -1260,11 +1260,46 @@ function edgeStop(fx, fy, tx, ty, z) {
   }
   return false;
 }
-/* The blast's own version: the shock travels the deck the blast stands on, so it is asked once per
-   boundary between the blast and the body, at the BLAST's floor - never as a delta between two floors,
-   which is the window a 1.00 m riser fell straight through (#105's fix, right in intent, wrong in
-   arithmetic: it cancelled EVERY damage term across any slab over 0.50 m and passed a shock through a
-   same-floor edge that blocks the eye). Flat: every floor equal, every kind EK_ROOM, inert. */
+/* #1054 THE SHOCK'S OWN ANSWER, AND WHY IT IS NOT `edgeStop`. A blast has no feet and no altitude of
+   its own: its shock travels the DECK THE BLAST STANDS ON, so what it needs from a boundary is "is there
+   a wall in the way of this slab of air", and the only two things in this world that are - a solid column
+   and the face of a deck that stands ABOVE the blast's own floor. Reusing `edgeStop` asked a different
+   question instead. That predicate is about FEET at an altitude, and it carries the walk/rail exemption
+   only; a body with no feet falls through to its `!(z > lip)` arm, which `shockClear` feeds the BLAST's
+   floor - at a tall edge that floor IS `lip`, so every kind outside WALK+RAIL cancelled the shock from
+   the high side. The one tall kind outside that set is EK_CLIFF, which records that a drop has no route
+   BACK - a traversal fact, not a wall - so the same 2.00 m of open air answered two ways on two
+   staircases and nothing on screen said which kind you were standing on (measured at origin/main, one
+   blast radius 3.2 dmg 90, one grunt one cell below: RAIL 100 -> 29.7, CLIFF 100 -> 100).
+   This asks the SAME stored kind with the shock's own question: WALK and RAIL carry, a CLIFF you fall
+   OVER carries (its far floor is below the deck the shock runs along, so there is nothing between them),
+   an EK_WALL or a solid column stops, and a kind whose far floor stands ABOVE the blast's deck stops -
+   which is the riser face of a raised deck and is the parked half of #1054, deliberately unchanged: a
+   blast downstairs still does not reach a body standing on the deck above (smoke V4, KNOWN #105). The
+   arc keeps asking `edgeStop` at its own altitude and is byte-unchanged, so one stored kind still has
+   one table and two consumers, each asked the question its own body actually asks. Flat and even: every
+   boundary EK_ROOM and every floor equal, so both arms are inert and the answer is the one it gave. */
+function shockStop(fx, fy, tx, ty, z) {
+  const gx = fx | 0, gy = fy | 0;
+  if ((tx | 0) === gx && (ty | 0) === gy) return false;            // no boundary inside the step
+  if (!MAP.ek) return false;                                      // no kind store: isSolid is the whole story
+  const dx = (tx | 0) - gx, dy = (ty | 0) - gy;
+  for (let d = 0; d < 4; d++) {
+    const sgn = DIRX[d] || DIRY[d];
+    const delta = DIRX[d] ? dx : dy;
+    if (!delta || (delta > 0) !== (sgn > 0)) continue;             // this axis did not cross this edge
+    const k = ekAt(gx, gy, d);
+    if (!k) continue;                                             // nobody answered: not this edge's business
+    if (k === EK_WALL) return true;                                // a solid column is a wall (#953's law)
+    if ((k & EK_WALK) || k === EK_RAIL) continue;                  // deck, tread, step-off, guard: carried
+    const nx = gx + DIRX[d], ny = gy + DIRY[d];
+    if (floorAt(nx + 0.5, ny + 0.5) > z + 1e-6) return true;      // a deck ABOVE the shock: its slab's face
+  }
+  return false;
+}
+/* The walk the shock makes: one `shockStop` per boundary between the blast and the body, at the BLAST's
+   floor - never a delta between two floors, which is the window a 1.00 m riser fell straight through
+   (#105's fix, right in intent, wrong in arithmetic). */
 function shockClear(ax, ay, bx, by) {
   const dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy);
   if (d < 1e-4) return true;
@@ -1272,7 +1307,7 @@ function shockClear(ax, ay, bx, by) {
   let px = ax, py = ay;
   for (let i = 1; i <= n; i++) {
     const t = Math.min(i * st, d) / d, x = ax + dx * t, y = ay + dy * t;
-    if (edgeStop(px, py, x, y, z)) return false;
+    if (shockStop(px, py, x, y, z)) return false;
     px = x; py = y;
   }
   return true;
