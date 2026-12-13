@@ -2854,6 +2854,29 @@ const WF_STR = 0.5;                        // against a floor lamp's 1.05 and a 
 const WF_MIN_SPAN = 1.6;                   // metres of face: below this there is no band above the pool
 const WF_MIN_ABOVE = 1.5;                  // metres above its own deck the lens must sit: shoulder height
 const WF_FALLBACK = 2;                     // cells outside the room rect the second ask may reach
+/* THE ROOM'S OWN CENTRE LINE (#860 take eight, the pm ruling of 2026-12-13 05:19).
+   `exposure` prints `FEWEST in any one deal 0` for ARCHIVE SUBLEVEL and RING TRANSPORT: on some deals the
+   whole sector carries NO wall-mounted light anywhere, which is the first clause of this issue's own
+   "Done when" and is unmet. The census behind that ruling (same 12 seeded deals per sector, instrumented
+   inside this function) is that 3-7 rooms a deal own no face inside their own rect, and when those rooms
+   are then asked in the `WF_FALLBACK` ring the refusal is one bar over and over - `span under 1.6 m`,
+   10-46 faces a deal - because the faces a 2-cell ring reaches are CZ_DEF corridor and bay walls with
+   1.00 m of span, where the span bar and the shoulder-height bar fire TOGETHER. A sconce on such a face
+   is a second floor lamp at hip height, inside the pool of the one already standing under it, so neither
+   the bars nor the ring is the thing to widen.
+   What the ring never asks is the one face this room actually OWNS: the wall along the line straight out
+   of the room's own centre. March the four axes from the centre cell to the same `FIX_VIS_MAX` and the
+   air side of the face reached carries THE ROOM'S OWN CLEARANCE, so the unmodified bars see a tall room
+   wall instead of a 1-unit partition - which is exactly why the ring misses it and this cannot.
+   Three things keep it inside the shipped model: (1) it is a THIRD ask, reached only by a room that the
+   own rect AND the ring both furnished with nothing, so a room that dresses itself deals main's fixture
+   on main's face at main's height and those rooms and deals are byte-for-byte main's; (2) it stands at
+   most ONE fitting - the room's existing entitlement - and shares the pass's 24-fitting budget, the
+   `WFIX_USED` face claim and `mountSconceFace`'s two bars rather than restating them; (3) it draws no
+   RNG and writes no cell, height or lightmap of its own, so no roll, prop, lamp, body or enemy downstream
+   moves (#96). The lens is additionally required to be VISIBLE from the room's centre (`losZ`): a fitting
+   behind a corner is furniture in a room the player is not in, which is the #199/#204 failure. */
+let centreMarchEnabled = true;             // `false` is main's deal byte for byte: the A/B switch
 function placeWallLamps(cfgL) {
   if (!wallFixEnabled() || !ceilFixEnabled()) return;
   const N = MAP.w, cell = MAP.cell;
@@ -2862,6 +2885,12 @@ function placeWallLamps(cfgL) {
   WFIX_USED = new Uint8Array(N * N * 4);
   const rooms = MAP.rooms || [];
   let got = 0;
+  /* Per-deal census the exposure row reads: `bareRooms` counts rooms whose OWN rect offers no face at all
+     (independent of the switch, so a build that stopped marching still prints them and cannot hide behind
+     its own zero), `rays` the faces the centre march asked, `bars` the refusal of each, `got` the fittings
+     this pass actually stands, and `at` the first of them for the switch-off arm. */
+  const cens = { rays: 0, got: 0, bareRooms: 0, asked: 0, bars: {}, cells: 0, tallCells: 0, at: null };
+  MAP.centreMarch = cens;
   for (let ri = 0; ri < rooms.length && got < 24; ri++) {
     const r = rooms[ri], faces = [];
     for (let y = r.y; y < r.y + r.h && faces.length < 96; y++) for (let x = r.x; x < r.x + r.w; x++) {
@@ -2869,6 +2898,7 @@ function placeWallLamps(cfgL) {
       for (let d = 0; d < 4; d++) if (isWall(x + DIRX[d], y + DIRY[d])) faces.push([x, y, d]);
     }
     const need = faces.length > 6 ? 2 : 1;
+    if (!faces.length) cens.bareRooms++;
     const start = (ri * 5 + 2) % Math.max(1, faces.length);
     let n = 0;
     for (let k = 0; k < faces.length && n < need; k++) {
@@ -2892,10 +2922,68 @@ function placeWallLamps(cfgL) {
         if (mountSconce(f[0], f[1], f[2])) n++;
       }
     }
+    /* The THIRD ask (#860 take eight): still nothing. March the four axes out of the room's OWN CENTRE to
+       the same FIX_VIS_MAX, and stand one fitting on the first face that clears the shipped bars, the face
+       claim and the sight line from the room's own middle. Only a room the own rect AND the ring both left
+       bare reaches here, so no room that furnished itself is asked twice and no already-lit room changes. */
+    if (!n && centreMarchEnabled && got < 24) {
+      /* HOW TALL THE ROOM THIS MARCH IS ASKED ACTUALLY IS. The bar it has to clear is WF_MIN_SPAN metres of
+         face, and the span of a face is the CLEARANCE OF ITS AIR CELL, so a room authored at CZ_DEF - four
+         quanta, 1.00 m - offers 1.00 m of face on every wall it owns, at any distance, along any line. This
+         counts, for the rooms that reach here, how many of their own cells carry more clearance than the bar
+         needs: the census that says whether the refusal is a reach problem or a ceiling problem, printed by
+         the row rather than argued in prose. It reads the grid only - no RNG, no write. */
+      for (let y = r.y; y < r.y + r.h && y < N; y++) for (let x = r.x; x < r.x + r.w && x < N; x++) {
+        if (!isOpen(x, y)) continue;
+        cens.cells++;
+        if (ceilAt(x + 0.5, y + 0.5) - floorAt(x + 0.5, y + 0.5) > WF_MIN_SPAN) cens.tallCells++;
+      }
+      const eye = nearestOpen(((r.x + (r.w >> 1)) | 0) + 0.5, ((r.y + (r.h >> 1)) | 0) + 0.5);
+      const ex = eye[0], ey = eye[1], ez = floorAt(ex, ey) + cfg.eye;
+      const cx = ex | 0, cy = ey | 0;
+      const cand = [];
+      const seen = new Set();
+      for (let d = 0; d < 4; d++) {
+        for (let step = 1; step <= FIX_VIS_MAX; step++) {
+          const ax = cx + DIRX[d] * step, ay = cy + DIRY[d] * step;   // the AIR cell the sight line is in
+          if (!isOpen(ax, ay)) break;                                 // the room's own wall, or the map edge
+          /* The centre line asks THREE faces at every cell it walks past: the one it is walking INTO, and the
+             two it passes on either hand. The perpendicular pair is the point - the enclosing wall of a room
+             stands ALONG the line out of its middle, so a march that stops at the first cell ahead never asks
+             it, and the face it does ask is the 1-unit partition the line happens to cross. The face key keeps
+             one mount per (wall cell, side) so the four axes cannot ask the same face four times. */
+          for (let k = 0; k < 3; k++) {
+            const dd = k === 0 ? d : (k === 1 ? (d + 1) & 3 : (d + 3) & 3);
+            const wx = ax + DIRX[dd], wy = ay + DIRY[dd];
+            if (!isWall(wx, wy)) continue;
+            const key = (wy * N + wx) * 4 + dd;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            cand.push([ax, ay, dd, step]);
+          }
+        }
+      }
+      cand.sort((p, q) => p[3] - q[3]);                 // nearest enclosing face first
+      for (const f of cand) {
+        cens.rays++;
+        const why = {};
+        const z = mountSconceFace(cfgL, f[0], f[1], f[2], why, true);
+        if (z === false) { cens.bars[why.refuse] = (cens.bars[why.refuse] || 0) + 1; continue; }
+        const lx = f[0] + 0.5 + DIRX[f[2]] * 0.32, ly = f[1] + 0.5 + DIRY[f[2]] * 0.32;
+        if (!losZ(ex, ey, ez, lx, ly, z)) { cens.bars.hidden = (cens.bars.hidden || 0) + 1; continue; }
+        if (mountSconceFace(cfgL, f[0], f[1], f[2]) !== false) {
+          n = 1; cens.got++;
+          if (!cens.at) cens.at = { x: lx, y: ly, z: z, band: floorAt(lx, ly) };
+          break;
+        }
+      }
+      if (cand.length) cens.asked++;
+    }
     got += n;
   }
   function mountSconce(ax, ay, d) { return mountSconceFace(cfgL, ax, ay, d) !== false; }
 }
+
 
 /* ONE MOUNT, ONE ARITHMETIC (#860 take seven). `placeWallLamps` and the arrival FAN below ask the same
    question of the same face - is there a band above the floor lamp's pool to hang a lens on - and a
