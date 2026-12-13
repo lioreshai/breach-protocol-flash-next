@@ -10716,12 +10716,20 @@ const EXPO_MED = refRecord('exposure', 'MEDIAN', 'num', [76, 76, 69, 93])   /* #
      widened to buy a pass: at 0 it would be vacuous on three of four sectors, which is why the row's
      first clause is the census's own ray count and not this number. */
   const FAN_LIT_MIN = [1, 0, 1, 0];
+  /* #860 take eight: deals per sector in which the ROOM-CENTRE march stood a fitting that measurably
+     brightened the band under its own lens, measured over the same 12 seeded deals at this head (L0 2, L1 0,
+     L2 0, L3 0 - see the row's own stop-rule census for why three sectors are 0). A FLOOR, not a ceiling: the
+     march furnishing more rooms cannot redden it, and it is the clause that reddens a build whose march runs
+     but delivers furniture instead of light. Clause one (RAN) is the falsifier for a march that does not run. */
+  const CM_LIT_MIN = [1, 0, 0, 0];
   const covAgg = [];
   if (COV_ROLLS > 0) for (let lv = 0; lv < N; lv++) {
     const A = { deals: 0, big: 0, bigDark: 0, bigNoStand: 0, allDark: 0, cells: 0, dark: 0, smallCells: 0, smallDark: 0,
       lamps: 0, fixes: 0, deck: 0, wall: 0, wallMin: Infinity, wallBury: 0, wallOffAt: undefined, wallOff: 0,
       fanGot: 0, fanAlready: 0, fanRays: 0, fanQuiet: 0, fanUnnamed: 0, fanLit: 0, fanDark: 0,
       fanBars: {}, fanDeclines: 0, fanGain: 0,
+      cmRays: 0, cmGot: 0, cmBare: 0, cmQuiet: 0, cmLit: 0, cmDark: 0, cmGain: 0, cmBars: {},
+      cmBareDeals: 0, cmCells: 0, cmTall: 0,
       deckOff: 0, deckPopMax: 0, deckMaxDeal: 0, deckOffAt: undefined,
       gap: Infinity, gapReserve: Infinity, bands: 0, worstBand: '', darkBands: [], standBands: [], allDarkBands: [] };
     for (let r = 0; r < COV_ROLLS; r++) {
@@ -10874,6 +10882,7 @@ const EXPO_MED = refRecord('exposure', 'MEDIAN', 'num', [76, 76, 69, 93])   /* #
         return { bands: out, lamps: lamps.length + 1, fixes: all.length - lamps.length - deck.length - wall.length,
           deck: deck.length, wall: wall.length, wallOff: wallOff, wallBury: wallBury, deckPop: deckCells.size, deckOff: deckOff,
           wfan: MAP.seatFan || null,          // #860 take seven: the arrival FAN's own census, per deal
+          cmar: MAP.centreMarch || null,      // #860 take eight: the ROOM CENTRE march's census, per deal
           gap: gap, gapReserve: gapReserve };
       })()`);
       const S = A;
@@ -10918,6 +10927,18 @@ const EXPO_MED = refRecord('exposure', 'MEDIAN', 'num', [76, 76, 69, 93])   /* #
       else if (!c.wfan.got && !c.wfan.already && !c.wfan.reason) S.fanUnnamed++;
       if (c.wfan && c.wfan.bars) for (const k in c.wfan.bars) S.fanBars[k] = (S.fanBars[k] || 0) + c.wfan.bars[k];
       if (c.wfan && !c.wfan.got && !c.wfan.already) S.fanDeclines++;
+      /* #860 take eight's aggregation. `cmQuiet` is the vacuity clause: a deal whose rooms own no face in
+         their own rect MUST have been marched, and a build with `centreMarchEnabled = false` asks nothing
+         while the bare rooms are still counted, which is exactly the failure AGENTS names (a zero that
+         reads like a quiet sector). `cmTall / cmCells` is the census the stop rule asks for: of the cells
+         belonging to the rooms that reached the march, how many carry more clearance than WF_MIN_SPAN, i.e.
+         how many could carry a qualifying face AT ALL. */
+      if (c.cmar) {
+        S.cmRays += c.cmar.rays; S.cmGot += c.cmar.got; S.cmBare += c.cmar.bareRooms;
+        S.cmCells += c.cmar.cells; S.cmTall += c.cmar.tallCells;
+        for (const k in c.cmar.bars) S.cmBars[k] = (S.cmBars[k] || 0) + c.cmar.bars[k];
+        if (c.cmar.bareRooms > 0) { S.cmBareDeals++; if (!c.cmar.rays) S.cmQuiet++; }
+      }
       if (c.wfan && c.wfan.got && c.wfan.at) {
         const at = c.wfan.at;
         const litOn = run(`(()=>{ const N = MAP.w, out = [];
@@ -10945,6 +10966,33 @@ const EXPO_MED = refRecord('exposure', 'MEDIAN', 'num', [76, 76, 69, 93])   /* #
       if (process.env.WFC) console.log('WFC L' + lv + ' roll ' + r + '  got ' + ((c.wfan && c.wfan.got) || 0) +
         '  already ' + ((c.wfan && c.wfan.already) || 0) + '  rays ' + ((c.wfan && c.wfan.rays) || 0) +
         '  ' + ((c.wfan && c.wfan.reason) || ''));
+      /* #860 take eight's census print, same class-D shape as the fan's above: per deal, how many rooms own
+         no face in their own rect, how many the centre march furnished, and the bar that refused the rest. */
+      if (process.env.WFC && c.cmar) console.log('  CMC L' + lv + ' roll ' + r + '  bare-rect rooms '
+        + c.cmar.bareRooms + '  centre rays ' + c.cmar.rays + '  rooms the march furnished ' + c.cmar.got +
+        '  refused by ' + (Object.keys(c.cmar.bars).map(k => k + ' ' + c.cmar.bars[k]).join(', ') || 'nothing'));
+      /* The switch-off arm for the centre march, in ONE tree: the same seed dealt with the shipped
+         `centreMarchEnabled = false`, and the light delivered into the band under the fitting's own lens
+         compared against the arm that asked. A room the march furnished but that adds no light is the
+         #199/#204 invisible source, and a march that placed nothing cannot get here at all. */
+      if (c.cmar && c.cmar.got && c.cmar.at) {
+        const cat = c.cmar.at;
+        const sumBand = () => run(`(()=>{ const N = MAP.w; let s = 0;
+          for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) {
+            const i = y * N + x; if (MAP.cell[i]) continue;
+            if (Math.abs(MAP.fz[i] * ZQ - ${cat.band}) > ZQ + 1e-9) continue;
+            if (Math.hypot(x + 0.5 - ${cat.x}, y + 0.5 - ${cat.y}) > 3.0) continue;
+            s += MAP.light[i]; }
+          return s; })()`);
+        const sumOn = sumBand();
+        seedRng(1000 + lv * 97 + r * 13);
+        run('centreMarchEnabled = false;');
+        run(`startLevel(${lv}, true);`);
+        const sumOff = sumBand();
+        run('centreMarchEnabled = true;');
+        S.cmGain += sumOn - sumOff;
+        if (sumOn > sumOff + 0.02) S.cmLit++; else S.cmDark++;
+      }
       for (const b of c.bands) {
         S.bands++; S.cells += b.n; S.dark += b.dark;
         if (b.n < COV_MIN_BAND) { S.smallCells += b.n; S.smallDark += b.dark; continue; }
@@ -11094,6 +11142,45 @@ const EXPO_MED = refRecord('exposure', 'MEDIAN', 'num', [76, 76, 69, 93])   /* #
       + 'all prints rays 0 and fails clause one; a fitting that carries no light fails clause three; neither is '
       + 'a zero that reads like a quiet sector.' + (A.fanQuiet ? ' (' + A.fanQuiet + ' deal(s) where the fan '
       + 'marched NO ray at all - the pass did not run)' : ''));
+  }
+  /* #860 take eight's own row: the ROOM-LEVEL clause, the one the issue's first "Done when" names ("a
+     sector's wall carries at least one visible light per room") and the one `exposure` has been printing as
+     `FEWEST in any one deal 0` since take two. The pm ruling of 2026-12-13 05:19 funded a third ask - march
+     the room's own centre axes, where the air side carries the room's own clearance - with every bar, budget
+     and claim unchanged, and asked for it to be a GATE with a census beside it, not a print. Four clauses:
+       (i) RAN - a deal whose rooms own NO face in their own rect must have been marched. `centreMarchEnabled
+           = false` asks nothing while those rooms are still counted, so the switch-off arm is red, not quiet.
+           On a sector where no deal has a bare room this clause has nothing to watch (THE STACK, cmBareDeals 0)
+           and says so; clauses two and three stay load-bearing there.
+      (ii) NAMED - every centre face asked must be accounted for: placed, or refused with the bar that refused
+           it named. An unaccounted ray is a march that stopped early.
+     (iii) PAID - where the march stands a fitting, the same seed dealt with the switch off must be DIMMER in
+           the band under that lens. This is the #199/#204 clause: a fitting that lights nothing is furniture,
+           not a light.
+      (iv) THE STOP RULE, as a number and not an argument - of the cells belonging to the rooms that reached
+           the march, how many carry more clearance than WF_MIN_SPAN (1.6 m). A face's span IS its air cell's
+           clearance, so a room authored at CZ_DEF (four quanta, 1.00 m) offers 1.00 m of face on every wall it
+           owns at any distance along any line: where that census reads zero the refusal is a CEILING problem,
+           and no amount of marching, and no bar moved, buys the fitting. Printed on every row so the next
+           reader does not re-derive it. */
+  if (COV_ROLLS > 0) for (let lv = 0; lv < N; lv++) {
+    const A = covAgg[lv], deals = A.deals;
+    const cmBarTot = Object.values(A.cmBars).reduce((s, v) => s + v, 0);
+    const cmTxt = Object.keys(A.cmBars).sort((x, y) => A.cmBars[y] - A.cmBars[x])
+      .map(k => k + ' ' + A.cmBars[k]).join(', ') || 'nothing refused';
+    row('L' + lv + ' a room with no wall of its own is asked its centre line',
+      A.cmQuiet === 0 && A.cmRays === cmBarTot + A.cmGot && A.cmDark === 0 && A.cmLit >= CM_LIT_MIN[lv],
+      A.cmGot + ' fitting(s) stood by the centre march over ' + deals + ' deals, in ' + A.cmBareDeals +
+      ' deal(s) that carried at least one room owning NO face inside its own rect (' + (A.cmBare / deals).toFixed(1) +
+      ' such rooms a deal); ' + A.cmRays + ' centre faces asked, refused by ' + cmTxt + '. The rooms that reached the '
+      + 'march own ' + A.cmCells + ' cells, ' + A.cmTall + ' of them carrying more than 1.6 m of clearance - the span '
+      + 'bar reads a face as its air cell\u2019s clearance, so where that second number is 0 every face in the room '
+      + 'is a CZ_DEF wall of 1.00 m and the refusal is the ceiling, not the reach. The switch-off arm ran on ' + (A.cmLit + A.cmDark) +
+      ' fitting(s) and delivered ' + A.cmGain.toFixed(2) + ' more light into the band under the lens with the ask on '
+      + 'than with centreMarchEnabled = false (' + A.cmLit + ' lit it, ' + A.cmDark + ' did not, floor '
+      + CM_LIT_MIN[lv] + ' measured here).' + (A.cmQuiet ? ' (' + A.cmQuiet + ' deal(s) with bare rooms marched NO ray '
+      + '- the pass did not run)' : '') + (A.cmBareDeals ? '' : ' no deal here has a bare-rect room, so clause one is '
+      + 'vacuous on this sector and clauses two and three carry it'));
   }
   row('the sampled frames are not vacuous',
     gpix > 0 && grand / gpix > 5 && grand / gpix < 250 && 100 * gdark / gpix < 80,
