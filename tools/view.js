@@ -6358,9 +6358,11 @@ if (MODE === 'sight') {
          the byte records a TRAVERSAL fact, whether you can get back up, and pressure across air does not
          care. So this arm takes one tall deck edge the deal already authored, blasts across it twice on
          identical geometry - the byte as authored, then the byte spelled EK_CLIFF - and asks for ONE
-         number, and then asks the parked half unchanged: a blast from the band below still must not
-         reach a body on the deck above, because there the crossing is a riser FACE (that question is
-         #1054's parked half and smoke V4, and this row exists to keep it out of this change).
+         number, and then asks the OTHER half, which #1068 has now ruled rather than parked: a blast from
+         the band below still does not reach a body on the deck above, because there the crossing is a
+         riser FACE - a slab the eye, the round, the feet and the arc's own edgeStop all stop at, so a
+         shock that climbed it would be the one thing in this world that walks through a floor every other
+         consumer walks into (#1068, smoke V4, the rule stated at shockStop in js/20_level.js).
          SABOTAGE: put the walk/rail-only stop set back in the shock's path - shockClear asking
          edgeStop at the blast's floor, the byte this replaces - and hpCliff reads 100 here while
          hpAuthored stays at its damage and every other blast row stays ok. Measured that way against
@@ -6445,8 +6447,9 @@ if (MODE === 'sight') {
         + `with no route back takes; blast from the band below, body on the deck above 100 -> ${c.hpUp}  `
         + '| the byte says whether you can get BACK up, which is a traversal fact: from the deck you drop off there is nothing '
         + 'between the two columns but air, so the shock goes where the guarded and walk-off edges above carry it (#953: a blast '
-        + 'crosses a floor change, a wall protects). The third term is the parked half held in place - a blast downstairs does '
-        + 'not reach the deck above, because that crossing is a riser FACE (smoke V4, KNOWN #105) - and the arc is asked by '
+        + 'crosses a floor change, a wall protects). The third term is the ruled half, not a parked one - a blast downstairs '
+        + 'does not reach the deck above, because that crossing is a riser FACE the eye, the round, the feet and the arc all stop '
+        + 'at too (#1068, smoke V4, stated at shockStop) - and the arc is asked by '
         + '`edgeStop` at its own altitude, untouched by this  '
         + '| SABOTAGE: the walk/rail-only stop set back in the shock\'s path (shockClear asking edgeStop at the blast\'s floor) '
         + 'reads hpCliff 100 on this deal while hpAuthored and every other blast row stay ok');
