@@ -1273,12 +1273,32 @@ function edgeStop(fx, fy, tx, ty, z) {
    blast radius 3.2 dmg 90, one grunt one cell below: RAIL 100 -> 29.7, CLIFF 100 -> 100).
    This asks the SAME stored kind with the shock's own question: WALK and RAIL carry, a CLIFF you fall
    OVER carries (its far floor is below the deck the shock runs along, so there is nothing between them),
-   an EK_WALL or a solid column stops, and a kind whose far floor stands ABOVE the blast's deck stops -
-   which is the riser face of a raised deck and is the parked half of #1054, deliberately unchanged: a
-   blast downstairs still does not reach a body standing on the deck above (smoke V4, KNOWN #105). The
-   arc keeps asking `edgeStop` at its own altitude and is byte-unchanged, so one stored kind still has
-   one table and two consumers, each asked the question its own body actually asks. Flat and even: every
-   boundary EK_ROOM and every floor equal, so both arms are inert and the answer is the one it gave. */
+   an EK_WALL or a solid column stops, and a kind whose far floor stands ABOVE the blast's deck stops.
+   #1068 RULES THAT LAST ONE, so it is stated here beside the arithmetic instead of left to be
+   re-discovered: THE FACE OF A RAISED DECK IS A WALL TO A BLAST. A shock travels the deck the blast
+   stands on, drops off ledges, and climbs nothing - blowing something up at the foot of a staircase
+   never touches a body standing on the deck above, however close he is overhead. Two reasons, both
+   asked of shipped geometry:
+   1. ONE EDGE, ONE ANSWER. That same boundary already refuses the eye (`losZ`), the round, the feet
+      (`canEnter`) and the grenade's own ARC (`edgeStop`, which the arc asks at its own altitude and is
+      byte-unchanged by any of this) - `sight`'s "a grenade and its blast stop at the band the eye, feet
+      and round stop at" asserts `crossed 0` with the nose at or short of the plane on every level. A
+      shock that climbed the face would be the one thing in this world that walks through a slab every
+      other consumer walks into, which is the incoherence #953 and #1054 were filed to remove, arriving
+      from the opposite side of the same edge.
+   2. THE ASYMMETRY IS A TACTIC, AND IT POINTS THE PLAYER AT THE STAIRS. A blast lit on the upper deck
+      drops to whoever stands one cell below it (#1054, on every kind of edge: guarded, walk-off, or an
+      unguarded cliff with no route back), and a blast lit at the bottom of a climb does not reach the
+      man standing over it. Height is therefore worth taking and the game's only splash weapon rewards
+      taking it. Make the shock bidirectional and a stacked encounter resolves by lighting a fuse at the
+      foot of the climb instead of climbing it.
+   So the answer is a rule, not a parked question: smoke V4 asserts it as behaviour that must not regress
+   (no longer debt filed under #105), and `sight`'s unguarded-drop row carries the same read as its third
+   term. Reaching the deck above stays an aiming problem - the arc's own `edgeStop` rule (#953) decides
+   whether a lob clears a lip, and that is not this rule's to bend. If upward coupling is ever wanted it
+   should arrive with the delivery problem solved, getting the explosion itself up there, rather than
+   handing anyone the floor overhead. Flat and even: every boundary EK_ROOM and every floor equal, so both
+   arms here are inert and the answer is the one it gave. */
 function shockStop(fx, fy, tx, ty, z) {
   const gx = fx | 0, gy = fy | 0;
   if ((tx | 0) === gx && (ty | 0) === gy) return false;            // no boundary inside the step
