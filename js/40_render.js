@@ -5191,6 +5191,15 @@ function castWalls(flash, fcR, fcG, fcB) {
              and its texture do not care which side the eye is on. */
           rze = (dq > 0 ? flo : fhi) * ZQ; rzf = (dq > 0 ? fhi : flo) * ZQ;
           WSP[nSt] = rp; WTV[nSt] = riserTex; WSD[nSt * 3] = side; WSD[nSt * 3 + 1] = stepX; WSD[nSt * 3 + 2] = stepY;
+          /* #1053 REWORK: the cell of THIS face, recorded again. The line was dropped when the face setup
+             was rewritten, and `mx`/`my` are read back out of these arrays at the head of every face body
+             (line ~5230) and index every light term the body computes - `lit = lm[my*N+mx]`, the tint, the
+             contact shadow. A riser face with no recorded cell therefore painted with whatever cell the
+             previous COLUMN left in that slot. That, not the see-through band, is the 13-luma drop review
+             measured at the tread seat (frame mean 51.6 -> 38.8, far-edge band under luma 25 2.22 % ->
+             36.66 %), and it is why arming `MAP.railStepArm` moved the same frame by 0.3: the bug is in the
+             setup line the arm has nothing to do with. Restoring the write is the whole of the fix. */
+          WMX[nSt] = mx; WMY[nSt] = my;
           WZ0[nSt] = rz0; WZ1[nSt] = rz1; WZT[nSt] = ryG; WZE[nSt] = rze; WZF[nSt] = rzf; WZN[nSt] = rzn;
           WRB[nSt] = railStop ? railLine : 0;      // #1053: the deck the railing stands ON (the run's line)
           /* The rows this face owns. For a column's FIRST face no test ran above, so the span is solved
@@ -5611,11 +5620,24 @@ function castWalls(flash, fcR, fcG, fcB) {
           if (railZ > rzt - RAIL_T) { ral = RAIL_CAP_C; rkk = 1.22; }
           else if (railPost) { ral = RAIL_POST_C; rkk = 0.86; }
           else if (railZ > railMidT && railZ < railMidB) { ral = RAIL_MID_C; }
-          if (!ral) continue;
-          zbuf[idx] = perp;
-          if (SURF) SURF[idx] = 0;
-          px[idx] = 0xFF000000 | clampi(ral[2] * lb * rkk + fB) << 16 | clampi(ral[1] * lg * rkk + fG) << 8 | clampi(ral[0] * lr * rkk + fR);
-          continue;
+          /* #1053 REWORK: the bar rows paint the bar and the OTHER rows of the band fall through to the
+             face body, which paints the surface the guard is drawn on at that pixel. Leaving them empty
+             is what a railing asks for, but measured at the seat the issue is filed from it is a 13-luma
+             darkening of the player's own vantage (frame mean 51.6 -> 38.8, the far-edge band under luma
+             25 2.22 % -> 36.66 %) rather than a view through the rail: the rows above a stair's deck line
+             are rows the GROUND pass answers with a plane solve against a floor that is not there - the
+             flight climbs, so the plane the row solves is far below the ray and the pixel comes back as
+             the far wash. The room beyond is not what those rows were holding. So the band keeps drawing
+             its cap, mid rail and posts with their own albedo, over the face body the march already
+             owns, and the see-through version is stated as remaining work on #1053 rather than shipped
+             as a dark mass. No depth rule changes: the rows the bars paint claim `perp`, as any face row
+             does, and the rows between them are the face's own pixels exactly as main drew them. */
+          if (ral) {
+            zbuf[idx] = perp;
+            if (SURF) SURF[idx] = 0;
+            px[idx] = 0xFF000000 | clampi(ral[2] * lb * rkk + fB) << 16 | clampi(ral[1] * lg * rkk + fG) << 8 | clampi(ral[0] * lr * rkk + fR);
+            continue;
+          }
         }
         zbuf[idx] = perp;
         if (SURF) SURF[idx] = 0;            // #546: this pixel is a FACE now, not the ground surface
