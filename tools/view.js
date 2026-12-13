@@ -25212,11 +25212,28 @@ if (MODE === 'stats') {
       const keep = ENEMIES.slice(), o = {x: e0.x, y: e0.y, z: e0.z, ang: e0.ang};
       ENEMIES.length = 0; ENEMIES.push(e0);
       const sx0 = P.x, sy0 = P.y, sa = P.ang;                  // ONE seat, all 36 headings
-      let bx = sx0 + Math.cos(sa) * 4, by = sy0 + Math.sin(sa) * 4;
-      for (let s = 0; s < 8 && isSolid(bx, by); s++) { bx = sx0 + Math.cos(sa) * (4 - 0.4 * s); by = sy0 + Math.sin(sa) * (4 - 0.4 * s); }
+      /* WHERE THE BODY IS HELD. It has to be somewhere THIS seat can see, or the sweep is blind: the axis
+       placement measured 0 body px at every heading but 0 and 90 deg, so the A/B it existed for compared two
+       identical frames (the arm column was 0 at all 36 headings and the row printed ok against a build with
+       the clause deleted). So walk a fixed, dice-free compass at 4 m and take the first cell that is open AND
+       on a clear sight line from the seat - a body the seat can actually turn past, which is the configuration
+       the clause fires in. The order is fixed (ahead, then quarter turns, then the octants between) so the
+       placement is a property of the level, not of the roll. */
+      const HELD = [];
+      for (const d of [0, 90, -90, 180]) {
+        const aB = sa + d * Math.PI / 180;
+        const cx = sx0 + Math.cos(aB) * 4, cy = sy0 + Math.sin(aB) * 4;
+        if (isSolid(cx, cy) || !los(sx0, sy0, cx, cy)) continue;
+        HELD.push({d: d, x: cx, y: cy});
+      }
+      if (!HELD.length) HELD.push({d: 0, x: sx0 + Math.cos(sa) * 4, y: sy0 + Math.sin(sa) * 4});
+      let bx = HELD[0].x, by = HELD[0].y;
       e0.x = bx; e0.y = by; e0.z = floorAt(bx, by); e0.die = 0; e0.ang = sa + Math.PI;
       const sp = MESH.spanFor(e0.kind), r = sp.r * e0.scale, PAD = 0.2;
-      const z0 = sp.y0 * e0.scale, z1 = sp.y1 * e0.scale, N = 36, rows = [];
+      const z0 = sp.y0 * e0.scale, z1 = sp.y1 * e0.scale, N = 72, rows = [];   // 5 deg headings: the clause's edge band is ~10 deg wide
+      for (const hd of HELD) {
+        e0.x = hd.x; e0.y = hd.y; e0.z = floorAt(hd.x, hd.y); e0.die = 0;
+        e0.ang = Math.atan2(sy0 - hd.y, sx0 - hd.x);           // held still, facing the seat
       for (let k = 0; k < N; k++) {
         P.x = sx0; P.y = sy0; P.vx = P.vy = 0; P.bob = 0; P.kick = 0; P.pitch = 0;
         P.ang = sa + k * 2 * Math.PI / N;                      // the camera turns, the body does not
@@ -25283,16 +25300,17 @@ if (MODE === 'stats') {
         const pA = proj(A, e0.x, e0.y), pB = proj(B, e0.x, e0.y), pS = proj(A, e0.x + perp.x, e0.y + perp.y);
         let armOnly = 0;
         for (let i = 0; i < A.cov.length; i++) if (B.cov[i] === 1 && A.cov[i] !== 1) armOnly++;
-        rows.push({deg: Math.round(k * 360 / N) % 360, body: a.n, arm: armOnly, out: b.out, outOn: a.out,
+        rows.push({held: hd.d, deg: Math.round(k * 360 / N) % 360, body: a.n, arm: armOnly, out: b.out, outOn: a.out,
           pjOff: pB.out, pjOn: pA.out, pjSab: pS.out, pxOff: pB.n,
           sab: sab.out, rej: A.rej, seen: A.seen, tA: A.ms, tB: B.ms});
+      }
       }
       P.x = sx0; P.y = sy0; P.ang = sa;
       e0.x = o.x; e0.y = o.y; e0.z = o.z; e0.ang = o.ang;
       ENEMIES.length = 0; for (const q of keep) ENEMIES.push(q);
       COV = null;
       const med = (arr) => arr.slice().sort((u, v) => u - v)[(arr.length / 2) | 0];
-      return {rows: rows, kind: e0.kind, r: +r.toFixed(3), d: +Math.hypot(bx - sx0, by - sy0).toFixed(2),
+      return {rows: rows, kind: e0.kind, r: +r.toFixed(3), d: 4, held: HELD.length,
         medOn: med(rows.map(q => q.tA)), medOff: med(rows.map(q => q.tB))};
     })()`);
     const noB = !H || !!H.absent || !!H.none;
@@ -25312,10 +25330,19 @@ if (MODE === 'stats') {
        sabotage column is the same envelope pointed a metre to the side: it must bill too, or a zero above
        is an inert audit. */
     const okProj = okAlive && pjOnTot === 0 && pjSabTot > 0;
-    const okSweep = okShip && okTeeth && okCost && okProj;
+    /* THE ROW'S OWN TEETH, criterion 2: WITH THE CLAUSE ARMED OFF the same sweep must bill pixels that resolve
+       outside the volume the body publishes - or, if it costs nothing here, at least some pixels at all. If
+       that column is 0 the sweep is rendering a configuration the
+       mechanism never fires in - which is exactly how this row printed ok against a build with the clause
+       deleted (0 px in the arm at all 36 headings, one seat, the body held on the view axis). A swept
+       configuration where the refused draw costs NOTHING is not a test of the clause, so the row now says so
+       out loud: a green here means at least one sampled heading where the clause removed pixels that would
+       have landed outside his own silhouette, and a build without the clause reddens the row above. */
+    const okFired = okAlive && armTot > 0;
+    const okSweep = okShip && okTeeth && okCost && okProj && okFired;
     console.log((okSweep ? '  ok   ' : '  FAIL ') + 'a held-still body stays inside the volume his own model publishes, through a full compass (#983)'
       + (noB ? ': ' + (H ? (H.absent || H.none) : 'the sweep did not run')
-        : ': ' + N + ' headings, one seat, one ' + H.kind + ' held ' + H.d + ' m along the view axis, published plan radius ' + H.r + ' m; '
+        : ': ' + H.held + ' held positions x ' + N + ' headings, one seat, one ' + H.kind + ' held 4 m from the seat on a clear sight line, published plan radius ' + H.r + ' m; '
           + bodyTot + ' body px shipped, ' + outOnTot + ' of them resolving OUTSIDE that volume'
           + '; with the half-on reject armed off the same deal delivers ' + armTot + ' px the shipped frame does not have, '
           + outTot + ' of them resolving outside it; pointed a metre off the body on purpose the SAME pixels '
@@ -25325,11 +25352,12 @@ if (MODE === 'stats') {
           + 'columns his projected model can reach, ' + pjOffTot + ' with the reject armed off (the head before this clause) '
           + 'and ' + pjSabTot + ' against an envelope a metre off the body - so the zero in the shipped column is the clause, '
           + 'not an audit that cannot see a pixel'));
-    if (!noB) console.log('       ' + R.filter(q => q.body || q.out).map(q => q.deg + '\u00b0 ' + q.body + 'px' + (q.out ? ' OFF-OUT' + q.out : '') + (q.outOn ? ' SHIP-OUT' + q.outOn : '') + (q.rej ? ' rej' + q.rej : '')).join(' '));
+    if (!noB) console.log('       ' + R.filter(q => q.arm || q.pjOff || q.out).map(q => 'held' + q.held + '@' + q.deg + '\u00b0 ' + q.body + 'px' + (q.arm ? ' +' + q.arm + 'arm' : '') + (q.pjOff ? ' OFF-OUT' + q.pjOff : '') + (q.out ? ' VOL-OFF' + q.out : '') + (q.outOn ? ' VOL-OUT' + q.outOn : '') + (q.rej ? ' rej' + q.rej : '')).join(' '));
     if (noB || !okAlive) { console.log('STATS FAILED #983: the heading sweep delivered no body pixels - it is measuring nothing'); process.exit(1); }
     if (!okShip) { console.log('STATS FAILED #983: ' + outOnTot + ' body pixels resolve outside the volume his own model publishes, at ' + R.filter(q => q.outOn > 0).map(q => q.deg + '\u00b0').join(',') + ' - the smear is in the shipped build'); process.exit(1); }
     if (!okTeeth) { console.log('STATS FAILED #983: the audit billed nothing even against a volume a metre off the body - it cannot see a pixel, so the zero above means nothing'); process.exit(1); }
     if (!okCost) { console.log('STATS FAILED #983: the reject refused no draw at any heading - it is not narrowing anything'); process.exit(1); }
+    if (!okFired) { console.log('STATS FAILED #983: with the clause armed off the sweep delivered 0 px the shipped frame lacks at every held position and heading, so this sweep cannot fail the build it exists to catch - it is sampling a configuration the mechanism never fires in'); process.exit(1); }
   }
 
   /* #983 THE DEPTH CURRENCY AT THE PIXEL, CENSUS=1 - the row that keeps a body's depth test in ONE currency.
