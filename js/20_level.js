@@ -5335,7 +5335,8 @@ function rankLoudProps(sx, sy, ang) {
      heading the census names in its A/B command, and `log` carries each move's from/to cell. No draw,
      no pixel: this is a counter with a name attached. */
   PROPSIGHT = { loud: 0, occl: 0, moved: 0, stuck: 0, quiet: 0, band: 0, cross: 0, plane: 0, slab: 0, body: 0, bodyAt: [], stuckAt: [], seat: [sx, sy, ang], log: [],
-    lamp: 0, lampBand: 0, lampOpen: 0, lampBody: 0, lampAuth: 0, lampDeck: 0, lampAt: [] };
+    lamp: 0, lampBand: 0, lampOpen: 0, lampBody: 0, lampAuth: 0, lampDeck: 0, lampAt: [],
+    up: 0, upFix: 0, upAt: [], upEdge: 0 };
   if (!propSightEnabled) return;
   const N = MW;
   const loud = p => p.kind === 'crate' || p.kind === 'barrel';
@@ -5511,6 +5512,56 @@ function rankLoudProps(sx, sy, ang) {
           PROPSIGHT.lampAt.push([(p.x | 0) + 0.5, (p.y | 0) + 0.5, +d.toFixed(1), why].join(' '));
       }
     }
+  }
+  /* #1083 WHAT STANDS ABOVE THE DECK YOU ARE DEALT ON. `plane` above counts the props this rule REFUSES
+     because they are on another storey; it says nothing about the ones the dealt frame paints anyway, and
+     the complaint this issue is written about is exactly that picture - a hostile at the top of the frame
+     with no floor under him, because the near edge of the deck he stands on is a strip a few pixels high at
+     that distance and its top surface is hidden by its own front edge. Nothing has ever counted that
+     population at the seat the player is dealt, which is the number that decides whether the fix is an
+     arrival-frame cue or a cue paid only in the rooms the player walks into. So ask the corridor rule's own
+     question with the storey test INVERTED, at the same seat and with the same geometry it already uses:
+     `SIGHT_NEAR..SIGHT_FAR` metres out, inside the frame's OWN horizontal half-extent (`atan(cfg.plane)`,
+     js/00_core.js - the whole frame, not the centre band, because "is he above me or on my floor?" is asked
+     about a hostile anywhere in the picture, not only at the crosshair), on a cell whose floor plane is
+     strictly ABOVE the seat's (`MAP.fz > fzSeat`, the same authored byte `plane` reads), and drawn: the
+     march is `seenFromSeat` aimed at the TOP of the standing thing, which is the clause that says the slab
+     between the two decks hides ALL of it (`2*cfg.eye` above its own deck is that file's own convention for
+     the top of a standing object, and it is the generous end - see the note above `seenFromSeat`). A body or
+     a fitting that fails it is genuinely behind the slab and paints nothing, so it is not in this picture.
+     `upEdge` is the cue's carrier priced in buffer pixels: march from the seat to that object and take the
+     first cell whose floor plane is above the seat's - the near edge of the deck he is on - and project it
+     with the renderer's own row law, `(z - eyeZ) * BH / depth` (js/40_render.js:277). That is how many
+     pixels of picture the deck's own top edge delivers at the seat, which is how much room a cue has.
+     No draw, no dice, no position written, no pixel: `flatparity`'s bytes are the proof, which is why this
+     can land before the cue it prices. */
+  if (propSightEnabled) {
+    const HALF = Math.atan(cfg.plane);                    // the frame's own half-extent: 35.7 deg
+    const upTally = (ox, oy, oz, what) => {
+      const dx = ox - sx, dy = oy - sy, d = Math.hypot(dx, dy);
+      if (d < SIGHT_NEAR || d > SIGHT_FAR) return;
+      let da = Math.atan2(dy, dx) - ang;
+      while (da > Math.PI) da -= TAU; while (da < -Math.PI) da += TAU;
+      if (Math.abs(da) > HALF) return;
+      const ci = (oy | 0) * N + (ox | 0);
+      if (MAP.fz[ci] <= fzSeat) return;                   // same deck or below: not above you
+      const ux = dx / d, uy = dy / d;
+      if (!seenFromSeat(sx, sy, oz + 2 * cfg.eye, d, ux, uy)) return;   // the slab hides all of it
+      if (what === 'body') PROPSIGHT.up++; else PROPSIGHT.upFix++;
+      let edge = 0;
+      for (let s = 0.5; s < d; s += 0.25) {
+        const gx = (sx + ux * s) | 0, gy = (sy + uy * s) | 0;
+        if (gx < 1 || gy < 1 || gx >= N - 1 || gy >= N - 1) break;
+        const i = gy * N + gx;
+        if (MAP.cell[i]) break;
+        if (MAP.fz[i] > fzSeat) { edge = Math.round((MAP.fz[i] * ZQ - zEye) * BH / Math.max(0.5, s)); break }
+      }
+      if (edge > PROPSIGHT.upEdge) PROPSIGHT.upEdge = edge;
+      if (PROPSIGHT.upAt.length < 4) PROPSIGHT.upAt.push(what + '@' + (ox | 0) + ',' + (oy | 0) + ' ' +
+        d.toFixed(1) + ' m, deck +' + (MAP.fz[ci] - fzSeat) + 'q, edge ' + edge + ' px');
+    };
+    for (const e of ENEMIES) upTally(e.x, e.y, bodyAlt(e), 'body');
+    for (const p of PROPS) if (p.kind === 'lamp') upTally(p.x, p.y, p.z, 'fitting');
   }
   /* #695 take four: THE BODY'S BACKDROP, paid after the relocation so the two spends stay disjoint and the
      census identity `quiet === stuck` keeps meaning what #757 and #768 made it mean. Every prop the walk

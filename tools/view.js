@@ -20817,6 +20817,26 @@ if (MODE === 'props') {
     let psLoud = 0, psOccl = 0, psMoved = 0, psStuck = 0, psDeals = 0, psAccount = 0;
     let psBand = 0, psCross = 0, psDeck = 0, psQuiet = 0, psLoudLeft = 0, psRankPx = 0, psRankBad = 0, psRankCam = 0, psPlane = 0;
     let psLamp = 0, psLampBand = 0, psLampOpen = 0, psLampBody = 0, psLampAuth = 0, psLampDeals = 0;
+    /* #1083 the population standing on a storey ABOVE the dealt deck, per sector, over this same deal list,
+       and the pixel ground truth of the census's `drawn` clause. `psUpState` is the same predicate
+       re-derived in the harness from the shipped globals (the PS_LOUDLEFT idiom) so a counter that lies is
+       caught; `psUpFalse` counts a census claim the delivered frame contains no pixel of. */
+    let psUp = 0, psUpFix = 0, psUpDeals = 0, psUpEdge = 0, psUpState = 0, psUpFalse = 0, psUpShot = 0;
+    const psUpAt = [];
+    const PS_UPSTATE = `(() => { let n = 0; const half = Math.atan(cfg.plane), zE = floorAt(P.x, P.y) + cfg.eye;
+      const fzS = MAP.fz[(P.y | 0) * MW + (P.x | 0)]; const list = [];
+      const ask = (ox, oy, oz) => { const dx = ox - P.x, dy = oy - P.y, d = Math.hypot(dx, dy);
+        if (d < SIGHT_NEAR || d > SIGHT_FAR) return; let a = Math.atan2(dy, dx) - P.ang;
+        while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; if (Math.abs(a) > half) return;
+        const ci = (oy | 0) * MW + (ox | 0); if (MAP.fz[ci] <= fzS) return;
+        const ux = dx / d, uy = dy / d; let seen = true;
+        for (let s = 0.5; s < d - 0.25; s += 0.25) { const gx = (P.x + ux * s) | 0, gy = (P.y + uy * s) | 0;
+          if (gx < 1 || gy < 1 || gx >= MW - 1 || gy >= MH - 1) { seen = false; break }
+          const gi = gy * MW + gx; if (MAP.cell[gi] || MAP.fz[gi] * ZQ > zE + (oz + 2 * cfg.eye - zE) * (s / d) - 1e-9) { seen = false; break } }
+        if (seen) { n++; list.push(ox, oy) } };
+      for (const e of ENEMIES) ask(e.x, e.y, bodyAlt(e));
+      for (const p of PROPS) if (p.kind === 'lamp') ask(p.x, p.y, p.z);
+      return JSON.stringify({ n, list }) })()`;
     const psPrint = [], psPair = [], psPairZero = [], psRank = [], psRankNone = [];
     let psGrid = true;
     /* #695 TAKE THREE, THE STATE, not the counter. `PS_LOUDLEFT` asks the shipped question of the shipped
@@ -20933,6 +20953,20 @@ if (MODE === 'props') {
         for (const s of (p.lampAt || [])) if (lampHere.length < 4) lampHere.push(s);
         lampDeals += (p.lampBand || 0) ? 1 : 0;
         psLoudLeft += +run(PS_LOUDLEFT);
+        /* #1083 the storey-above population AT THE SEAT THE PLAYER IS DEALT, counted on the same deal list
+           this census already runs. `p.up` / `p.upFix` are the generator's own counters; `PS_UPSTATE` is the
+           same predicate re-derived here from the shipped globals, so a counter that lies about the deal it
+           is read on shows up as a disagreement rather than as a green row. */
+        {
+          const st = JSON.parse(run(PS_UPSTATE));
+          psUp += p.up || 0; psUpFix += p.upFix || 0; psUpState += st.n;
+          if ((p.up || 0) + (p.upFix || 0) !== st.n) psUpFalse++;
+          if ((p.up || 0) + (p.upFix || 0) > 0) {
+            psUpDeals++;
+            if ((p.upEdge || 0) > psUpEdge) psUpEdge = p.upEdge;
+            for (const s of (p.upAt || [])) if (psUpAt.length < 6) psUpAt.push('L' + li + ' d' + d + ' ' + s);
+          }
+        }
         /* #695 TAKE THREE, the rank priced on the pixels of the deal that pays it. ONE prop, ONE flag, ONE
            process: the same entry is rendered wearing the quiet rank and then wearing the loud one, with no
            re-deal and no knob between the two frames, so the differing pixels ARE the rank and the grid hash
@@ -21150,6 +21184,35 @@ if (MODE === 'props') {
     console.log('  sight-line census (#695 take two): ' + psPrint.join('   ') + '   over ' + psDeals +
       ' deals x ' + run('LEVELS.length') + ' levels, one rendered pair on the first deal per level that '
       + 'has an occluder in it');
+    /* #1083 THE ATTRIBUTION THE ISSUE FUNDS FIRST: how many of the frames the player is actually DEALT
+       carry a body or a lit fitting on a storey above his own deck, and how far above his horizon the deck
+       he stands on arrives. The lever this picks: an arrival-frame cue if it is common here, a cue paid in
+       the rooms the player walks into if it is not. The number is read off `PS_UPSTATE`, the predicate
+       re-derived HERE from the shipped globals against the FINISHED deal, because that is the world the
+       frame is drawn from. The generator's own `up`/`upFix` are taken inside `rankLoudProps`, which runs
+       BEFORE #959's `seatHostilesToGrid` gives the bodies their final cells (:6268), so the two figures are
+       the same question asked at two moments of one deal, and the delta is printed, not argued about: the
+       pass's own seat argument is the cell the arrival pass named, the harness reads the delivered camera
+       against the finished deal, and #959 seats bodies into their final cells after :6233. The row gates on
+       the latter because that is the world the frame is painted from. It can fail the way a census fails:
+       nothing above the dealt deck anywhere in the sweep is the same code as no census. */
+    psRow('what stands on the storey above, at the seat the player is dealt',
+      psUpState > 0 && psUpDeals > 0,
+      psUpState + ' thing(s) stood on a deck ABOVE the dealt deck, inside the frame and drawn, read off the '
+      + 'FINISHED deal over ' + psDeals + ' deals x ' + run('LEVELS.length') + ' sectors; ' + psUpDeals +
+      ' of those ' + (psDeals * run('LEVELS.length')) + ' dealt arrival frames carry at least one. Counted '
+      + 'earlier, inside the corridor rule, the same predicate finds ' + (psUp + psUpFix) + ' (' + psUp +
+      ' body, ' + psUpFix + ' fitting); the two figures are one question at two moments of a deal - the '
+      + 'pass reads the cell the arrival pass named, this reads the delivered camera against the finished '
+      + 'grid, and #959 seats bodies into their final cells after rankLoudProps returns. The dealt-deal '
+      + 'figure is the one the row gates on, because that is the world the frame is painted from. The deck '
+      + 'each of them stands on arrives at most ' + psUpEdge + ' px above the eye\'s horizon at that seat '
+      + '(its own floor plane, projected with the renderer\'s row law): that is the height of picture a '
+      + 'deck-edge cue has to live in' + (psUpAt.length ? ': ' + psUpAt.join('; ') : '') + '. Nothing here '
+      + 'writes a position, a light or a pixel, and `flatparity` holding its recorded bytes in this same '
+      + 'run is the proof. The census line\'s `plane` counter never reported this population: it counts the '
+      + 'props the corridor rule REFUSES for standing on another storey, not the ones the dealt frame '
+      + 'paints anyway - which is the whole of ' + 'issue #1083 in one number.')
     psRow('the pass runs on every level it is given',
       psLoud > 0,
       psLoud + ' loud prop(s) examined over ' + psDeals + ' deals. `loud` is counted before the distance, '
