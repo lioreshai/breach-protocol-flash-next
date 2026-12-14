@@ -5547,6 +5547,145 @@ if (MODE === 'vert') {
     ' not a mid-crossing transient, so the drawn top owes one ceiling answer at the draw site (js/40_render.js);' +
     ' the player eye clamp and every authored height are untouched here' +
     (STRICT ? '' : '  | STRICT=1 promotes the dwelling count to a gate'));
+  /* ---- #1053 THE RAILING'S DRAWN TOP RUNS WITH THE CLIMB, AND THIS ROW CAN FAIL.
+     A guard beside a flight used to be the boundary's own riser face with its recorded top lifted by one
+     constant, so on a staircase the barrier's edge repeated the staircase - one flat step per tread - and
+     seen from the treads it drew nothing at hand height. The draw side now solves that top from the RUN the
+     guard describes (js/40_render.js `railLine`), so the claim worth gating is geometric and it is this:
+     read down every column, the first pixel whose last writer is a FACE lying in the flank's own boundary
+     plane sits at the row the STRAIGHT line from the bottom tread's hand height to the top tread's predicts,
+     within `RAILTOL` rows. The prediction is not a fitted slope and no constant is invented here: the two
+     end floors are read off `MAP.fz` at the end cells of the run the STORED `EK_RAIL` walk finds (the same
+     walk, the same axis rule and the same `ceilPlane` cap as the renderer), `ZQ` turns quanta into metres,
+     `GUARD_Z` is the shipped hand height, and the projection is the face body's own `rh = BH / rp`. So the
+     row is an oracle over the frame, not a restatement of the arithmetic being tested.
+     THE STATED SABOTAGE IS `MAP.railStepArm = 1`, ARMED IN THIS SAME TREE AND THIS SAME PROCESS: #421's rule
+     (this cell's floor plus `GUARD_Z`, per boundary) is what shipped before the run line existed, and the
+     arm brings it back for one frame. The row REQUIRES that arm to go red - a green row that stays green
+     under it has not measured the thing it claims to. The on-frame restriction is part of the population,
+     not a nicety: past the row where the line leaves the frame the first pixel in the plane is whatever the
+     surface behind the railing paints, and a tolerance priced over those columns judges pixels that are not
+     the railing (the trap an earlier pass priced against: all columns gave -0.0915 rows/column and 16 px of
+     scatter, the on-frame subset gives the predicted slope to the last digit).
+     RUN LAST, like the census above: `startLevel` rolls the dice, and a row that moves another row's deal
+     is a row that cannot be A/B'd. The rail's drawn WIDTH at a grazing seat still needs a per-stop rail
+     record in js/40_render.js before it can be attributed rather than guessed, so it is stated as remaining
+     work on #1053 instead of being measured off a depth filter that lands on the tread risers. */
+  const RAILTOL = +(process.env.RAILTOL || 2.0);      // rows of slack on the projected top edge
+  let railSeen = 0, railBad = 0;
+  console.log('the railing runs with the climb (#1053)');
+  for (let li = 0; li < NL; li++) {
+    const r = JSON.parse(run(`JSON.stringify((function(){
+      startLevel(${li}, true);
+      ENEMIES.length = 0;                       // a body in the flank's own column is not the railing
+      const N = MAP.w, ek = MAP.ek;
+      const open = (x, y) => x >= 0 && y >= 0 && x < N && y < N && !MAP.cell[y * N + x];
+      /* THE RUN, found the way the draw site finds it: consecutive cells carrying the SAME stored EK_RAIL on
+         the SAME outward boundary, walked along the axis parallel to that boundary. Only a run whose two end
+         floors DIFFER is a flank beside a climb - a rail beside flat deck has nothing to be straight about. */
+      let best = null;
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        if (!open(x, y)) continue;
+        for (let d = 0; d < 4; d++) {
+          if (ek[((y * N + x) << 2) + d] !== EK_RAIL) continue;
+          const ax = (d === 1 || d === 3) ? 1 : 0, sx = ax ? 1 : 0, sy = ax ? 0 : 1;
+          if (!open(x + DIRX[d], y + DIRY[d])) continue;          // the flank must be air to be seen
+          let bx = x, by = y, tx = x, ty = y;
+          for (let s = 0; s < 24; s++) { const qx = bx - sx, qy = by - sy;
+            if (!open(qx, qy) || ek[((qy * N + qx) << 2) + d] !== EK_RAIL) break; bx = qx; by = qy; }
+          for (let s = 0; s < 24; s++) { const qx = tx + sx, qy = ty + sy;
+            if (!open(qx, qy) || ek[((qy * N + qx) << 2) + d] !== EK_RAIL) break; tx = qx; ty = qy; }
+          const len = (ax ? tx - bx : ty - by) + 1;
+          if (len < 3) continue;
+          if (MAP.fz[by * N + bx] === MAP.fz[ty * N + tx]) continue;
+          if (!best || len > best.len)
+            best = { d, ax, bx, by, tx, ty, len, fA: MAP.fz[by * N + bx], fB: MAP.fz[ty * N + tx] };
+        }
+      }
+      if (!best) return { none: 1 };
+      /* THE SEAT, derived: standing on the open side of the flank, 1.5 m past the boundary line and at the
+         middle of the run, looking straight back at it. For the dealt ARCHIVE flight that is x 9.5, y 15.5,
+         ang -pi/2 - the frame the issue is filed from, arrived at from the grid rather than typed in. */
+      const nx = DIRX[best.d], ny = DIRY[best.d], nax = best.ax;   // a run along x has a y-normal boundary, and the reverse
+      const planeC = (nax ? best.by : best.bx) + (nax ? (ny > 0 ? 1 : 0) : (nx > 0 ? 1 : 0));
+      const aC = (best.ax ? best.bx : best.by) + 0.5, bC = (best.ax ? best.tx : best.ty) + 0.5;
+      const mid = (aC + bC) / 2;
+      let seatN = planeC + (nax ? ny : nx) * 1.5;
+      if (!open(nax ? mid : seatN | 0, nax ? seatN | 0 : mid)) seatN = planeC + (nax ? ny : nx) * 2.5;
+      if (!open(nax ? mid : seatN | 0, nax ? seatN | 0 : mid)) return { none: 2, len: best.len };
+      const sX = nax ? mid : seatN, sY = nax ? seatN : mid;
+      const measure = (arm) => {
+        P.x = sX; P.y = sY; P.ang = Math.atan2(-(nax ? ny : nx), -(nax ? nx : ny));
+        P.z = floorAt(sX, sY); P.air = false; P.pitch = BH * 0.02;
+        MAP.railStepArm = arm ? 1 : 0;
+        SURF = new Uint8Array(BW * BH);
+        renderWorld();
+        let pop = 0, worst = 0, wsx = -1, off = 0;
+        for (let x = 0; x < BW; x++) {
+          const u = 2 * (x + 0.5) / BW - 1;
+          const rdx = dirX + planeX * u, rdy = dirY + planeY * u;
+          const rr = nax === 0 ? rdx : rdy;
+          if (!(Math.abs(rr) > 1e-6)) continue;
+          const t = (planeC - (nax === 0 ? P.x : P.y)) / rr;       // ray parameter of the boundary crossing
+          if (!(t > 0.05 && t < 30)) continue;
+          const wp = (nax === 0 ? P.y : P.x) + (nax === 0 ? rdy : rdx) * t;   // where along the run it crosses
+          const tt = (wp - aC) / (bC - aC);
+          if (tt < 0 || tt > 1) continue;                          // the ray misses the run: not the railing
+          let zD = (best.fA + (best.fB - best.fA) * tt) * ZQ;      // THE STRAIGHT LINE: the deck the rail stands on
+          const gx = nax === 0 ? planeC - (nx > 0 ? 1 : 0) : Math.floor(wp);
+          const gy = nax === 0 ? Math.floor(wp) : planeC - (ny > 0 ? 1 : 0);
+          const cdeck = MAP.ceilPlane[gy * N + gx];                // the same roof cap the draw site applies
+          let zT = zD + GUARD_Z;
+          if (cdeck < zT) zT = cdeck < zD ? zD : cdeck;
+          const yP = horizon + (eyeZ - zT) * BH / t;
+          if (yP < 0 || yP > BH - 1) { off++; continue; }          // THE ON-FRAME RESTRICTION, stated in the row
+          let ym = -1;
+          for (let y = 0; y < BH; y++) {                            // FIRST face pixel in this plane, top down
+            const i = y * BW + x;
+            if (SURF[i] !== 0) continue;
+            if (Math.abs(zbuf[i] - t) > 0.05) continue;
+            ym = y; break;
+          }
+          if (ym < 0) continue;
+          pop++;
+          const d2 = Math.abs(ym - yP);
+          if (d2 > worst) { worst = d2; wsx = x; }
+        }
+        SURF = null; MAP.railStepArm = 0;
+        return { pop, worst: +worst.toFixed(2), wsx, off };
+      };
+      const ship = measure(0), step = measure(1);
+      return { len: best.len, cells: best.bx + ',' + best.by + '->' + best.tx + ',' + best.ty,
+        seat: [+sX.toFixed(2), +sY.toFixed(2)], fz: [best.fA * ZQ, best.fB * ZQ],
+        ship, step };
+    })())`));
+    if (r.none) {
+      if (r.none === 2) console.log('  level ' + li + '  a ' + r.len + '-cell rail flank with no open seat to stand in - skipped');
+      continue;
+    }
+    // VACUITY and an inert sabotage are FAILURES at the VERDICT, not per level: a dealt level can put its
+    // climb where this seat cannot see it (level 1 at this seed has every column's line off-frame), and that
+    // is the deal, not the renderer. What is NOT deal-dependent is the aggregate: at least one level must
+    // attribute the railing, and every level that does must be straight AND go red under the arm.
+    const has = r.ship.pop >= 40 && r.step.pop >= 40;
+    if (has) railSeen++;
+    const ok = !has || (r.ship.worst <= RAILTOL && r.step.worst > 4 * RAILTOL);
+    if (has && !ok) railBad++;
+    console.log('  level ' + li + '  ' + r.len + '-cell rail flank ' + r.cells + ', treads '
+      + r.fz[0].toFixed(2) + ' -> ' + r.fz[1].toFixed(2) + ' m, seat ' + r.seat.join(',')
+      + ': ' + r.ship.pop + ' of ' + run('BW') + ' columns have the railing as their first face in the flank plane'
+      + ' (' + r.ship.off + ' columns where the line is off-frame, not counted), worst '
+      + r.ship.worst.toFixed(2) + ' rows from the straight top at x' + r.ship.wsx
+      + '; SABOTAGE railStepArm=1 in this tree: worst ' + r.step.worst.toFixed(2) + ' rows at x' + r.step.wsx
+      + '  ' + (r.ship.pop < 40 || r.step.pop < 40 ? 'VACUOUS ' : '')
+      + (r.step.worst <= 4 * RAILTOL ? 'SABOTAGE-INERT ' : '')
+      + '  ' + (ok ? 'ok' : 'FAIL') + '  (tolerance ' + RAILTOL + ' rows)');
+  }
+  if (railSeen === 0) {
+    bad++;
+    console.log('  railing row FAIL  no level attributed the railing in its flank plane (SEED ' + SEED
+      + ') - VACUOUS, the row measured nothing');
+  } else bad += railBad;
   if (bad) { console.log('vert: FAILED'); process.exit(1); }
   console.log('vert: all levels ok');
   // Without this the pass path fell through into the scene dump: CI's gate step printed a
