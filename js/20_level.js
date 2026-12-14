@@ -2945,6 +2945,7 @@ const WF_LOS_MAX = 40;                     // sight lines one room may spend bef
    second one is not a bar at all. `WF_LOS2` is the budget of the second look below, counted separately so
    the generation cost of this increment is a printed number (`los2`) and not an argument. */
 const WF_LOS2 = 96;                        // sight lines the room-wide look may spend, AFTER the 40 above
+const WF_SWEEP_MAX = 96;                   // faces the sweep may ASK: the shipped cap, applied after the sort
 /* THE ROOM'S OWN CENTRE LINE (#860 take eight, the pm ruling of 2026-12-13 05:19).
    `exposure` prints `FEWEST in any one deal 0` for ARCHIVE SUBLEVEL and RING TRANSPORT: on some deals the
    whole sector carries NO wall-mounted light anywhere, which is the first clause of this issue's own
@@ -3070,18 +3071,38 @@ function placeWallLamps(cfgL) {
       }
       /* THE SWEEP: still nothing qualified, so ask the RINGS outside the rect - the same metres the axes
          reach, starting one cell past the ring the second ask already refused - nearest the room's middle
-         first, and never ahead of the axis faces, so a room the centre line furnished keeps main's face. */
-      const sweep = [];
-      for (let ring = WF_FALLBACK + 1; ring <= WF_VIS_RINGS && sweep.length < 96; ring++) {
+         first, and never ahead of the axis faces, so a room the centre line furnished keeps main's face.
+
+         NEAREST FIRST, AS THE COMMENT HAS ALWAYS CLAIMED (#860 take thirteen). The shipped ask sorts AFTER
+         capping, and the cap sat INSIDE the ring walk (`sweep.length < 96` on both loops), so the walk
+         stopped part-way through the FIRST ring that filled the list - row-major, a ring's top edge first -
+         and the sort then ranked only the faces the scan had reached before the cap. For a room with more
+         than about 24 wall sides in that first ring that is a third of the compass, its SOUTH and EAST walls
+         among them, never asked at all: the march declared the room bare on faces it had never tested while
+         a qualified face inside the same `WF_VIS_RINGS` stood behind the player. So the perimeter walk now
+         runs whole, every face carries its own squared distance from the room's eye, and the 96-face cap
+         falls AFTER the sort - it drops the FARTHEST faces instead of whichever rows the scan got to first.
+         The cap is the shipped `WF_SWEEP_MAX`, the reach is the shipped `WF_VIS_RINGS`, and a face enters the
+         refusal census only once it is actually asked, because `push` still owns the span pre-filter and the
+         face key. Nothing else moves: `WF_MIN_SPAN`, `WF_MIN_ABOVE`, `WF_LOS_MAX`, `WFIX_USED`, the
+         one-fitting-per-room entitlement, the 24-fitting budget and every lamp, seat, dice and RNG draw
+         downstream (#96). This reads the grid and writes no cell and no height. */
+      const sweep = [], ringFaces = [];
+      for (let ring = WF_FALLBACK + 1; ring <= WF_VIS_RINGS; ring++) {
         for (let y = r.y - ring; y < r.y + r.h + ring; y++) {
           const rowEdge = y === r.y - ring || y === r.y + r.h - 1 + ring;
-          for (let x = r.x - ring; x < r.x + r.w + ring && sweep.length < 96; x++) {
+          for (let x = r.x - ring; x < r.x + r.w + ring; x++) {
             if (!rowEdge && x !== r.x - ring && x !== r.x + r.w - 1 + ring) continue;  // perimeter only
             if (!isOpen(x, y)) continue;
-            for (let d = 0; d < 4; d++) push(sweep, x, y, d);
+            const fdx = x + 0.5 - ex, fdy = y + 0.5 - ey;
+            for (let d = 0; d < 4; d++) if (isWall(x + DIRX[d], y + DIRY[d]))
+              ringFaces.push([x, y, d, fdx * fdx + fdy * fdy]);
           }
         }
       }
+      ringFaces.sort((p, q) => p[3] - q[3]);
+      for (let i = 0; i < ringFaces.length && sweep.length < WF_SWEEP_MAX; i++)
+        push(sweep, ringFaces[i][0], ringFaces[i][1], ringFaces[i][2]);
       sweep.sort((p, q) => p[3] - q[3]);
       /* THE VANTAGES: the centre (index 0, main's own test) then a stride sample of this room's cells. */
       const vants = [[ex, ey, ez]];
