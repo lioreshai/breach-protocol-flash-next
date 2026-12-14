@@ -5617,13 +5617,14 @@ if (MODE === 'vert') {
         if (!open(nax ? along : seatN | 0, nax ? seatN | 0 : along)) return null;
         return [nax ? along : seatN, nax ? seatN : along];
       };
-      const measure = (arm, sX, sY) => {
+      const measure = (arm, sX, sY, panel) => {
         P.x = sX; P.y = sY; P.ang = Math.atan2(-(nax ? ny : nx), -(nax ? nx : ny));
         P.z = floorAt(sX, sY); P.air = false; P.pitch = BH * 0.02;
         MAP.railStepArm = arm ? 1 : 0;
+        MAP.railPanelArm = panel ? 1 : 0;      // #1053: 1 = the band paints every row of itself, i.e. a panel
         SURF = new Uint8Array(BW * BH);
         renderWorld();
-        let pop = 0, worst = 0, wsx = -1, off = 0;
+        let pop = 0, worst = 0, wsx = -1, off = 0, bandCols = 0, openCols = 0, openRows = 0, claimRows = 0;
         for (let x = 0; x < BW; x++) {
           const u = 2 * (x + 0.5) / BW - 1;
           const rdx = dirX + planeX * u, rdy = dirY + planeY * u;
@@ -5642,6 +5643,25 @@ if (MODE === 'vert') {
           if (cdeck < zT) zT = cdeck < zD ? zD : cdeck;
           const yP = horizon + (eyeZ - zT) * BH / t;
           if (yP < 0 || yP > BH - 1) { off++; continue; }          // THE ON-FRAME RESTRICTION, stated in the row
+          /* IS THE BAND OPEN OR IS IT A WALL, AND zbuf ANSWERS IT. Between the railing's drawn top and
+             the deck line it stands on, a row whose depth IS this column's crossing distance is a row the
+             railing paints (cap, mid rail, post - a bar claims the pixel it paints, as any face does); a
+             row whose depth is FARTHER is the room beyond, standing in the gap, which is what separates a
+             railing from a waist-high wall. MAP.railPanelArm = 1 puts the panel back - the face body
+             painting every row of the band at the slab's own depth - and is this clause's STATED SABOTAGE,
+             armed in this same process, so a build that paints a panel cannot read green. */
+          const yDk = horizon + (eyeZ - zD) * BH / t;
+          const gS = yP > 0 ? Math.ceil(yP) : 0, gE = yDk < BH ? Math.floor(yDk) - 1 : BH - 1;
+          if (gE >= gS) {
+            let oc = 0, cc = 0;
+            for (let y = gS; y <= gE; y++) {
+              const d = zbuf[y * BW + x];
+              if (Math.abs(d - t) <= 0.05) cc++; else if (d > t + 0.05) oc++;
+            }
+            bandCols++;
+            if (oc) openCols++;
+            openRows += oc; claimRows += cc;
+          }
           let ym = -1;
           for (let y = 0; y < BH; y++) {                            // FIRST face pixel in this plane, top down
             const i = y * BW + x;
@@ -5654,8 +5674,8 @@ if (MODE === 'vert') {
           const d2 = Math.abs(ym - yP);
           if (d2 > worst) { worst = d2; wsx = x; }
         }
-        SURF = null; MAP.railStepArm = 0;
-        return { pop, worst: +worst.toFixed(2), wsx, off };
+        SURF = null; MAP.railStepArm = 0; MAP.railPanelArm = 0;
+        return { pop, worst: +worst.toFixed(2), wsx, off, bandCols, openCols, openRows, claimRows };
       };
       /* THE SEAT SEARCH. The first candidate is the one the issue is filed from. A dealt level can put its
          climb where THAT seat cannot price it - level 1 at SEED 12345 has the whole line off-frame from
@@ -5674,9 +5694,10 @@ if (MODE === 'vert') {
       }
       if (!pick) return { none: 2, len: best.len };
       pick.step = measure(1, pick.seat[0], pick.seat[1]);
+      pick.panel = measure(0, pick.seat[0], pick.seat[1], 1);   // THE STATED SABOTAGE: the panel comes back
       return { len: best.len, cells: best.bx + ',' + best.by + '->' + best.tx + ',' + best.ty,
         seat: [+pick.seat[0].toFixed(2), +pick.seat[1].toFixed(2)], fz: [best.fA * ZQ, best.fB * ZQ],
-        tries, ship: pick.ship, step: pick.step };
+        tries, ship: pick.ship, step: pick.step, panel: pick.panel };
     })())`));
     if (r.none) {
       if (r.none === 2) console.log('  level ' + li + '  a ' + r.len + '-cell rail flank with no open seat to stand in - skipped');
@@ -5689,7 +5710,16 @@ if (MODE === 'vert') {
     // arm. A level the seat search could not price is counted and named in the verdict - it is NOT an ok.
     const has = r.ship.pop >= RAILMIN && r.step.pop >= RAILMIN;
     if (has) railSeen++; else railNoPrice++;
-    const ok = has && r.ship.worst <= RAILTOL && r.step.worst > 4 * RAILTOL;
+    /* THE GAP CLAUSE. A guard that owns every row of its own band is a waist-high WALL, which is the
+       picture this issue is filed against, so the shipped build must leave rows of the band to the room
+       beyond AND the panel arm must close them. The test is a RATIO, not an equality, and the ratio is
+       measured rather than tuned: at SEED 12345 the panel arm closes 945 of 945, 218 of 218 and 1544 of
+       1558 of the rows the shipped build leaves open on levels 0, 1 and 2 - 99.1 % at the worst, and the 14
+       rows that stay open there are columns whose predicted band runs past the drawn face's own span into
+       the ceiling band, which no panel can own either. Ten-to-one therefore sits an order of magnitude
+       inside the measurement, and a build that paints the panel comes back 0-of-N and FAILs. */
+    const ok = has && r.ship.worst <= RAILTOL && r.step.worst > 4 * RAILTOL
+      && r.ship.openRows > 0 && r.panel.openRows * 10 <= r.ship.openRows;
     if (has && !ok) railBad++;
     console.log('  level ' + li + '  ' + r.len + '-cell rail flank ' + r.cells + ', treads '
       + r.fz[0].toFixed(2) + ' -> ' + r.fz[1].toFixed(2) + ' m, seat ' + r.seat.join(',')
@@ -5697,6 +5727,11 @@ if (MODE === 'vert') {
       + ': ' + r.ship.pop + ' of ' + run('BW') + ' columns have the railing as their first face in the flank plane'
       + ' (' + r.ship.off + ' columns where the line is off-frame, not counted), worst '
       + r.ship.worst.toFixed(2) + ' rows from the straight top at x' + r.ship.wsx
+      + '; THE GAP ' + r.ship.openCols + ' of ' + r.ship.bandCols + ' band column(s) show the room beyond ('
+      + r.ship.openRows + ' open row(s) against ' + r.ship.claimRows + ' the railing claims); SABOTAGE'
+      + ' railPanelArm=1 in this tree: ' + r.panel.openCols + ' open column(s), ' + r.panel.openRows
+      + ' open row(s)'
+      + (r.ship.openRows > 0 && r.panel.openRows * 10 <= r.ship.openRows ? '' : (r.ship.openRows === 0 ? ' VACUOUS-BAND ' : ' SABOTAGE-INERT '))
       + '; SABOTAGE railStepArm=1 in this tree: worst ' + r.step.worst.toFixed(2) + ' rows at x' + r.step.wsx
       + '  ' + (has ? '' : 'NOT-ATTRIBUTED-at-any-seat ')
       + (has && r.step.worst <= 4 * RAILTOL ? 'SABOTAGE-INERT ' : '')
