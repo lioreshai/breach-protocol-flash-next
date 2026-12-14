@@ -5572,7 +5572,8 @@ if (MODE === 'vert') {
      record in js/40_render.js before it can be attributed rather than guessed, so it is stated as remaining
      work on #1053 instead of being measured off a depth filter that lands on the tread risers. */
   const RAILTOL = +(process.env.RAILTOL || 2.0);      // rows of slack on the projected top edge
-  let railSeen = 0, railBad = 0;
+  const RAILMIN = +(process.env.RAILMIN || 40);        // columns that must attribute the railing at all
+  let railSeen = 0, railBad = 0, railNoPrice = 0;
   console.log('the railing runs with the climb (#1053)');
   for (let li = 0; li < NL; li++) {
     const r = JSON.parse(run(`JSON.stringify((function(){
@@ -5610,11 +5611,13 @@ if (MODE === 'vert') {
       const planeC = (nax ? best.by : best.bx) + (nax ? (ny > 0 ? 1 : 0) : (nx > 0 ? 1 : 0));
       const aC = (best.ax ? best.bx : best.by) + 0.5, bC = (best.ax ? best.tx : best.ty) + 0.5;
       const mid = (aC + bC) / 2;
-      let seatN = planeC + (nax ? ny : nx) * 1.5;
-      if (!open(nax ? mid : seatN | 0, nax ? seatN | 0 : mid)) seatN = planeC + (nax ? ny : nx) * 2.5;
-      if (!open(nax ? mid : seatN | 0, nax ? seatN | 0 : mid)) return { none: 2, len: best.len };
-      const sX = nax ? mid : seatN, sY = nax ? seatN : mid;
-      const measure = (arm) => {
+      const seatOf = (stand, frac) => {
+        const along = aC + (bC - aC) * frac;
+        const seatN = planeC + (nax ? ny : nx) * stand;
+        if (!open(nax ? along : seatN | 0, nax ? seatN | 0 : along)) return null;
+        return [nax ? along : seatN, nax ? seatN : along];
+      };
+      const measure = (arm, sX, sY) => {
         P.x = sX; P.y = sY; P.ang = Math.atan2(-(nax ? ny : nx), -(nax ? nx : ny));
         P.z = floorAt(sX, sY); P.air = false; P.pitch = BH * 0.02;
         MAP.railStepArm = arm ? 1 : 0;
@@ -5654,33 +5657,53 @@ if (MODE === 'vert') {
         SURF = null; MAP.railStepArm = 0;
         return { pop, worst: +worst.toFixed(2), wsx, off };
       };
-      const ship = measure(0), step = measure(1);
+      /* THE SEAT SEARCH. The first candidate is the one the issue is filed from. A dealt level can put its
+         climb where THAT seat cannot price it - level 1 at SEED 12345 has the whole line off-frame from
+         1.5 m - and a seat that attributes nothing is a seat that measured nothing, so the row tries
+         farther back and along the run, and keeps the seat that attributes the MOST columns. The search is
+         a function of the grid, so it is deterministic, and the arm is rendered once at the chosen seat. */
+      const CAND = [[1.5, 0.5], [2.5, 0.5], [4.0, 0.5], [1.5, 0.15], [1.5, 0.85], [2.5, 0.25]];
+      let pick = null, tries = 0, noSeat = 0;
+      for (let ci = 0; ci < CAND.length; ci++) {
+        const st = seatOf(CAND[ci][0], CAND[ci][1]);
+        if (!st) { noSeat++; continue; }
+        tries++;
+        const sh = measure(0, st[0], st[1]);
+        if (!pick || sh.pop > pick.ship.pop) pick = { seat: st, ship: sh };
+        if (sh.pop >= ${RAILMIN}) break;                   // the cheap seat already prices the run
+      }
+      if (!pick) return { none: 2, len: best.len };
+      pick.step = measure(1, pick.seat[0], pick.seat[1]);
       return { len: best.len, cells: best.bx + ',' + best.by + '->' + best.tx + ',' + best.ty,
-        seat: [+sX.toFixed(2), +sY.toFixed(2)], fz: [best.fA * ZQ, best.fB * ZQ],
-        ship, step };
+        seat: [+pick.seat[0].toFixed(2), +pick.seat[1].toFixed(2)], fz: [best.fA * ZQ, best.fB * ZQ],
+        tries, ship: pick.ship, step: pick.step };
     })())`));
     if (r.none) {
       if (r.none === 2) console.log('  level ' + li + '  a ' + r.len + '-cell rail flank with no open seat to stand in - skipped');
       continue;
     }
     // VACUITY and an inert sabotage are FAILURES at the VERDICT, not per level: a dealt level can put its
-    // climb where this seat cannot see it (level 1 at this seed has every column's line off-frame), and that
-    // is the deal, not the renderer. What is NOT deal-dependent is the aggregate: at least one level must
-    // attribute the railing, and every level that does must be straight AND go red under the arm.
-    const has = r.ship.pop >= 40 && r.step.pop >= 40;
-    if (has) railSeen++;
-    const ok = !has || (r.ship.worst <= RAILTOL && r.step.worst > 4 * RAILTOL);
+    // climb where the cheap seat cannot see it (level 1 at this seed has every column's line off-frame from
+    // 1.5 m), and that is the deal, not the renderer. What is NOT deal-dependent is the aggregate: at least
+    // one level must attribute the railing, and every level that does must be straight AND go red under the
+    // arm. A level the seat search could not price is counted and named in the verdict - it is NOT an ok.
+    const has = r.ship.pop >= RAILMIN && r.step.pop >= RAILMIN;
+    if (has) railSeen++; else railNoPrice++;
+    const ok = has && r.ship.worst <= RAILTOL && r.step.worst > 4 * RAILTOL;
     if (has && !ok) railBad++;
     console.log('  level ' + li + '  ' + r.len + '-cell rail flank ' + r.cells + ', treads '
       + r.fz[0].toFixed(2) + ' -> ' + r.fz[1].toFixed(2) + ' m, seat ' + r.seat.join(',')
+      + ' (best of ' + r.tries + ' seat(s) tried)'
       + ': ' + r.ship.pop + ' of ' + run('BW') + ' columns have the railing as their first face in the flank plane'
       + ' (' + r.ship.off + ' columns where the line is off-frame, not counted), worst '
       + r.ship.worst.toFixed(2) + ' rows from the straight top at x' + r.ship.wsx
       + '; SABOTAGE railStepArm=1 in this tree: worst ' + r.step.worst.toFixed(2) + ' rows at x' + r.step.wsx
-      + '  ' + (r.ship.pop < 40 || r.step.pop < 40 ? 'VACUOUS ' : '')
-      + (r.step.worst <= 4 * RAILTOL ? 'SABOTAGE-INERT ' : '')
-      + '  ' + (ok ? 'ok' : 'FAIL') + '  (tolerance ' + RAILTOL + ' rows)');
+      + '  ' + (has ? '' : 'NOT-ATTRIBUTED-at-any-seat ')
+      + (has && r.step.worst <= 4 * RAILTOL ? 'SABOTAGE-INERT ' : '')
+      + '  ' + (has ? (ok ? 'ok' : 'FAIL') : 'skipped') + '  (tolerance ' + RAILTOL + ' rows)');
   }
+  console.log('  railing census (SEED ' + SEED + '): ' + railSeen + ' level(s) priced the railing in its own'
+    + ' boundary plane, ' + railNoPrice + ' not attributed at any of the 6 derived seats');
   if (railSeen === 0) {
     bad++;
     console.log('  railing row FAIL  no level attributed the railing in its flank plane (SEED ' + SEED
