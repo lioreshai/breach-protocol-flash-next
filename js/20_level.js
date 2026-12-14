@@ -1946,6 +1946,19 @@ function authorVolume(cell, N, rooms, fz, vb, feat, cz, atSeat) {
         if (!open(nx, ny)) continue;                     // a wall: the ring this room looks at
         if (fz[ny * N + nx] !== f || roomAt(nx, ny) !== null) continue;   // someone else's air, not a collar
         const j = ny * N + nx;
+        /* DO NOT LIFT A DECK'S UNDERSIDE. `cz > CZ_DEF` is the overlook-deck census's tall-air predicate
+           (lightUnauthoredDecks), so a lifted cell that has a neighbour on a BAND ABOVE it joins the deck
+           population and stands a deck lamp the deal did not deal - measured: L1 12 deck sources in one
+           deal against a ceiling of 7, L2 11 against 6, and the extra lamps move L2's exposure median
+           69 -> 77 and its spawn pair 74/68 -> 88/86. The room's air is carried OUTWARD to the wall it
+           looks at; it is not carried UP into somebody else's landing. */
+        let bandAbove = 0;
+        for (let k = 0; k < 4; k++) {
+          const bx = nx + DIRX[k], by = ny + DIRY[k];
+          if (bx < 0 || by < 0 || bx >= N || by >= N || cell[by * N + bx]) continue;
+          if (fz[by * N + bx] > fz[j]) { bandAbove = 1; break; }
+        }
+        if (bandAbove) continue;
         if (cz[j] >= want) continue;                     // already carries the room's clearance
         mark(j); cz[j] = want; grew++;
         if (!collarLiftMask) collarLiftMask = new Uint8Array(N * N);
