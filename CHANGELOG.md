@@ -20,10 +20,11 @@
   is meant to trace the climb, and the band between them was the riser's own texture at the riser's own
   light — which read as a waist-high wall, or as nothing. The top is now solved from the line the guard
   itself describes, and the barrier is drawn as a cap rail, a mid rail and a post at every cell edge of
-  the run, each shading from its own surfaces. Landing that change also restored the write that records
-  which cell a riser face belongs to; every light term on that face is indexed by it, so without it a
-  guarded deck edge painted with whatever light the previous screen column had left behind. Feet, eye,
-  gunfire and blast behaviour at a guarded edge are untouched.
+  the run, each shading from its own surfaces. How a riser face is lit is unchanged from the last release:
+  the face still records the cell it belongs to, which is what every light term on it is indexed by - the
+  line that had gone missing while this change was being written was put back before it could ship, so
+  nothing about a guarded deck edge's brightness differs from v1.4.48. Feet, eye, gunfire and blast
+  behaviour at a guarded edge are untouched.
 
 ### Fixed
 
@@ -47,9 +48,13 @@
 
 - Some rooms still ship with no wall light at all. Over the same twelve seeded deals the fewest
   wall-mounted fittings in any one deal is still 0 on ARCHIVE SUBLEVEL and RING TRANSPORT and 2 on
-  ABATOIR CORE, and the probe names why: most of the wall faces these rooms own sit in a cell carrying
-  only 1.00 m of clearance, and no fitting may stand where there is under 1.6 m of span, at any
-  distance along any line. #860 stays open for that ceiling, not for the reach.
+  ABATOIR CORE, and the march's own census now prints both halves of why. The rooms are mostly tall
+  enough - on ARCHIVE SUBLEVEL 1054 of the 1177 cells those bare rooms own carry more than the 1.6 m a
+  fitting needs - yet 1678 of the 1845 faces it asked were refused for span. The two are not a
+  contradiction: a face's span is measured from the higher of the two floors it stands between
+  (`faceZ0`), so a tall room can still offer short faces where the wall rises off a neighbouring deck.
+  Which faces those are is not separated yet, and #860 stays open for that. No span or shoulder-height
+  bar was relaxed to get the gains above.
 - The wall you wake facing still usually has nothing on it. The arrival-frame row reports a sconce
   gained on that wall in 2 of 12 ARCHIVE SUBLEVEL deals and 1 of 12 ABATOIR CORE deals, and none at the
   other two sectors, because the rays from the seat stop on a lip or on open ground before they reach a
