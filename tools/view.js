@@ -20816,6 +20816,7 @@ if (MODE === 'props') {
     const rsSave = rs;
     let psLoud = 0, psOccl = 0, psMoved = 0, psStuck = 0, psDeals = 0, psAccount = 0;
     let psBand = 0, psCross = 0, psDeck = 0, psQuiet = 0, psLoudLeft = 0, psRankPx = 0, psRankBad = 0, psRankCam = 0, psPlane = 0;
+    let psLamp = 0, psLampBand = 0, psLampOpen = 0, psLampBody = 0, psLampAuth = 0, psLampDeals = 0;
     const psPrint = [], psPair = [], psPairZero = [], psRank = [], psRankNone = [];
     let psGrid = true;
     /* #695 TAKE THREE, THE STATE, not the counter. `PS_LOUDLEFT` asks the shipped question of the shipped
@@ -20917,13 +20918,20 @@ if (MODE === 'props') {
     }
     rs = rsSave;
     for (let li = 0; li < run('LEVELS.length'); li++) {
-      const L = [0, 0, 0, 0, 0, 0, 0, 0]; let paired = false, ranked = false, stuckHere = [];
+      // L[8..12] #1077: lamps EXAMINED, lamps in the centre band, of those ones with open deck behind them
+      // (so a body COULD stand there), of those ones with a dealt body actually across the shade, and the
+      // authored plan marks among them. A count with a name, no move and no pixel - see js/20_level.js.
+      const L = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]; let paired = false, ranked = false, stuckHere = [];
+      const lampHere = []; let lampDeals = 0;
       for (let d = 0; d < PS_DEALS; d++) {
         const rsDeal = rs;                       // the stream position THIS deal is dealt from
         run(`genLevel(${li});`);
         const p = JSON.parse(run('JSON.stringify(PROPSIGHT)'));
         L[0] += p.loud; L[1] += p.occl; L[2] += p.moved; L[3] += p.stuck; L[4] += p.band; L[5] += p.cross;
         L[6] += p.quiet || 0; L[7] += p.plane || 0;
+        for (let k = 8; k < 13; k++) L[k] += [p.lamp, p.lampBand, p.lampOpen, p.lampBody, p.lampAuth][k - 8] || 0;
+        for (const s of (p.lampAt || [])) if (lampHere.length < 4) lampHere.push(s);
+        lampDeals += (p.lampBand || 0) ? 1 : 0;
         psLoudLeft += +run(PS_LOUDLEFT);
         /* #695 TAKE THREE, the rank priced on the pixels of the deal that pays it. ONE prop, ONE flag, ONE
            process: the same entry is rendered wearing the quiet rank and then wearing the loud one, with no
@@ -21035,9 +21043,13 @@ if (MODE === 'props') {
         }
       }
       psLoud += L[0]; psOccl += L[1]; psMoved += L[2]; psStuck += L[3]; psBand += L[4]; psCross += L[5]; psQuiet += L[6]; psPlane += L[7];
+      psLamp += L[8]; psLampBand += L[9]; psLampOpen += L[10]; psLampBody += L[11]; psLampAuth += L[12];
+      psLampDeals += lampDeals;
       psPrint.push('L' + li + ' loud ' + L[0] + ' occl ' + L[1] + ' moved ' + L[2] + ' stuck ' + L[3] +
         ' quiet ' + L[6] + ' deck-rej ' + L[4] + ' storey-rej ' + L[7] + (stuckHere.length ? ' [STUCK: ' + stuckHere.join(' ') +
-          ' - an occluder whose own deck offers no cell out of the band, so it stays]' : ''));
+          ' - an occluder whose own deck offers no cell out of the band, so it stays]' : '') +
+        '  || lamp ' + L[8] + ' in-band ' + L[9] + ' hiding ' + L[10] + ' ACROSS-A-BODY ' + L[11] +
+        ' authored ' + L[12] + (lampHere.length ? ' [' + lampHere.join('; ') + ']' : ''));
     }
     // the fixed point: ask the pass to run AGAIN on the deal it just cleared. A correct walk leaves
     // nothing behind it to find, so the second call sees occl 0 and moves nothing. A pass that reports

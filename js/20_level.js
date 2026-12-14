@@ -382,6 +382,21 @@ const SIGHT_REACH = 4;                   // cells the sideways walk may go: a pr
    dimmed anywhere else in the level, `FG_PUSH` is untouched, and a sector whose bodies stand clear of the
    bright furniture runs byte-identical. */
 const BODY_BACK = 1.75;                  // metres: a body's own silhouette plus the deck he is read on
+/* #1077 THE LAMP HAS NEVER BEEN ASKED. `loud` above is a list - crate or barrel - so the corridor rule
+   that keeps a prop off the sight line the player is dealt simply never tests a lamp, and the one pass
+   that does mention fixtures against that line (`PROPSOFF`) acts only on footprints the stair walk had
+   already relocated. A lamp is the worst prop to stand there, because it carries its own light: its lit
+   shade is the brightest small object near the middle of the frame and it wins the eye from the body
+   behind it. This increment does NOT move a lamp - it counts the question. `view.js props` reads the
+   counters and prints them per sector, so the population a future move rule has to serve is on the
+   record instead of in a paragraph, and the two cases the file already treats differently are separated:
+   an authored plan mark (`plan`), which stands where the plan says and is named, not moved (#951's
+   ruling), and an overlook deck body (`ovl`), which IS its light's fixture and cannot leave its own
+   cell without moving a source (#353's ruling). The same rule's own silhouette figure, LAMP_W, is the
+   shade's half-width read off js/13_mesh.js `lamp`: the fixture tube's 0.17 m radius at the 0.95 scale
+   every lamp is pushed at. It is a footprint, not a new band: a post grazing a body's edge is not this
+   defect, a shade sitting across him is. */
+const LAMP_W = 0.17 * 0.95;              // metres: the lit shade's own half-width, js/13_mesh.js lamp() x scale
 let PROPSIGHT = { loud: 0, occl: 0, moved: 0, stuck: 0, quiet: 0, band: 0, cross: 0, stuckAt: [], seat: [0, 0, 0], log: [] };   // read by `view.js props`; nothing renders it
 /* #834 REWORK (PR #852 review): the counters for the SECOND corridor the stair walk can drop a footprint
    into - the arrival sight line. `view.js vert` reads these; nothing renders them. */
@@ -5319,7 +5334,8 @@ function rankLoudProps(sx, sy, ang) {
      loud > 0 / occl 0 - the two cases a byte digest cannot tell apart. `seat` is the arrival seat and
      heading the census names in its A/B command, and `log` carries each move's from/to cell. No draw,
      no pixel: this is a counter with a name attached. */
-  PROPSIGHT = { loud: 0, occl: 0, moved: 0, stuck: 0, quiet: 0, band: 0, cross: 0, plane: 0, slab: 0, body: 0, bodyAt: [], stuckAt: [], seat: [sx, sy, ang], log: [] };
+  PROPSIGHT = { loud: 0, occl: 0, moved: 0, stuck: 0, quiet: 0, band: 0, cross: 0, plane: 0, slab: 0, body: 0, bodyAt: [], stuckAt: [], seat: [sx, sy, ang], log: [],
+    lamp: 0, lampBand: 0, lampOpen: 0, lampBody: 0, lampAuth: 0, lampDeck: 0, lampAt: [] };
   if (!propSightEnabled) return;
   const N = MW;
   const loud = p => p.kind === 'crate' || p.kind === 'barrel';
@@ -5455,6 +5471,46 @@ function rankLoudProps(sx, sy, ang) {
     PROPSIGHT.log.push([p.x, p.y, nx + 0.5, ny + 0.5, p.kind, PROPS.indexOf(p)]);
     p.x = nx + 0.5; p.y = ny + 0.5; p.z = floorAt(p.x, p.y); p.yaw = propYaw(p.x, p.y);
     PROPSIGHT.moved++;
+  }
+  /* #1077 THE COUNT THAT WAS NEVER TAKEN, read at the same seat and with the same four tests the crate
+     and barrel rule uses - distance, the centre band, the seat's own deck plane, and seen from the eye -
+     so the number it prints is the same quantity the corridor rule polices, just of the prop kind the
+     list omits. Nothing here writes a position: no move, no rank, no draw, no dice. A deal with a lamp
+     in the band is byte-identical to the deal main built, and `flatparity`'s bytes are the proof of
+     that, which is why this row can be landed before the move rule is decided. */
+  if (propSightEnabled) {
+    for (const p of PROPS) {
+      if (p.kind !== 'lamp') continue;
+      PROPSIGHT.lamp++;
+      const dx = p.x - sx, dy = p.y - sy, d = Math.hypot(dx, dy);
+      if (d < SIGHT_NEAR || d > SIGHT_FAR) continue;
+      let da = Math.atan2(dy, dx) - ang;
+      while (da > Math.PI) da -= TAU; while (da < -Math.PI) da += TAU;
+      if (Math.abs(da) > SIGHT_BAND) continue;
+      if (MAP.fz[(p.y | 0) * N + (p.x | 0)] !== fzSeat) continue;    // another storey: not in this frame
+      const ux = dx / d, uy = dy / d;
+      if (!seenFromSeat(sx, sy, p.z + 2 * cfg.eye, d, ux, uy)) continue;
+      PROPSIGHT.lampBand++;
+      let why = p.plan ? 'authored plan mark' : p.ovl ? 'deck body, it is its own light' : 'dealt fixture';
+      if (p.plan) PROPSIGHT.lampAuth++;
+      else if (p.ovl) PROPSIGHT.lampDeck++;
+      // Could a body be hidden behind it? The corridor rule's own test, re-run for this kind.
+      const hid = openPast(sx, sy, ux, uy, d) >= SIGHT_OPEN;
+      if (hid) PROPSIGHT.lampOpen++;
+      // ...and is one standing there NOW? The lamp's own silhouette across a dealt body, not the 20 deg band.
+      let across = 0;
+      for (const e of ENEMIES) {
+        const bd = Math.hypot(e.x - sx, e.y - sy);
+        if (bd <= d || bd > SIGHT_FAR) continue;
+        if (MAP.fz[(e.y | 0) * N + (e.x | 0)] !== fzSeat) continue;
+        if (Math.abs((e.x - p.x) * -uy + (e.y - p.y) * ux) < LAMP_W) { across = 1; break; }
+      }
+      if (across) { PROPSIGHT.lampBody++; why += ', a dealt body across its silhouette'; }
+      if (hid || across) {
+        if (PROPSIGHT.lampAt.length < 4)
+          PROPSIGHT.lampAt.push([(p.x | 0) + 0.5, (p.y | 0) + 0.5, +d.toFixed(1), why].join(' '));
+      }
+    }
   }
   /* #695 take four: THE BODY'S BACKDROP, paid after the relocation so the two spends stay disjoint and the
      census identity `quiet === stuck` keeps meaning what #757 and #768 made it mean. Every prop the walk
