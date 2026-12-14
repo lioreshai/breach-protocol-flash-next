@@ -2971,6 +2971,36 @@ const WF_SWEEP_MAX = 96;                   // faces the sweep may ASK. Applied A
    moves (#96). The lens is additionally required to be VISIBLE from the room's centre (`losZ`): a fitting
    behind a corner is furniture in a room the player is not in, which is the #199/#204 failure. */
 let centreMarchEnabled = true;             // `false` is main's deal byte for byte: the A/B switch
+/* #860 THE CARRY: A ROOM'S AIR HAS TO REACH THE WALL IT IS ASKED TO DRESS.
+   The centre march asks the faces out of a room's own middle, and the bar it fails on is `span under
+   1.6 m` - 2294 refusals over the twelve L2 deals `exposure` deals - because a face's span IS the
+   CLEARANCE OF ITS AIR CELL and the generator records a room rect inset inside a wider open region:
+   the cells between that rect and the wall enclosing it were authored `CZ_DEF`, one unit, so the wall
+   the room looks at is a 1.00 m partition at any distance. The bars cannot move (a lens above a
+   one-unit ceiling is a source the frame cannot see, #199/#204, and under 1.5 m it is a second floor
+   lamp inside the pool of the one already standing under it).
+   So carry the room's clearance outward - breadth-first, same floor, through cells NO room owns, out
+   to `WF_FALLBACK` cells - and let the march ask that wall with UNCHANGED bars. Two things make this
+   a furnishing and not a relight, and both are the pm ruling on this issue of 2026-12-14 13:25:
+     * IT RUNS AT MOUNT TIME, AT THE END OF THE ROOM'S OWN ASK. Every pass that reads clearance as an
+       INPUT TO GEOGRAPHY - the deck growth (its candidate filter requires `cz === CZ_DEF`, and it runs
+       inside `authorVolume`) and the overlook pairing - has already decided the deal's shape, so the
+       carry cannot change which decks exist or which lamps garrison them. Carried early inside
+       `authorVolume` it moved L1's deck sources to 12 a deal against a ceiling of 7 and L2's spawn
+       pair 74/68 -> 88/86; carried here the deck census comes back at main's population.
+     * A CARRY THAT MOUNTS NOTHING IS INVISIBLE. The writes are held in an undo log; if the march
+       places no fitting in that room they are rewound and the deal is main's byte for byte. Deals
+       that GAIN a wall light differ from main's - that is the increment, not a side effect.
+   WHAT DOES NOT MOVE: `WF_MIN_SPAN`, `WF_MIN_ABOVE`, the `WFIX_USED` claim, the one-fitting-per-room
+   entitlement, the 24-fitting budget, every lamp/seat/dice/RNG draw downstream (#96), and no `fz`,
+   `feat` or cell write. A collar cell with a neighbour on a band ABOVE it is never carried: that is
+   the overlook-deck census's own tall-air predicate (`cz > CZ_DEF` beside a raised floor,
+   lightUnauthoredDecks), and this pass runs before it on the dealt path - a lifted landing would
+   stand a deck lamp the deal did not deal. A committed carry calls `linkBoundaries()` (AGENTS.md:
+   anything that writes `MAP.cz` owes it), which is why the ceiling planes the renderer reads are the
+   grid the sconce was measured against. */
+let collarCarryEnabled = true;             // `false` is main's deal byte for byte: the A/B switch
+const COLLAR_DEPTH = 2;                    // cells outside the rect a room's air may be carried to
 function placeWallLamps(cfgL) {
   if (!wallFixEnabled() || !ceilFixEnabled()) return;
   const N = MAP.w, cell = MAP.cell;
@@ -2979,6 +3009,68 @@ function placeWallLamps(cfgL) {
   WFIX_USED = new Uint8Array(N * N * 4);
   const rooms = MAP.rooms || [];
   let got = 0;
+  /* The carry's undo log and its census, both read by the exposure row: `rooms`/`cells` are what a
+     deal committed, `reverted` what it rolled back (a room the march left bare pays nothing), and
+     `link` how many times the grid had to be re-derived. */
+  const carryLog = [];
+  MAP.collarCarry = { rooms: 0, cells: 0, reverted: 0, link: 0 };
+  /* CARRY ONE ROOM'S CLEARANCE OUTWARD. `want` is the tallest clearance the room's own cells already
+     carry - the air the generator authored for it - so nothing here invents height, it extends air
+     that exists to the wall that encloses it. */
+  function carryRoom(r) {
+    if (!collarCarryEnabled) return 0;
+    const ci = ((r.y + (r.h >> 1)) | 0) * N + ((r.x + (r.w >> 1)) | 0);
+    if (cell[ci]) return 0;
+    const floor = MAP.fz[ci];
+    let want = 0;
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
+      const i = y * N + x;
+      if (cell[i] || MAP.fz[i] !== floor) continue;
+      if (MAP.cz[i] > want) want = MAP.cz[i];
+    }
+    if (want <= CZ_DEF) return 0;                       // a one-unit room: carrying it buys 1.00 m of face, which is the refusal
+    const owned = (x, y) => { for (const q of rooms) if (x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h) return true; return false; };
+    let front = [];
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++)
+      if (!cell[y * N + x] && MAP.fz[y * N + x] === floor) front.push(y * N + x);
+    const seen = new Set(front);
+    let grew = 0;
+    for (let step = 0; step < COLLAR_DEPTH && front.length; step++) {
+      const next = [];
+      for (const i of front) for (let d = 0; d < 4; d++) {
+        const nx = i % N + DIRX[d], ny = ((i / N) | 0) + DIRY[d];
+        const j = ny * N + nx;
+        if (nx < 1 || ny < 1 || nx >= N - 1 || ny >= N - 1 || seen.has(j)) continue;
+        seen.add(j);
+        if (cell[j] || MAP.fz[j] !== floor || MAP.cz[j] >= want) continue;   // wall, another band, or already tall
+        if (owned(nx, ny)) continue;                                          // somebody else's room, not a collar
+        let bandAbove = 0;
+        for (let k = 0; k < 4; k++) {
+          const bx = nx + DIRX[k], by = ny + DIRY[k];
+          if (bx < 0 || by < 0 || bx >= N || by >= N || cell[by * N + bx]) continue;
+          if (MAP.fz[by * N + bx] > MAP.fz[j]) { bandAbove = 1; break; }
+        }
+        if (bandAbove) continue;                        // the deck census's tall-air predicate, refused by name
+        carryLog.push([j, MAP.cz[j]]);
+        MAP.cz[j] = want;
+        grew++;
+        next.push(j);
+      }
+      front = next;
+    }
+    return grew;
+  }
+  function endCarry(mounted) {
+    if (!carryLog.length) return;
+    if (mounted) {
+      linkBoundaries();                                 // AGENTS.md: a `MAP.cz` write owes the relink
+      MAP.collarCarry.link++;
+      MAP.collarCarry.rooms++;
+      MAP.collarCarry.cells += carryLog.length;
+    } else MAP.collarCarry.reverted += carryLog.length;
+    for (const [i, v] of carryLog) MAP.cz[i] = v;
+    carryLog.length = 0;
+  }
   /* Per-deal census the exposure row reads: `bareRooms` counts rooms whose OWN rect offers no face at all
      (independent of the switch, so a build that stopped marching still prints them and cannot hide behind
      its own zero), `rays` the faces the centre march asked, `bars` the refusal of each, `got` the fittings
@@ -3022,6 +3114,7 @@ function placeWallLamps(cfgL) {
        claim and the sight line from the room's own middle. Only a room the own rect AND the ring both left
        bare reaches here, so no room that furnished itself is asked twice and no already-lit room changes. */
     if (!n && centreMarchEnabled && got < 24) {
+      carryRoom(r);                       // #860: the wall this room is asked to dress is outside its rect
       const here = [];                     // THIS room's open cells, row order: the second look's vantages
       /* HOW TALL THE ROOM THIS MARCH IS ASKED ACTUALLY IS. The bar it has to clear is WF_MIN_SPAN metres of
          face, and the span of a face is the CLEARANCE OF ITS AIR CELL, so a room authored at CZ_DEF - four
@@ -3186,6 +3279,7 @@ function placeWallLamps(cfgL) {
       }
       cens.los = los;
       if (cand.length || sweep.length) cens.asked++;
+      endCarry(!!n);                      // a carry that mounted nothing is rewound: the deal stays main's
     }
     got += n;
   }
