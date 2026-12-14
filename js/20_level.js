@@ -2945,7 +2945,9 @@ const WF_LOS_MAX = 40;                     // sight lines one room may spend bef
    second one is not a bar at all. `WF_LOS2` is the budget of the second look below, counted separately so
    the generation cost of this increment is a printed number (`los2`) and not an argument. */
 const WF_LOS2 = 96;                        // sight lines the room-wide look may spend, AFTER the 40 above
-const WF_SWEEP_MAX = 96;                   // faces the sweep may ASK: the shipped cap, applied after the sort
+const WF_SWEEP_MAX = 96;                   // faces the sweep may ASK. Applied AFTER the distance sort below, so
+//  it bounds the cost by dropping the farthest faces; at the 48 seeded deals the sorted ring list stays under
+//  it and the cap never fires (measured: the ask is census-identical to the uncapped one). Value is main's.
 /* THE ROOM'S OWN CENTRE LINE (#860 take eight, the pm ruling of 2026-12-13 05:19).
    `exposure` prints `FEWEST in any one deal 0` for ARCHIVE SUBLEVEL and RING TRANSPORT: on some deals the
    whole sector carries NO wall-mounted light anywhere, which is the first clause of this issue's own
@@ -3055,7 +3057,9 @@ function placeWallLamps(cfgL) {
           return;
         }
         const ddx = ax + 0.5 - ex, ddy = ay + 0.5 - ey;
-        cand.push([ax, ay, dd, ddx * ddx + ddy * ddy]);
+        into.push([ax, ay, dd, ddx * ddx + ddy * ddy]);   // the LIST THE CALLER ASKED FOR (#860 rework: this
+        //  helper took an `into` and appended to `cand` regardless, so `sweep` never grew and the cap below
+        //  could not bind - see the sweep comment. The axis march still passes `cand`, so its faces land there.)
       };
       for (let d = 0; d < 4; d++) {
         for (let step = 1; step <= FIX_VIS_MAX; step++) {
@@ -3073,18 +3077,24 @@ function placeWallLamps(cfgL) {
          reach, starting one cell past the ring the second ask already refused - nearest the room's middle
          first, and never ahead of the axis faces, so a room the centre line furnished keeps main's face.
 
-         NEAREST FIRST, AS THE COMMENT HAS ALWAYS CLAIMED (#860 take thirteen). The shipped ask sorts AFTER
-         capping, and the cap sat INSIDE the ring walk (`sweep.length < 96` on both loops), so the walk
-         stopped part-way through the FIRST ring that filled the list - row-major, a ring's top edge first -
-         and the sort then ranked only the faces the scan had reached before the cap. For a room with more
-         than about 24 wall sides in that first ring that is a third of the compass, its SOUTH and EAST walls
-         among them, never asked at all: the march declared the room bare on faces it had never tested while
-         a qualified face inside the same `WF_VIS_RINGS` stood behind the player. So the perimeter walk now
-         runs whole, every face carries its own squared distance from the room's eye, and the 96-face cap
-         falls AFTER the sort - it drops the FARTHEST faces instead of whichever rows the scan got to first.
-         The cap is the shipped `WF_SWEEP_MAX`, the reach is the shipped `WF_VIS_RINGS`, and a face enters the
-         refusal census only once it is actually asked, because `push` still owns the span pre-filter and the
-         face key. Nothing else moves: `WF_MIN_SPAN`, `WF_MIN_ABOVE`, `WF_LOS_MAX`, `WFIX_USED`, the
+         NEAREST FIRST, AS THE COMMENT HAS ALWAYS CLAIMED (#860 take thirteen, restated at review). WHAT THE
+         SHIPPED ASK DID: it walked the same rings in the same order and asked every one of these faces - the
+         reach is unchanged - but it handed them to the ask list ROW-MAJOR, a ring's top edge first, and
+         sorted only afterwards, and the list it appended them to was never the list the sort read. So the
+         order the room mounted in was SCAN ORDER, not distance: the first qualified face the room could mount
+         was whichever side of the first ring the row loop reached first, which for a room whose walls sit
+         south and east of its own middle is a wall behind the arriving player while the nearer face stands
+         unmounted. Nothing was unreachable here - the faces were asked, out of order - and the census says
+         so (the centre-march face counts move by a handful either side, not by a third of the compass).
+         WHAT THIS CHANGE DOES, EXACTLY: the perimeter walk runs whole, every face carries its own squared
+         distance from the room's eye, the list is SORTED, and the shipped `WF_SWEEP_MAX` cap then falls on
+         that sorted list, so what a bound can drop is the FARTHEST faces instead of whichever rows the scan
+         got to first. The cap is real now because `push` appends to the list it is handed: at the 48 seeded
+         deals it does not bind - `exposure`'s wall population and every census digit come back identical to
+         the uncapped ask, so the cap is a cost bound that the shipped reach does not exercise, stated rather
+         than implied. The reach itself is still the shipped `WF_VIS_RINGS`, and a face enters the refusal
+         census only once it is actually asked, because `push` still owns the span pre-filter and the face key.
+         Nothing else moves: `WF_MIN_SPAN`, `WF_MIN_ABOVE`, `WF_LOS_MAX`, `WFIX_USED`, the
          one-fitting-per-room entitlement, the 24-fitting budget and every lamp, seat, dice and RNG draw
          downstream (#96). This reads the grid and writes no cell and no height. */
       const sweep = [], ringFaces = [];
@@ -3100,10 +3110,10 @@ function placeWallLamps(cfgL) {
           }
         }
       }
-      ringFaces.sort((p, q) => p[3] - q[3]);
+      ringFaces.sort((p, q) => p[3] - q[3]);    // nearest the room's own eye first
       for (let i = 0; i < ringFaces.length && sweep.length < WF_SWEEP_MAX; i++)
-        push(sweep, ringFaces[i][0], ringFaces[i][1], ringFaces[i][2]);
-      sweep.sort((p, q) => p[3] - q[3]);
+        push(sweep, ringFaces[i][0], ringFaces[i][1], ringFaces[i][2]);   // the cap counts faces ASKED, and it
+      //  sits after the sort, so past the bound it is the far ends of the compass that are dropped
       /* THE VANTAGES: the centre (index 0, main's own test) then a stride sample of this room's cells. */
       const vants = [[ex, ey, ez]];
       const ncell = own.length >> 1;
