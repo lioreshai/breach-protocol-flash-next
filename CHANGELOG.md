@@ -1,5 +1,79 @@
 # Changelog
 
+## [v1.4.49] - 2026-12-14
+
+### Changed
+
+- **More rooms carry a light on their own wall instead of only on their floor** (#860, PRs #1063,
+  #1066, #1070). The generator carves rooms out of rock that later passes open up again, so on a great
+  many deals a room's recorded bounds hold no wall face at all — and the wall-fitting pass had nothing
+  to hang. Those rooms are now asked three more times: against the wall ringing them, along their own
+  centre line, and from every square inside them rather than from one sampled square. Wall-mounted
+  sources per deal, measured on this build against the last release with the repo's own probe
+  (`node tools/view.js exposure`, twelve seeded deals per sector): ARCHIVE SUBLEVEL 2.42 -> 3.25, RING
+  TRANSPORT 2.17 -> 3.00, ABATOIR CORE 3.92 -> 4.92. THE STACK, which authors its plan and runs none of
+  this code, holds at 4.00 and is the control that says the increment furnishes bare rooms rather than
+  decorating rooms that were already furnished. A room that already had a fitting draws the identical
+  one, on the identical face, at the identical height.
+- **The room you wake in hangs its wall light on the wall you are looking at** (#860, PR #1073). A room
+  that owns no wall inside its own bounds is asked to look at the walls ringing it, and the pass has
+  always said it mounts the nearest qualifying face. The faces were tagged and then handed to the mount
+  in scan order, so the fitting went to whichever face the walk found first - often across the room - and
+  the wall in front of the arriving player stayed bare. The ask is now sorted by distance before anything
+  is mounted and the sweep's cap is enforced where it is claimed. This landed after the note cut above,
+  so the per-deal counts quoted there predate it; PR #1073's own record puts RING TRANSPORT two fittings
+  a deal higher on the deals it reaches and ABATOIR CORE's arrival pair at 73/66 -> 74/68, a lit wall in
+  the first frame where that frame read fog and roof.
+- **A guard beside a flight of stairs reads as a railing** (#1053, PR #1065). Its drawn top used to be
+  that cell's floor plus a fixed hand height, so every tread contributed its own step to the edge that
+  is meant to trace the climb, and the band between them was the riser's own texture at the riser's own
+  light — which read as a waist-high wall, or as nothing. The top is now solved from the line the guard
+  itself describes, and the barrier is drawn as a cap rail, a mid rail and a post at every cell edge of
+  the run, each shading from its own surfaces. How a riser face is lit is unchanged from the last release:
+  the face still records the cell it belongs to, which is what every light term on it is indexed by - the
+  line that had gone missing while this change was being written was put back before it could ship, so
+  nothing about a guarded deck edge's brightness differs from v1.4.48. Feet, eye, gunfire and blast
+  behaviour at a guarded edge are untouched.
+
+### Fixed
+
+- **A grenade thrown over an open drop now reaches who it should** (#1054, PR #1067). The same blast
+  over the same one-cell drop either wounded the hostile on the deck below (100 -> 29.7 hp) or did
+  nothing at all, and the only thing deciding which was whether that particular drop happened to have a
+  route back up — a level-authoring detail with no on-screen tell. The shock was asking the feet's
+  question, whose stop set is deck and guard only, so an unguarded cliff — the one tall edge outside
+  that set, which spells "no way back" — cancelled the whole blast. The shock now asks the same stored
+  boundary byte its own question: air carries, a solid column or a wall stops it, and a crossing whose
+  far floor stands above the blast's own deck stops it. A grenade's arc still stops at a riser face
+  exactly as before, so lobbing one over a raised deck remains an aiming problem.
+- **What a blast does at the foot of a climb is now a stated rule rather than a parked question**
+  (#1068, PR #1069). A shock travels the deck the blast stands on, drops off ledges and climbs nothing:
+  blowing something up at the bottom of a staircase never touches a body standing on the deck above,
+  however close he is overhead. That was the behaviour all along but was written down as debt, which is
+  how the same question has been asked three times. It is asserted at the arithmetic and by a gate row
+  now, so it cannot drift in either direction by accident. Height is worth taking, and the drop is why.
+
+### Known limitations
+
+- Some rooms still ship with no wall light at all. Over the same twelve seeded deals the fewest
+  wall-mounted fittings in any one deal is still 0 on ARCHIVE SUBLEVEL and RING TRANSPORT and 2 on
+  ABATOIR CORE, and the march's own census now prints both halves of why. The rooms are mostly tall
+  enough - on ARCHIVE SUBLEVEL 1054 of the 1177 cells those bare rooms own carry more than the 1.6 m a
+  fitting needs - yet 1678 of the 1845 faces it asked were refused for span. The two are not a
+  contradiction: a face's span is measured from the higher of the two floors it stands between
+  (`faceZ0`), so a tall room can still offer short faces where the wall rises off a neighbouring deck.
+  Which faces those are is not separated yet, and #860 stays open for that. No span or shoulder-height
+  bar was relaxed to get the gains above.
+- The wall you wake facing still usually has nothing on it. The arrival-frame row reports a sconce
+  gained on that wall in 2 of 12 ARCHIVE SUBLEVEL deals and 1 of 12 ABATOIR CORE deals, and none at the
+  other two sectors, because the rays from the seat stop on a lip or on open ground before they reach a
+  furnishable face.
+- A blast downstairs does not reach a body on the deck above, by the rule above. Making it bidirectional
+  would resolve a stacked encounter by lighting a fuse instead of climbing it, so it stays one-way until
+  the delivery question — getting the explosion itself up there — is solved with it.
+- Nothing on screen moved in the remaining merged work: the checks behind these fixes were themselves
+  repaired so they can fail again (#983 PR #1064, #1053 PRs #1071 and #1075, #529 PR #1072).
+
 ## [v1.4.48] - 2026-12-13
 
 ### Fixed
