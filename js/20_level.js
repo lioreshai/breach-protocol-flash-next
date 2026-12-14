@@ -3060,16 +3060,27 @@ function placeWallLamps(cfgL) {
     }
     return grew;
   }
-  function endCarry(mounted) {
+  /* KEEP ONLY THE CELL THE FITTING STANDS IN (the pm ruling on this issue of 2026-12-14 13:25, its
+     third arm). Carrying the whole ring moves a deal's arrival digits - measured: ABATOIR CORE's spawn
+     pair 74/68 -> 89/87 - because a ring of lifted ceilings is a relight of the room, not a fitting on
+     its wall. The air that has to be tall is the ONE cell whose face took the mount: that is the cell
+     whose span the bar measured and the column the lens is inside. Everything else the search touched
+     goes back down. */
+  function endCarry(mounted, at) {
     if (!carryLog.length) return;
-    if (mounted) {
-      linkBoundaries();                                 // AGENTS.md: a `MAP.cz` write owes the relink
-      MAP.collarCarry.link++;
-      MAP.collarCarry.rooms++;
-      MAP.collarCarry.cells += carryLog.length;
-    } else MAP.collarCarry.reverted += carryLog.length;
-    for (const [i, v] of carryLog) MAP.cz[i] = v;
+    let keep = -1;
+    if (mounted && at) keep = ((at.y | 0)) * N + (at.x | 0);
+    let kept = 0;
+    for (const [i, v] of carryLog) {
+      if (mounted && i === keep) { kept = 1; continue; }
+      MAP.cz[i] = v;
+    }
     carryLog.length = 0;
+    if (!kept) { MAP.collarCarry.reverted++; return; }
+    linkBoundaries();                                   // AGENTS.md: a `MAP.cz` write owes the relink
+    MAP.collarCarry.link++;
+    MAP.collarCarry.rooms++;
+    MAP.collarCarry.cells++;
   }
   /* Per-deal census the exposure row reads: `bareRooms` counts rooms whose OWN rect offers no face at all
      (independent of the switch, so a build that stopped marching still prints them and cannot hide behind
@@ -3279,7 +3290,7 @@ function placeWallLamps(cfgL) {
       }
       cens.los = los;
       if (cand.length || sweep.length) cens.asked++;
-      endCarry(!!n);                      // a carry that mounted nothing is rewound: the deal stays main's
+      endCarry(!!n, cens.at);               // only the cell the fitting stands in stays up; else the deal stays main's
     }
     got += n;
   }
