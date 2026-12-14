@@ -1644,6 +1644,10 @@ const PIT_W = 5, PIT_H = 4, PIT_MIN = 6;                    // sunken cells: see
    does not buy the frame cost of a full-size pit on top of it. */
 const PIT_RECT_MIN = 8, PIT_RECT_MAX = 12;
 const DIG_BUDGET = 12;                                // linkBand calls the #284 rect hunt may spend
+/* #860: the collar lift's own A/B switch. `false` is main's deal byte for byte - the pass writes no `fz`,
+   no cell and no RNG, so a build with this off is the same world with the room's air stopping at its
+   rect. The exposure row runs BOTH arms in one tree and reads `MAP.collarLift` off the deal. */
+let collarLiftEnabled = true;
 
 function authorVolume(cell, N, rooms, fz, vb, feat, cz, atSeat) {
   const open = (x, y) => x > 0 && y > 0 && x < N - 1 && y < N - 1 && cell[y * N + x] === 0;
@@ -1894,6 +1898,66 @@ function authorVolume(cell, N, rooms, fz, vb, feat, cz, atSeat) {
     }
     if (keeps(d0)) authored.push('tallRoom'); else rewind(cp);
   }
+
+  /* ---- #860 THE COLLAR LIFT: A TALL ROOM PRESENTS A TALL FACE -------------------------------
+     WHY THIS EXISTS. `exposure` prints `FEWEST in any one deal 0` for ARCHIVE SUBLEVEL and RING
+     TRANSPORT: on some deals the whole sector carries no wall-mounted light, which is the first clause of
+     this issue's own "Done when". The census that settled the cause (issue #860, the take-fifteen read)
+     is that every room the wall-fitting pass handed over to a later ask owns NO face inside its own rect,
+     while 153/169 of those same rooms' own cells carry more clearance than the span bar needs. So the
+     room's air is tall and its wall is not NEXT to it: the generator recorded a rect inset inside a wider
+     open region, and the cells between the rect and the enclosing wall were authored `CZ_DEF` - one unit.
+     All four asks therefore march up to a wall face whose span is 1.00 m, and no bar may be moved past
+     that, because a lens above a one-unit ceiling is a source the frame cannot see (#199/#204) and a lens
+     under 1.5 m is a second floor lamp inside the pool of the one already standing under it.
+     WHAT THIS DOES. For a tall room that owns no wall ON ITS OWN RECT and is not already served by the
+     mouth ring above, carry its clearance outward - breadth-first, same floor, through cells that belong
+     to NO room - until the ring reaches the wall that encloses it, out to `COLLAR_DEPTH` cells. Those
+     cells stop being a one-unit collar and become the room's own air, so the wall the room looks at shows
+     the room's clearance and `mountSconceFace`'s UNCHANGED bars see a room wall instead of a partition.
+     WHAT DOES NOT MOVE: every bar in `placeWallLamps`, the mouth ring, the room's own heights, `fz`,
+     `feat`, any cell write, and any RNG draw - this writes `cz` only, through the same undo log, under the
+     same `keeps(d0)` reachability guard as feature 1 (#152's rule), and it is rationed to rooms the
+     shipped mouth loop leaves alone. A deal whose rooms all own a wall on their own rect is therefore
+     byte-for-byte main's, which is what makes `collarLiftEnabled = false` a clean A/B.
+     The census is printed by the exposure row rather than argued here: `rooms` how many rooms it lifted,
+     `cells` how many columns, and `mask` which ones, so the row can ask the light question in ONE tree. */
+  const COLLAR_DEPTH = WF_FALLBACK;                        // the same reach the fitting pass's ring already asks
+  let collarLiftMask = null;
+  MAP.collarLift = { rooms: 0, cells: 0, mask: null };
+  if (collarLiftEnabled) for (const [r, f, mouth, hgt] of tallRooms) {
+    if (mouth) continue;                    // the mouth ring already carries those rooms' air to their walls
+    let owns = false;
+    for (let y = r.y; y < r.y + r.h && !owns; y++) for (let x = r.x; x < r.x + r.w; x++) {
+      if (!open(x, y)) continue;
+      for (let d = 0; d < 4; d++) if (!open(x + DIRX[d], y + DIRY[d])) { owns = true; break; }
+      if (owns) break;
+    }
+    if (owns) continue;                     // it owns a wall on its own rect: main dressed it on ask one
+    const cp = cut();
+    const want = Math.max(hgt, CZ_ROOM);
+    let front = [], grew = 0;
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++)
+      if (open(x, y) && fz[y * N + x] === f) front.push(y * N + x);
+    for (let step = 0; step < COLLAR_DEPTH && front.length; step++) {
+      const next = [];
+      for (const i of front) for (let d = 0; d < 4; d++) {
+        const nx = i % N + DIRX[d], ny = (i / N | 0) + DIRY[d];
+        if (!open(nx, ny)) continue;                     // a wall: the ring this room looks at
+        if (fz[ny * N + nx] !== f || roomAt(nx, ny) !== null) continue;   // someone else's air, not a collar
+        const j = ny * N + nx;
+        if (cz[j] >= want) continue;                     // already carries the room's clearance
+        mark(j); cz[j] = want; grew++;
+        if (!collarLiftMask) collarLiftMask = new Uint8Array(N * N);
+        collarLiftMask[j] = 1;
+        next.push(j);
+      }
+      front = next;
+    }
+    if (grew && keeps(d0)) { authored.push('collarLift'); MAP.collarLift.rooms++; MAP.collarLift.cells += grew; }
+    else rewind(cp);
+  }
+  MAP.collarLift.mask = collarLiftMask;
 
   /* ---- the SPAWN ROOM's own ceiling: volume the seat can look up into on arrival --------
      Feature 1 deliberately skips room 0, and that exclusion is why `volume`'s arrival row is blind on
