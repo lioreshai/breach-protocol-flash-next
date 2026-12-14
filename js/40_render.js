@@ -4919,7 +4919,24 @@ const GUARD_Z = 0.3;
    a height rule and nothing here decides where a guard stands: `EK_RAIL` still does that, read exactly
    once, in both directions of the crossing, exactly as #421 left it. */
 const RAIL_T = 0.055, RAIL_POST_W = 0.09;
-const RAIL_CAP_C = [170, 178, 192], RAIL_MID_C = [132, 140, 154], RAIL_POST_C = [118, 124, 138];
+/* #1074 THE TRIM IS PAINTED AT THE ROOM'S OWN VALUE, NOT ABOVE IT. The three greys above were authored
+   as light-coloured metal and the cap carried a further 1.22 channel gain, which is what a bright room
+   wants and what a GREEN room cannot carry: ABATOIR CORE lights with lampCol [190, 255, 150]
+   (js/20_level.js:179), so a light albedo taken through that lamp arrives green-dominant AND bright, and
+   measured at that sector's dealt seat the guard was the loudest population in the frame - 10.58 % of
+   cam 0 and 8.93 % of cam 1 green-dominant (g > r+22, g > b+22) at luma over 90, against a frame mean of
+   78 and 76. ATTRIBUTION, in one tree with `JSDIR` arms: the deck-edge NOSING contributes none of it
+   (LIP_K=0 leaves both figures at 10.58 % / 8.93 % and only moves the frame mean by 1.6), while the rail
+   block below carries all of it - skipping it entirely gives 1.68 % / 1.09 %, which is the lamp-lit deck
+   floor, and the cap's own 1.22 gain is worth only 0.0 % of the population (13 lumas of its mean). So
+   the fix is one paint term and not a cue removal: the cap's gain is gone - it was a second brightness on
+   top of an already-light albedo - and the three greys are authored where the room's own surfaces sit,
+   so the railing reads as the edge of the deck instead of as the brightest thing in the sector. The
+   SHAPE is untouched: `RAIL_T`, `RAIL_POST_W`, the straight run top and every drawn row are #1053's, and
+   #1053's acceptance is that the guard still reads as a barrier, which is a geometry claim. The nosing is
+   untouched for the same reason #1074's criterion 3 asks it be: `surface`'s lip rows measure it, and it
+   was never the loud paint. */
+const RAIL_CAP_C = [88, 92, 101], RAIL_MID_C = [72, 76, 84], RAIL_POST_C = [76, 80, 87];
 /* The A/B the probe drives: 1 (shipped) walks the guard's own run and draws one straight line along it;
    0 is #421's rule - this cell's floor plus `GUARD_Z` - which is the stepped rail the issue is filed
    against. `MAP.railStepArm` is set by nothing in the game; only `tools/view.js`'s rail row arms it, and
@@ -5617,7 +5634,7 @@ function castWalls(flash, fcR, fcG, fcB) {
         if (railFace && y < railDeckY) {
           const railZ = eyeZ - (y - horizon) * railZs;
           let ral = null, rkk = 1;
-          if (railZ > rzt - RAIL_T) { ral = RAIL_CAP_C; rkk = 1.22; }
+          if (railZ > rzt - RAIL_T) { ral = RAIL_CAP_C; rkk = 1; }   // #1074: gain 1.22 -> 1, folded into RAIL_CAP_C
           else if (railPost) { ral = RAIL_POST_C; rkk = 0.86; }
           else if (railZ > railMidT && railZ < railMidB) { ral = RAIL_MID_C; }
           /* #1053 REWORK: the bar rows paint the bar and the OTHER rows of the band fall through to the
