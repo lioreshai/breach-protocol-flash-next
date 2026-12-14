@@ -15,6 +15,15 @@
   this code, holds at 4.00 and is the control that says the increment furnishes bare rooms rather than
   decorating rooms that were already furnished. A room that already had a fitting draws the identical
   one, on the identical face, at the identical height.
+- **The room you wake in hangs its wall light on the wall you are looking at** (#860, PR #1073). A room
+  that owns no wall inside its own bounds is asked to look at the walls ringing it, and the pass has
+  always said it mounts the nearest qualifying face. The faces were tagged and then handed to the mount
+  in scan order, so the fitting went to whichever face the walk found first - often across the room - and
+  the wall in front of the arriving player stayed bare. The ask is now sorted by distance before anything
+  is mounted and the sweep's cap is enforced where it is claimed. This landed after the note cut above,
+  so the per-deal counts quoted there predate it; PR #1073's own record puts RING TRANSPORT two fittings
+  a deal higher on the deals it reaches and ABATOIR CORE's arrival pair at 73/66 -> 74/68, a lit wall in
+  the first frame where that frame read fog and roof.
 - **A guard beside a flight of stairs reads as a railing** (#1053, PR #1065). Its drawn top used to be
   that cell's floor plus a fixed hand height, so every tread contributed its own step to the edge that
   is meant to trace the climb, and the band between them was the riser's own texture at the riser's own
