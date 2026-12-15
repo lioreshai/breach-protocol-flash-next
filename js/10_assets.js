@@ -258,9 +258,61 @@ function grain(p, amt, seed, base) {
    39 / 33 -> 37 / 88 / 34 / 27, so the fan is bought by painting and not by blurring), ARCHIVE SUBLEVEL's
    `<4 m` band 123 -> 69 against a textureless 38. The row stays `mip ok` exit 0 with CEIL_ACCEPT,
    CEIL_REG, MUSHMARGIN, the detail floor and every census clause UNMOVED. */
+/* #987 THE JOINT IS A LINE, NOT A PANEL.
+   The wave above gave the roof a SURFACE by giving every slab its OWN albedo: of the four blocks per tile
+   one sat at 0, two at +amt and one at -2*amt. That is mean-exact and the chain carries it, and it is also
+   exactly what a patched ceiling looks like - a grid of rectangles whose brightness disagrees with its
+   neighbour's, so the vault read as panels swapped in at different times rather than as one surface (#987).
+   Worse, #941's far-edge census takes a column's edge as the deepest row of the top band under luma 25, so
+   a dark slab next to a pale one writes a boundary with no geometry behind it: 58 of the 62 stepped columns
+   at ARCHIVE SUBLEVEL's spawn seat were this term and not a storey.
+   THE SAME LATTICE AND THE SAME THREE LEVELS, REARRANGED INTO A JOINT. Every slab is now IDENTICAL, which is
+   what makes it one surface: a slab carries a dark band straddling each of its joint lines - CEILJOINT of a
+   slab on each side, where the joint is recessed and catches no light - a lit chamfer outside that band,
+   where the slab's arris catches the lamp - and its untouched middle. The three levels are the same -2*amt,
+   +amt and 0 as the block term, in the same proportions (25 / 50 / 25 % of the sheet), so this is not a
+   relight: the term's VALUE DISTRIBUTION is unchanged and only WHERE each value sits has moved, off the slab
+   and onto the line between slabs. Mean-exact the same way and better placed: the dose per slab is
+   0.25 * (-2*amt) + 0.50 * (+amt) + 0.25 * 0 = 0 exactly, so it cancels inside EVERY SLAB rather than only
+   inside a tile, which is why no `matband` mean, no `exposure` median and no ceiling bias moves for it.
+   The band widths are chosen by that equation, not tuned: CEILSEAM = 3 * CEILJOINT is the only outer edge
+   that balances the joint against its chamfer, and CEILJOINT = 0.125 of a slab keeps both bands at a quarter
+   and a half of a slab, so at the far footprint - where a slab is eight pixels wide - a joint is still two
+   pixels of dark and four of lit chamfer, which is the structure #19's fan is masked by. A joint finer than
+   that is averaged away by the mip the pixel fetches, which is the mistake #495's first takes made.
+   The blue channel still carries a touch more of the offset than the red (#369: overhead is cooler than
+   anything under it), and `alb` still scales the term with the rest of the albedo (#416). */
+const CEILJOINT = 0.125;                          // joint half-width in SLABS (8 texels of a 64-texel slab)
+const CEILSEAM = 0.375;                           // outer edge of the lit chamfer: 3 * CEILJOINT balances it
+/* #987 THE EDGES ARE RAMPS NOW, NOT STEPS. Both band edges ramp over CEILSOFT = CEILJOINT, which is the
+   one half-width with two properties at once: the joint ramp spans [0, SEAM/2] and the chamfer ramp spans
+   [SEAM/2, 1/2 slab], so they meet at a quarter slab and tile the slab with no flat left between them, and
+   each ramp is SYMMETRIC about the step it replaces. A symmetric ramp has the same integral as the step it
+   replaces - the area above cancels the area below - so this keeps the per-slab dose at exactly zero and
+   changes no mean, while removing the DISCONTINUITY. That discontinuity is what the fan prices: a step
+   edge carries energy at every frequency, so the box taps of every mip level straddle it and the far fetch
+   lands half on the dark joint and half on its chamfer, which is a luma difference of 3*amt resolved over
+   less than a pixel. The band SPACING was already mip-carryable - #19 TAKE TWENTY-ONE put the joints at
+   0.45 m bays for that reason - and it is the edge's sharpness, not its period, that no chain can carry.
+   MEASURED with `mip`, one process per arm (`JSDIR=` trees): ceiling streak 35 / 63 / 34 / 24 -> 31 / 60 /
+   31 / 18 against the accepted-look floors 49 / 78 / 29 / 25 +4, so ABATOIR CORE comes back under its floor
+   (34 was 1 past it) and the other three levels come down with it - main's own four are 33 / 62 / 30 / 23,
+   so this is the shipped fan at or under main on every sector, bought by easing an edge and not by blurring
+   the surface: `mip`'s detail floor stays 31 on ABATOIR against a textureless 11, and its two-axis-beats-1-D
+   and not-mush clauses are unchanged. Narrowing the joint instead of easing it also comes under the floor
+   (0.125 -> 0.09 prints 31) but that removes the structure at the far footprint rather than the alias, which
+   is the mistake #495's first takes already paid for; a uniform dose cut (x0.75 -> 32) dims every slab to
+   buy the same count. Nothing here moves a threshold, a floor, a tolerance or a census clause. */
+const CEILSOFT = CEILJOINT;                       // ramp half-width: JOINT+SOFT = SEAM-SOFT = a quarter slab
 function ceilBlocks(p, amt) {
-  const k = ((p.u * 2) | 0) + ((p.v * 2) | 0);      // 0, 1, 1, 2 across the tile's four blocks
-  const t = k === 1 ? amt : k === 2 ? -2 * amt : 0; // 0 + amt + amt - 2*amt = 0 exactly
+  const bay = (t) => {                            // one per-axis term, zero-mean inside every slab
+    const s = (t * 2) % 1;                        // position inside the slab; 0 and 1 are joint lines
+    const d = s < 0.5 ? s : 1 - s;                // distance to the NEAREST joint, in slabs
+    const joint = smoothstep(CEILJOINT - CEILSOFT, CEILJOINT + CEILSOFT, d);     // dark joint -> chamfer
+    const chamfer = smoothstep(CEILSEAM - CEILSOFT, CEILSEAM + CEILSOFT, d);     // chamfer -> slab middle
+    return -2 * amt * (1 - joint) + amt * (1 - chamfer) * joint;
+  };
+  const t = bay(p.u) + bay(p.v);                  // two zero-mean terms, so the tile mean is exact
   p.r += t; p.g += t * 0.98; p.b += t * 1.06;
 }
 // Cracks are the near-flat centreline of the ridged field, and that field spends most of

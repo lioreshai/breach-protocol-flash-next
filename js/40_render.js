@@ -913,6 +913,17 @@ let SLABUND = 1;
    underside's OWN fetch A/B is `SOFFAX = 0` in a running page, which keeps the sheet and puts the point
    sample back. Both copies of the ground pixel body carry it, as AGENTS.md charges. */
 let SOFFAX = 1;
+/* #421 THE RIB'S AXIS AND PHASE, AND THE A/B THAT PROVES THEY ARE READ. `SOFFRIB_AXIS = 0` puts the
+   world-aligned sheet back on BOTH copies of the ground pixel body - both terms, the transpose AND the
+   half-period phase, so the knob-down build is main's byte-for-byte picture and not main's sheet shifted
+   half a joist. It is NOT the issue's falsifier - `SLABUND = 0` is, because that is the build where the
+   underside fetches the level's ceiling sheet and a material clause must score zero there. This knob
+   answers a narrower question: does the axis term move any pixel at all on this deal (it cannot on a flat
+   level, and it cannot where every deck in reach lies on a y side). Measured, because a claim about what a
+   knob reverts is a claim about bytes: with the knob down at this head `flatparity`, `bands` and
+   `exposure` reproduce the recorded values exactly, and with it up the moved rows are the underside
+   frames named in PR #988. */
+let SOFFRIB_AXIS = 1;
 const visAt = d => 1 / (1 + d * d * 0.010) + 0.06 * Math.exp(-d * 0.06);
 const fogAt = d => clamp(1 - visAt(d), 0, 1);
 const clampi = v => v < 0 ? 0 : v > 255 ? 255 : v | 0;
@@ -1116,6 +1127,16 @@ function renderWorld() {
          so this is main's number for every body that never leaves a band; a falling one is drawn where
          it actually is, which is also what its depth test against zbuf is against. */
       z: bodyAlt(e) - settle * CORPSE.sink * e.scale,
+      /* #959 THE AIR OF THIS BODY'S OWN COLUMN, asked at the record. `ceilAt` is the same governing
+         ceiling the hitscan window clips this body's top to (`hi = Math.min(ez + e.scale, ceilAt(...))`,
+         js/30_entities.js:195) and that `losZ` refuses to pass a rising ray through (`bandExitT`,
+         kind 1); until now it was the only one of the three answers the DRAW did not take, so a brute
+         walking through a 1.00 m column painted ~2.9 k px of head and shoulder ACROSS the roof of the
+         room it stands inside - a top the player can neither shoot nor see through. `bodyTopClip` is
+         the anti-knob (js/20_level.js): off, the record carries no ceiling term and the frame is
+         main's. Corpses keep the term for the same reason they keep `z`: it is their body, in air that
+         did not grow. */
+      zCap: bodyTopClip ? ceilAt(e.x, e.y) : undefined,
       yaw: TAU * 0.25 - heading,                      // body +z is its front: see js/13_mesh.js draw
       scale: e.scale, alpha: fr.alpha, flash: fr.flash ? 1 : 0, tint: e.tint,
       p: e.anim, mv: e.movingAmt || 0,
@@ -1228,6 +1249,44 @@ let MIPAX = 1, MIPAR = 4;
    none of them adds a THIRD copy of the ground pixel body: a switch shows up as a zero slope, a zero
    offset or one fewer load, not as a new loop. */
 let GJIT = 1, GLRP = 1, GNDAX = 1, AXMIN = 1, GLC = null, GNDFT = 1, GNDRO = 1, GNDFB = 1, GNDOF = 1, GNDNB = 1;
+/* #989 - THE WALL FACE'S OTHER FOOTPRINT AXIS. `WTAX` carries the ANGLE a face is seen at into the wall
+   fetch. Until now `castWalls` chose its mip from the screen scale at the PERPENDICULAR distance only
+   (`hpx = BH / perp`), which knows the depth of the hit and nothing about the direction the ray arrived
+   from: on a face nearly parallel to the ray one screen column walks many texels ALONG the sheet while
+   the selection still reads the pixel as magnified, and the bilinear's four taps cannot average a pattern
+   that fine. What the pixel actually covers is two footprints - metres per screen ROW (what `hpx` gives)
+   and metres per screen COLUMN measured along the face - and the ground pass has carried that pair since
+   #19 take fourteen (`GNDAX`); the wall fetch is this issue's remaining surface.
+   `WTAX` = 0 is the selection this shipped with, and it is byte-identical on every face whose along-face
+   footprint is NOT the long axis, which is every face-on wall of every flat level: the term is dead
+   there by construction, not by a threshold. `DEV.set('wallax', 0)` is the same A/B in a running page.
+   `WTAXMIN` is the floor of the ratio: below it the along-face term stops deepening the mip, so a ray
+   exactly parallel to a sheet - where the fetch is answering for an infinite strip of it - cannot fall
+   through the bottom of the chain into the mean. */
+let WTAX = 1, WTAXMIN = 0.06;
+/* #1042 THE FETCH HAS TWO AXES AND THE MIP IS CHOSEN ON THE WIDER ONE. `WTAX` prices the along-face
+   axis into `spanPx`, and the fetch's tap pair straddles it; measured at ABATOIR CORE's two arrival
+   seats that term is LIVE (turning it off moves the bytes) and NOT the carrier of what the eye reads:
+   the near faces stay a comb of vertical strings with it gone, and `WTAXMIN` widened 0.06 -> 0.004 is
+   byte-identical there. Attributed with two more arms at the same seats: a flat wall texel removes the
+   strings entirely (so the wall row loop's fetch writes them, not the grit relief, the accent or the
+   seam), and forcing the sheet's deepest mip removes them too. What the ladder is given is the
+   perpendicular footprint divided by an ANGLE, `spanPx = hpx * g`; what the fetch needs is the mip
+   whose texel is at least as wide as the strip one screen column walks ALONG the sheet, and the
+   ladder's own thresholds sit above that requirement everywhere (`spanPx < 0.6 * tex.h` arms mip 1
+   where the along axis needs it at `spanPx < tex.h / 2`), so a grazing near face keeps a mip that
+   reads one texel per column while the column walks several - one bright or dark string per column,
+   constant down the face, because `u` is constant down a column.
+   `WTAXW` takes the max of the two axes in the units the fetch works in: with `mh0` the sheet's own
+   height, the along-face footprint is `aT = mh0 / (hpx * g)` texels per screen column and the mip
+   must be at least `ceil(log2(aT))` deep. Where `aT <= 1` - a face-on wall, and any wall seen from
+   further back than the sheet's own scale - the term runs no arithmetic and those columns are main's
+   bytes, which is the A/B and the guard, not a threshold tuned to the two seats. A FLAT LEVEL IS NOT
+   SUCH A CASE and the record says so: `flatparity`'s PARITY bytes re-key on all four levels, bands
+   flattened away or not, because a level with no altitude still has near faces that walk several
+   texels of their own sheet per screen column.
+   `WTAXW = 0` is the selection main ships, and it combs. */
+let WTAXW = 1;
 /* #375 the ROW copy's half of the off-map light rule, on its own switch so a probe can build the
    one-copy arm: GNDOF is the rule in both copies, GNDOFR=0 with GNDOF=1 is the build PR #453 shipped -
    groundPixel sampling the field, castGround's off-map crossing branch still paying bare ambient. */
@@ -1442,6 +1501,45 @@ const GJITPX = 48;      // GJIT 1 keeps the mirror only where a cell is this man
 let GWALK = 1;
 const GWN = 4;                                   // hard cap on levels walked (mips are 5 deep)
 
+/* #19, TAKE TWENTY-TWO - THE CROSSING BLEND, and why the walk's own grading is not enough.
+   `mipSel` picks a level by a FLOOR: the answer is continuous in the pixel's footprint right up to the
+   moment the footprint reaches two texels of the level it chose, and at that instant the selection jumps
+   a whole octave. The walk hands (1 - 1/F) of a minified pixel up the chain, so just BEFORE the jump the
+   pixel is half its own level and half the next one, and just AFTER it the pixel is one hundred per cent
+   of that same next level - a step of half the pixel's colour from one 5 cm of walking to the next. That
+   is the part of #19 a player feels as movement rather than as a streak: walk forward and the roof a
+   metre ahead re-paints itself.
+   So the share the selected level carries is FADED OUT just before its own flip:
+
+     s = 0                       for F <= sqrt(2)
+     s = (F - sqrt(2)) * XBS     for sqrt(2) < F < sqrt(2) + 1/XBS = 2*sqrt(2) - 1 = 1.828...
+     s = 1                       for F >= 2*sqrt(2) - 1    (the fade is DONE here)
+
+   WHERE THE RAMP SATURATES, SETTLED BY MEASUREMENT (#19 review). `XBS` is 1/(sqrt(2) - 1) = 1 + sqrt(2)
+   = 2.4142, so the fade completes at F = 2*sqrt(2) - 1 = 1.828 - a third of an octave before the flip at
+   F = 2 - and the note here previously read "1 / (2 - sqrt(2))", which is 1.7071 and would instead put
+   the saturation AT the flip. The two arms differ only over that last 0.13 octave, where the wider ramp
+   still hands part of the share to the finer level. Both are continuous, because all continuity needs is
+   s = 1 by the time the selector flips. They were A/B'd in `mip` (the shipped constant against the same
+   tree with XBS = 1.7071, `JSDIR=`): `MIP ok` either way, and every streak digit moves by AT MOST ONE
+   pixel and only on two levels - L1 ceil 62 -> 61 (its control 73 -> 72) and its floor control 37 -> 38,
+   L0's floor control 35 -> 34 - with all eight detail digits and both remaining levels byte-for-byte the
+   same. So the wider ramp buys nothing this census can see and would cost a second pass over every
+   ground-pixel digest for no visible change. Shipped constant kept; the frame digests in `flatparity`,
+   `bands` and `cull`'s CZBAND lane are recorded against THIS ramp.
+
+   and `s` times the selected level's share is handed to the level the selection is about to pick. The
+   shares still add to ONE, so no pixel brightens or darkens from WHERE it is read; at the flip the
+   pixel is already entirely that next level, which is what the flip then makes it officially - the
+   crossing is continuous BY CONSTRUCTION, the same shape VOIDK uses at the FARB radius. Cost is three
+   flops and NO extra texel load, because the level `s` hands the share to is the one the walk above
+   already fetched. The ramp starts at sqrt(2), not at 1, on purpose: a pixel whose footprint is under a
+   texel and a half is well-sampled and must keep its own detail (`mip`'s detail-vs-mush row is the
+   census that says it does). Second copy: groundPixel. `DEV.set('gndcross', 0)` is the A/B. */
+let GNDXB = 1;
+const XBH = 1.41421356, XBS = 2.41421356;        // sqrt(2), and 1 / (sqrt(2) - 1) = 1 + sqrt(2):
+                                                   // width 1/XBS = 0.414 in F, so s = 1 at F = 2*sqrt(2)-1
+
 /* #952, TAKE TWENTY-ONE - THE COARSE BOX INTERPOLATED, and the falsification it carries. Issue #952
    reports a dark deck seen edge-on combing into 1-2 px dark strings, and PR #969 established that the term
    which owns them is the graded blend's coarse SHARE (take six / take eight), not the walk's depth. The
@@ -1465,6 +1563,47 @@ const GWN = 4;                                   // hard cap on levels walked (m
    GCBX ships at 0: main's picture, pixel for pixel, nothing re-keyed. It stays in the tree as the
    one-constant A/B of that claim, beside `gndwalk` and `gndmean`: `DEV.set('gndbox', 1)` is the arm. */
 let GCBX = 0;
+
+/* #952, TAKE TWENTY-THREE - THE STRIP'S OWN MIDDLE, and the mechanism it falsifies.
+   Issue #952's dark deck, edge-on, combs into 1-2 px strings, and PR #969 priced them as the graded
+   blend's coarse SHARE. Reading that share's tap placement shows what twenty-two takes had never touched:
+   at a walked level the pair sits at `+/- fox`, and `fox` is HALF THE FOOTPRINT in the level it is read
+   from, so the two taps stand at the STRIP'S TWO ENDS and the texel the pixel is standing in is never
+   loaded. That is a two-sample estimate of an F-texel average, and it predicts the fix - so the arm reads
+   THREE texels of the strip: both ends at a quarter each and the pixel's OWN texel in that level at a
+   half, the midpoint rule, weights still summing to one so no pixel brightens or darkens from WHERE its
+   area is read. One extra load, on a pixel whose footprint is already minified. Second copy: groundPixel.
+
+   MEASURED, AND THE PREDICTION IS FALSE - so the mechanism named above is not what the strings are. At
+   `mip`'s four grazing seats (SEED 12345, pitch 0, floor-side streak and that row's own deck census), two
+   runs of this same checkout differing only in this one constant:
+     GNDMD 1 (arm)   31 / 30 / 43 / 39   deck-vs-share-off census 78668 / 69440 / 78992 / 68487 px
+     GNDMD 0 (ships) 31 / 31 / 45 / 39   the same census           80992 / 71003 / 80768 / 69671 px
+   Two points on one sector and nothing on the other three, inside the +-3 this metric carries across
+   processes - the same null take fifteen's walk depth and take twenty-one's interpolated box produced,
+   and the pixels really did move (the census shifts by ~2 %), so this is an arm that ran, not one that
+   was gated out. A third sample of the strip does not quiet a deck that two samples comb. What that
+   leaves is the share's own WEIGHT on a coarse level (take six / take eight) - and take twenty-two
+   measured that taking the weight out takes the fetch's anti-aliasing out with it. That trade is what
+   #952 still turns on; it is not a tap-count question.
+
+   While measuring it one more instrument fact came out, and it is the reason no threshold is written
+   against this row: `GNDFA = 0` - the arm that makes the strings go away - moves the floor STREAK the
+   WRONG WAY, +16 % to +30 % ABOVE the shipped figure (36/38/53/46 against 31/31/45/39), because a
+   minified pixel read from one texel aliases harder than one read from the chain. So the streak prices
+   the share's anti-aliasing, never the comb, and an accepted figure on it can only ever say "no worse
+   than the look this was accepted at". A dark-run census (runs of 3+ px sitting 6 luma under the mean of
+   their own 9-row column window) was built for this and fails the same way - shipped 1225/559/2356/1866
+   runs against `GNDFA = 0`'s 1497/743/2511/2024, i.e. the control carries MORE dark runs than the look -
+   so no figure the harness currently computes separates the strings from the aliasing next to them.
+
+   SHIPS AT 0: main's picture, byte for byte, nothing re-keyed - PROVEN, not argued: at 0 both copies take
+   the `else` branch, which is main's three lines unchanged, and this tree prints main's digits to the
+   point on every `mip` row (grazing floor 31/31/45/39, deck census 80992/71003/80768/69671, ceiling
+   31/57/29/17) with `MIP ok` and both smoke lanes green. The A/B stays for the next reader: a no-argument
+   `DEV.set('gndmid')` READS it and `DEV.set('gndmid', 1)` is the arm (#969's rule), falsifiable against
+   `DEV.set('gndfade', 0)`, which is the control that changes the picture. */
+let GNDMD = 0;
 
 /* #19, TAKE TWENTY - THE TAPS' OWN SPAN, and the falsification it carries.
    Take fifteen handed the strip a selected texel cannot carry UP the chain, to a pair one level coarser,
@@ -2056,7 +2195,10 @@ function planeAlong(rx, ry, pl, isF, absP, farOK) {
               cap = capFar;
               if (gFar > gMax) gMax = gFar;           // never end short of the reach this march declares
               goOn = 1;
-              gndFloorFar++;
+              /* #960: the two halves are counted separately. `gndFloorFar` was the shared bump, so the
+                 ceiling half of this decision — the one this line now carries — was invisible in every
+                 census while its own counter sat declared and dead. A counter write moves no pixel. */
+              if (isF) gndFloorFar++; else gndCeilFar++;
             }
           }
         }
@@ -2413,7 +2555,7 @@ function castGround(flash, fcR, fcG, fcB) {
       let fpx = 0, fams = 0, famw = 1, mFh = 1, famd = null, fwx = 0, fwy = 0, fdx = 0, fdy = 0,
         fBr = 0, fBg = 0, fBb = 0, fQr = 0, fQg = 0, fQb = 0, xpx = 0, xxs = 0, xxw = 1, xxh = 1, xxd = null,
         xAr = 0, xAg = 0, xAb = 0, xPr = 0, xPg = 0, xPb = 0, xQr = 0, xQg = 0, xQb = 0, xSr = 0, xSg = 0, xSb = 0,
-        xMr = 0, xMg = 0, xMb = 0, xAr0 = 1, xAg0 = 1, xAb0 = 1;
+        xMr = 0, xMg = 0, xMb = 0, xAr0 = 1, xAg0 = 1, xAb0 = 1, xFr = 0, xFg = 0, xFb = 0;
       if (tex && tex.mips && ((GNDTX && (surR | surG | surB) !== 0) || (FARCROSS && FARVOID && offN && vr > 0))) {
         const cfF = dRow / absP, wxr = planeX * stepBase * dRow, wyr = planeY * stepBase * dRow;
         const mF = tex.mips[Math.min(mipSel(wxr, wyr, dirX * cfF, dirY * cfF, sc, tex), tex.mips.length - 1)];
@@ -2447,6 +2589,16 @@ function castGround(flash, fcR, fcG, fcB) {
             const xb = baseRow + (FARLIT && HAZE_L > 0 ? FARLIT * HAZE_L : 0), ivr = 1 - vr;
             xpx = 1; xxs = sc * mF.w; xxw = mF.w; xxh = mF.h; xxd = mF.data;
             xAr = (ar + fRRow) * ivr; xAg = (ag + fGRow) * ivr; xAb = (ab + fBRow) * ivr;
+            /* #941 - THE ANSWER THIS ARM REPLACES, kept as a FLOOR. `xAr..xAb` take the VOIDK share of the
+               row's own solved fill away and pay it back as material lit by `base + haze` with NO lightmap
+               read. Past the radius that payback is DARKER than what it removed - measured at ABATOIR CORE
+               seed 63 seat 9.50,10.50 at 13-23 lumas delivered against 25-92 for the answer replaced - and
+               the removal happens on a per-CELL predicate, so the top of the frame became a torn black
+               staircase (#941). The arm is monotone now: it may add the light of the surface a ray crossed,
+               it may never deliver less than the far answer the row already solved for that pixel. Row
+               constants, so the cost is one compare per channel; the second copy takes the same floor on
+               its own per-pixel answer (AGENTS.md: the ground pixel body exists twice). */
+            xFr = ar + fRRow; xFg = ag + fGRow; xFb = ab + fBRow;
             xPr = vr * xb * (1 - wEm) * dcN[0] / alF[0]; xPg = vr * xb * (1 - wEm) * dcN[1] / alF[1];
             xPb = vr * xb * (1 - wEm) * dcN[2] / alF[2];
             xQr = vr * wEm * dcE[0]; xQg = vr * wEm * dcE[1]; xQb = vr * wEm * dcE[2];
@@ -2479,16 +2631,23 @@ function castGround(flash, fcR, fcG, fcB) {
                  left the grid at 25 m wears its deck and one that left at 90 m washes out - grain, then
                  none, in the direction the player is looking, and continuously as they walk. Zero-mean by
                  construction, so no room is relit and no crossing boundary moves: `dk` rides `vr`. */
+              let cAr, cAg, cAb;
               if (FARDST) {
                 const dk = FARB / (FARB + xCDst[x]);
-                px[rowF + x] = 0xFF000000 | clampi(xAr + iv * (xPr * (cF >> 16 & 255) + xQr) + fg * xSr + dk * xPr * ((cF >> 16 & 255) - xAr0)) << 16 |
-                  clampi(xAg + iv * (xPg * (cF >> 8 & 255) + xQg) + fg * xSg + dk * xPg * ((cF >> 8 & 255) - xAg0)) << 8 |
-                  clampi(xAb + iv * (xPb * (cF & 255) + xQb) + fg * xSb + dk * xPb * ((cF & 255) - xAb0));
-                continue;
+                cAr = xAr + iv * (xPr * (cF >> 16 & 255) + xQr) + fg * xSr + dk * xPr * ((cF >> 16 & 255) - xAr0);
+                cAg = xAg + iv * (xPg * (cF >> 8 & 255) + xQg) + fg * xSg + dk * xPg * ((cF >> 8 & 255) - xAg0);
+                cAb = xAb + iv * (xPb * (cF & 255) + xQb) + fg * xSb + dk * xPb * ((cF & 255) - xAb0);
+              } else {
+                cAr = xAr + iv * (xPr * (cF >> 16 & 255) + xQr) + fg * xSr;
+                cAg = xAg + iv * (xPg * (cF >> 8 & 255) + xQg) + fg * xSg;
+                cAb = xAb + iv * (xPb * (cF & 255) + xQb) + fg * xSb;
               }
-              px[rowF + x] = 0xFF000000 | clampi(xAr + iv * (xPr * (cF >> 16 & 255) + xQr) + fg * xSr) << 16 |
-                clampi(xAg + iv * (xPg * (cF >> 8 & 255) + xQg) + fg * xSg) << 8 |
-                clampi(xAb + iv * (xPb * (cF & 255) + xQb) + fg * xSb);
+              /* #941: the floor. A far edge is a surface, not a hole, so the worst this arm can answer is
+                 the wash the row solved for the same pixel. */
+              if (cAr < xFr) cAr = xFr;
+              if (cAg < xFg) cAg = xFg;
+              if (cAb < xFb) cAb = xFb;
+              px[rowF + x] = 0xFF000000 | clampi(cAr) << 16 | clampi(cAg) << 8 | clampi(cAb);
               continue;
             }
             px[rowF + x] = 0xFF000000 | clampi(ar + fRRow) << 16 | clampi(ag + fGRow) << 8 | clampi(ab + fBRow);
@@ -2638,6 +2797,8 @@ function castGround(flash, fcR, fcG, fcB) {
        line of the term below. Second copy: groundPixel. */
     const sRow = cskOn ? soffAt(mw) : null;
     const sTd = sRow ? sRow.data : null, sW = sRow ? sRow.w : 1, sWm = sW - 1, sMh = sRow ? sRow.h - 1 : 0;
+    const sPh = sRow ? (sW / (2 * SOFFJOIST_CYC)) | 0 : 0;   // #421: HALF a joist period, in this level's
+    //  texels - the rib's PHASE offset. See SOFFRIB_AXIS at its use in the row body and in groundPixel.
     /* Which texture axis the ROW walks, in texels: ms scales both terms equally, so comparing the world
        deltas compares the texel deltas. The fetch lerps along this one (#19 take three). */
     const ftV = Math.abs(wys) >= Math.abs(wxs) ? 1 : 0;
@@ -2743,6 +2904,21 @@ function castGround(flash, fcR, fcG, fcB) {
           if (c >= 1) break;
         }
         gW0 = 1 - sum - gMw;                  // the selected level keeps the share its texel carries
+        /* #19 THE CROSSING BLEND, ROW copy - a ROW constant here because F is one. The share the SELECTED
+           level carries is faded out over the last half-octave before the selector flips a whole octave up,
+           and handed to the level the walk above already fetched, so the pixel does not re-paint itself at
+           the flip. It sits on `gW0` alone and moves share between two levels that are already in the fetch,
+           so the weights still add to one and no texel load is added - which is why it composes with main's
+           reach split above in either order and why, with `GNDMM = 0` shipped (so `gMw` is 0 and this
+           `gW0` is main's `1 - sum` to the bit), it changes nothing else in either arm. */
+        if (GNDXB && fLong > XBH && gW0 > 0) {
+          let s = (fLong - XBH) * XBS; if (s > 1) s = 1;
+          const x = gW0 * s; gW0 -= x; gww[0] += x;
+        }
+        /* #19 take twenty / #952 take twenty-two, ROW copy: the share no tap stands for goes to the
+           material's mean and the weights still add to one. Ships off (GNDMM = 0): see the measurement
+           above. meanALL, not the wash's meanNE, because this share is folded in BEFORE the emissive
+           return and a far lamp must not darken by the share this term moves. */
         if (GNDMM && gMw > 0) {
           const mmW = tex.mips[tex.mips.length - 1];
           texAvg(mmW);
@@ -3064,9 +3240,18 @@ function castGround(flash, fcR, fcG, fcB) {
           }
           const cA = fd[((t3 - foy) & fmy) * fmw + ((t2 - fox) & fmx)];
           const cB = fd[((t3 + foy) & fmy) * fmw + ((t2 + fox) & fmx)];
-          ar += ((cA & 255) + (cB & 255)) * 0.5 * sq;
-          ag += (((cA >> 8 & 255) + (cB >> 8 & 255)) * 0.5) * sq;
-          ab += (((cA >> 16 & 255) + (cB >> 16 & 255)) * 0.5) * sq;
+          if (GNDMD) {
+            /* #952 take twenty-three, ROW copy: the strip's middle, which is this pixel's OWN texel in the
+               level being read - `t2,t3` before the end offsets are added. Second copy: groundPixel. */
+            const cM = fd[t3 * fmw + t2];
+            ar += ((cA & 255) * 0.25 + (cB & 255) * 0.25 + (cM & 255) * 0.5) * sq;
+            ag += (((cA >> 8 & 255) + (cB >> 8 & 255)) * 0.25 + (cM >> 8 & 255) * 0.5) * sq;
+            ab += (((cA >> 16 & 255) + (cB >> 16 & 255)) * 0.25 + (cM >> 16 & 255) * 0.5) * sq;
+          } else {
+            ar += ((cA & 255) + (cB & 255)) * 0.5 * sq;
+            ag += (((cA >> 8 & 255) + (cB >> 8 & 255)) * 0.5) * sq;
+            ab += (((cA >> 16 & 255) + (cB >> 16 & 255)) * 0.5) * sq;
+          }
           /* Colour only, as the single coarse tap was: a coarse texel's alpha describes an AREA, not this
              pixel's footprint, and deeper mips go uniformly 253 (#124). */
         }
@@ -3083,9 +3268,35 @@ function castGround(flash, fcR, fcG, fcB) {
          With the joist in the sheet, the wash and the chain filter it the way they filter the roof.
          Second copy: groundPixel. */
       if (sTd !== null && und) {
-        const s0 = sTd[ty * sW + tx];
-        const s1 = ftV ? sTd[((ty + 1) & sMh) * sW + tx] : sTd[ty * sW + ((tx + 1) & sWm)];
-        const sf = ftV ? ufy : ufx;
+        /* #421 THE RIB RUNS AT THE DECK, NOT AT THE WORLD AXES (the product decision on this issue).
+           The sheet's joists are lines of constant texel-u, and the address above is world-aligned, so
+           every underside in every frame carried ribs running along the same world axis at the same
+           phase as the roof's own structure - "the ceiling's pattern, somewhere else", which is the
+           complaint the issue was filed from, and the reason the two straight-up poses separated by only
+           12.6 and 2.7 luma. So the sheet is read TRANSPOSED where the mask says the deck that owns this
+           plane stands on an x side (bits 1|3 of `MAP.ceilSlab`, the same bytes the lit lip and the
+           census's look-up heading already read), and PHASED by half a joist period where it stands on
+           the negative side of the axis the ribs run along. Two slabs whose decks lie on opposite sides
+           of a room are then lined differently, which is the cue that says WHERE the storey is.
+           Both terms are a PERMUTATION of the same texels - a transpose is a relabelling of the grid and
+           a half-period shift is a cyclic one - so the pattern's mean, its mip carry and every band
+           mean, seeded median and ORDER/ABOVEBLACK ratio are exactly what they were. Only which texel
+           each underside pixel reads moves. `und` is zero on a flat level and for every floor pixel, so
+           a flat frame runs no line of this and `flatparity` stays bit-exact.
+           `SOFFRIB_AXIS = 0` is the A/B back to the world-aligned sheet, in BOTH copies (AGENTS.md: the
+           duplication is the price of the row loop's registers - change one copy and you have changed
+           the other). The falsifier the issue asks for stays `SLABUND = 0`, which is the pre-#421
+           picture, and the sheet itself stays `soffAt`'s grid-matched level so the fetch filters
+           transfer unchanged. */
+        const qS = SOFFRIB_AXIS && (und & 10) ? 1 : 0;        // 10 = bits 1|3: the deck lies on +-x
+        const qP = SOFFRIB_AXIS && (und & (qS ? 8 : 20)) ? sPh : 0;  // the half-period offset, on the SAME
+        //  knob: knob down must be main's address, not main's sheet shifted. -x when transposed, else +-y
+        const qU = ((qS ? ty : tx) + qP) & sWm;
+        const qV = qS ? tx : ty, qA = qS ? 1 - ftV : ftV;     // which texel axis the ROW walks
+        const s0 = sTd[qV * sW + qU];
+        const s1 = qA ? sTd[((qV + 1) & sMh) * sW + qU] : sTd[qV * sW + ((qU + 1) & sWm)];
+        const sf = ftV ? ufy : ufx;   // the stepped axis's own fraction: it swaps with the axis, so it
+        //  reads the same either way (swapping BOTH the axis and its fraction is a no-op on the lerp).
         cr = (s0 & 255) + ((s1 & 255) - (s0 & 255)) * sf;
         cg = (s0 >> 8 & 255) + ((s1 >> 8 & 255) - (s0 >> 8 & 255)) * sf;
         cb = (s0 >> 16 & 255) + ((s1 >> 16 & 255) - (s0 >> 16 & 255)) * sf;
@@ -3098,14 +3309,15 @@ function castGround(flash, fcR, fcG, fcB) {
            groundPixel. */
         if (SOFFAX) {
           if (axOn) {
-            const sA = sTd[((ty - oyi) & sMh) * sW + ((tx - oxi) & sWm)];
-            const sB = sTd[((ty + oyi) & sMh) * sW + ((tx + oxi) & sWm)];
+            const qX = qS ? oyi : oxi, qY = qS ? oxi : oyi;   // the footprint's long axis, in sheet axes
+            const sA = sTd[((qV - qY) & sMh) * sW + ((qU - qX) & sWm)];
+            const sB = sTd[((qV + qY) & sMh) * sW + ((qU + qX) & sWm)];
             cr = cr * 0.5 + (sA & 255) * 0.25 + (sB & 255) * 0.25;
             cg = cg * 0.5 + (sA >> 8 & 255) * 0.25 + (sB >> 8 & 255) * 0.25;
             cb = cb * 0.5 + (sA >> 16 & 255) * 0.25 + (sB >> 16 & 255) * 0.25;
           } else if (nbOn) {
-            const s2 = ftV ? sTd[ty * sW + ((tx + 1) & sWm)] : sTd[((ty + 1) & sMh) * sW + tx];
-            const s3 = sTd[((ty + 1) & sMh) * sW + ((tx + 1) & sWm)];
+            const s2 = qA ? sTd[qV * sW + ((qU + 1) & sWm)] : sTd[((qV + 1) & sMh) * sW + qU];
+            const s3 = sTd[((qV + 1) & sMh) * sW + ((qU + 1) & sWm)];
             const sg = ftV ? ufx : ufy;
             cr += (((s2 & 255) - (s0 & 255)) + (((s3 & 255) - (s2 & 255)) - ((s1 & 255) - (s0 & 255))) * sf) * sg;
             cg += (((s2 >> 8 & 255) - (s0 >> 8 & 255)) + (((s3 >> 8 & 255) - (s2 >> 8 & 255)) - ((s1 >> 8 & 255) - (s0 >> 8 & 255))) * sf) * sg;
@@ -3873,6 +4085,12 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
       let vB = (gMWnB * lb + gMWEm) * iv + gMFB + vV * (fcB + gMWnB * hv);
       if (gMXx) {
         const fg = xCFog[x], ivf = 1 - fg;
+        /* #941, SECOND COPY (AGENTS.md: the ground pixel body exists twice). The same floor as the row
+           copy takes on `xFr/xFg/xFb`: the void answer this run had solved BEFORE the crossing arm is the
+           worst this arm may answer. `vR/vG/vB` below are multiplied by `iv` and repaid as material lit by
+           `base + haze` with no lightmap, and past the radius `iv` and `ivf` are both ~0.01, so the
+           repayment was smaller than what it removed - a step per cell along a storey's far edge. */
+        const fR0 = vR, fG0 = vG, fB0 = vB;
         const ux = xCX[x] * gMXS, uy = xCY[x] * gMXS;
         let tx = ux | 0, ty = uy | 0;
         if (ux < 0) tx--;                              // floor, not truncate - the guard both copies use
@@ -3895,6 +4113,9 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
           vG = vG * iv + ivf * (gMXB * (cX >> 8 & 255) + gMXE1) + fg * gMXF1;
           vB = vB * iv + ivf * (gMXC * (cX >> 16 & 255) + gMXE2) + fg * gMXF2;
         }
+        if (vR < fR0) vR = fR0;
+        if (vG < fG0) vG = fG0;
+        if (vB < fB0) vB = fB0;
       }
       px[row + x] = 0xFF000000 | clampi(vB) << 16 | clampi(vG) << 8 | clampi(vR);
       if (cnt) cnt[LG_FARVOID]++;
@@ -3921,6 +4142,7 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
      it directly. `csk` is null on every floor row, so a floor pixel and a flat level run no line of it. */
   const sRow = csk !== null ? soffAt(mw) : null;
   const sTd = sRow ? sRow.data : null, sW = sRow ? sRow.w : 1, sWm = sW - 1, sMh = sRow ? sRow.h - 1 : 0;
+  const sPh = sRow ? (sW / (2 * SOFFJOIST_CYC)) | 0 : 0;   // #421, second copy: half a joist period
   /* #19 take fifteen, the DEFERRED copy: this pixel's own mip, so its own F and its own walk. Same
      rule, same arithmetic, second copy - AGENTS.md counts the duplication as the price of the row loop's
      registers. Weights sum to 1: level k carries min(1,1/F), level k+j carries the strip its texel can
@@ -3960,6 +4182,14 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
         if (c >= 1) break;
       }
       gW0 = 1 - sum - gMw;
+      /* #19 THE CROSSING BLEND, DEFERRED copy: same fade from THIS pixel's OWN F, second copy (AGENTS.md
+         counts the duplication as the price of the row loop's registers). Same reason it composes here:
+         it moves share between two levels already in the fetch, so the weights still sum to one and the
+         shipped `GNDMM = 0` leaves this `gW0` equal to main's `1 - sum` to the bit. */
+      if (GNDXB && fLong > XBH && gW0 > 0) {
+        let s = (fLong - XBH) * XBS; if (s > 1) s = 1;
+        const x = gW0 * s; gW0 -= x; gww[0] += x;
+      }
       if (GNDMM && gMw > 0) {
         const mmW = tex.mips[gMN - 1];
         texAvg(mmW);
@@ -4072,9 +4302,16 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
     const cA = fd[((t3 - foy) & fmy) * fmw + ((t2 - fox) & fmx)];
     const cB = fd[((t3 + foy) & fmy) * fmw + ((t2 + fox) & fmx)];
     const wq = sq;
-    gar += ((cA & 255) + (cB & 255)) * 0.5 * wq;
-    gag += (((cA >> 8 & 255) + (cB >> 8 & 255)) * 0.5) * wq;
-    gab += (((cA >> 16 & 255) + (cB >> 16 & 255)) * 0.5) * wq;
+    if (GNDMD) {                              // #952 take twenty-three, DEFERRED copy - second copy
+      const cM = fd[t3 * fmw + t2];           // (AGENTS.md): the strip's middle, same weights
+      gar += ((cA & 255) * 0.25 + (cB & 255) * 0.25 + (cM & 255) * 0.5) * wq;
+      gag += (((cA >> 8 & 255) + (cB >> 8 & 255)) * 0.25 + (cM >> 8 & 255) * 0.5) * wq;
+      gab += (((cA >> 16 & 255) + (cB >> 16 & 255)) * 0.25 + (cM >> 16 & 255) * 0.5) * wq;
+    } else {
+      gar += ((cA & 255) + (cB & 255)) * 0.5 * wq;
+      gag += (((cA >> 8 & 255) + (cB >> 8 & 255)) * 0.5) * wq;
+      gab += (((cA >> 16 & 255) + (cB >> 16 & 255)) * 0.5) * wq;
+    }
   }
   if (gnw) { cr = cr * gW0 + gar; cg = cg * gW0 + gag; cb = cb * gW0 + gab; }
   if (em === 253) { px[i] = 0xFF000000 | clampi(cb * gMInv + gMFB) << 16 | clampi(cg * gMInv + gMFG) << 8 | clampi(cr * gMInv + gMFR); continue; }
@@ -4084,8 +4321,19 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
      both copies (#19) and only the near and mid field is re-materialised. */
   if (sTd !== null && csk !== null && inMap && csk[cIdx]) {
     const sV = Math.abs(gMCys) >= Math.abs(gMCxs) ? 1 : 0;   // this pixel's OWN short axis, second copy
-    const s0 = sTd[ty * sW + tx];
-    const s1 = sV ? sTd[((ty + 1) & sMh) * sW + tx] : sTd[ty * sW + ((tx + 1) & sWm)];
+    /* #421, SECOND COPY (AGENTS.md: change one copy and you have changed the other): the rib's AXIS and
+       PHASE read the same derived bits as the row body - the side the deck stands on, bits 1-4 of
+       `MAP.ceilSlab`. See SOFFRIB_AXIS at its definition for the claim and the A/B. A transpose and a
+       cyclic half-period shift are both PERMUTATIONS of the same sheet's texels, so the plate's mean,
+       its mip carry and every band mean are exactly what they were; only which texel a pixel reads
+       moves. The lerp fractions stay with the world axis being stepped, so they do not move with qS. */
+    const qu = csk[cIdx];
+    const qS = SOFFRIB_AXIS && (qu & 10) ? 1 : 0;
+    const qP = SOFFRIB_AXIS && (qu & (qS ? 8 : 20)) ? sPh : 0;   // second copy: same knob gates both terms
+    const qU = ((qS ? ty : tx) + qP) & sWm;
+    const qV = qS ? tx : ty, qA = qS ? 1 - sV : sV;
+    const s0 = sTd[qV * sW + qU];
+    const s1 = qA ? sTd[((qV + 1) & sMh) * sW + qU] : sTd[qV * sW + ((qU + 1) & sWm)];
     const sf = sV ? ufy : ufx;
     cr = (s0 & 255) + ((s1 & 255) - (s0 & 255)) * sf;
     cg = (s0 >> 8 & 255) + ((s1 >> 8 & 255) - (s0 >> 8 & 255)) * sf;
@@ -4096,14 +4344,15 @@ function groundPixel(x0, x1, pl, row, isF, absP, tex, sc, fcR, fcG, fcB, fl, amb
        raster above it. Second copy. */
     if (SOFFAX) {
       if (axOn) {
-        const sA = sTd[((ty - oy) & sMh) * sW + ((tx - ox) & sWm)];
-        const sB = sTd[((ty + oy) & sMh) * sW + ((tx + ox) & sWm)];
+        const qX = qS ? oy : ox, qY = qS ? ox : oy;            // #421, second copy: same swap, same rule
+        const sA = sTd[((qV - qY) & sMh) * sW + ((qU - qX) & sWm)];
+        const sB = sTd[((qV + qY) & sMh) * sW + ((qU + qX) & sWm)];
         cr = cr * 0.5 + (sA & 255) * 0.25 + (sB & 255) * 0.25;
         cg = cg * 0.5 + (sA >> 8 & 255) * 0.25 + (sB >> 8 & 255) * 0.25;
         cb = cb * 0.5 + (sA >> 16 & 255) * 0.25 + (sB >> 16 & 255) * 0.25;
       } else if (GNDNB && GNDAX) {
-        const s2 = sV ? sTd[ty * sW + ((tx + 1) & sWm)] : sTd[((ty + 1) & sMh) * sW + tx];
-        const s3 = sTd[((ty + 1) & sMh) * sW + ((tx + 1) & sWm)];
+        const s2 = qA ? sTd[qV * sW + ((qU + 1) & sWm)] : sTd[((qV + 1) & sMh) * sW + qU];
+        const s3 = sTd[((qV + 1) & sMh) * sW + ((qU + 1) & sWm)];
         const sg = sV ? ufx : ufy;
         cr += (((s2 & 255) - (s0 & 255)) + (((s3 & 255) - (s2 & 255)) - ((s1 & 255) - (s0 & 255))) * sf) * sg;
         cg += (((s2 >> 8 & 255) - (s0 >> 8 & 255)) + (((s3 >> 8 & 255) - (s2 >> 8 & 255)) - ((s1 >> 8 & 255) - (s0 >> 8 & 255))) * sf) * sg;
@@ -4658,6 +4907,41 @@ function seamCrease(x, t, zA, zB, amp, dir, deckLit, yCap, zg) {
    guard that reached the eye would arm a ceiling crease in mid-air. The height is the one number this
    issue owns - #953 deliberately invented none, and the feet answer in `canEnter` reads no height. */
 const GUARD_Z = 0.3;
+/* #1053 THE RAIL IS A BODY WITH A STRAIGHT TOP, NOT A FACE-TOP.
+   `GUARD_Z` above is the guard's HEIGHT AT ONE PLACE - the deck it stands on plus this. Drawn that way on
+   a flight, where every tread is its own cell with its own floor, the top repeated the staircase instead
+   of running with it, and the band was the riser's own texture at the riser's own light, so it read as a
+   waist-high wall or as nothing. These three are the drawing of the railing itself: `RAIL_T` is the
+   thickness of a rail bar in metres, `RAIL_POST_W` the half-width of a post along the run (a post stands
+   at every cell edge of the run, which is where a real railing has one), and the three colours are the
+   cap, the mid rail and the post - an albedo each, taken through the column's own light like any other
+   surface, so the railing shades from its own surfaces instead of borrowing the riser's. Nothing here is
+   a height rule and nothing here decides where a guard stands: `EK_RAIL` still does that, read exactly
+   once, in both directions of the crossing, exactly as #421 left it. */
+const RAIL_T = 0.055, RAIL_POST_W = 0.09;
+/* #1074 THE TRIM IS PAINTED AT THE ROOM'S OWN VALUE, NOT ABOVE IT. The three greys above were authored
+   as light-coloured metal and the cap carried a further 1.22 channel gain, which is what a bright room
+   wants and what a GREEN room cannot carry: ABATOIR CORE lights with lampCol [190, 255, 150]
+   (js/20_level.js:179), so a light albedo taken through that lamp arrives green-dominant AND bright, and
+   measured at that sector's dealt seat the guard was the loudest population in the frame - 10.58 % of
+   cam 0 and 8.93 % of cam 1 green-dominant (g > r+22, g > b+22) at luma over 90, against a frame mean of
+   78 and 76. ATTRIBUTION, in one tree with `JSDIR` arms: the deck-edge NOSING contributes none of it
+   (LIP_K=0 leaves both figures at 10.58 % / 8.93 % and only moves the frame mean by 1.6), while the rail
+   block below carries all of it - skipping it entirely gives 1.68 % / 1.09 %, which is the lamp-lit deck
+   floor, and the cap's own 1.22 gain is worth only 0.0 % of the population (13 lumas of its mean). So
+   the fix is one paint term and not a cue removal: the cap's gain is gone - it was a second brightness on
+   top of an already-light albedo - and the three greys are authored where the room's own surfaces sit,
+   so the railing reads as the edge of the deck instead of as the brightest thing in the sector. The
+   SHAPE is untouched: `RAIL_T`, `RAIL_POST_W`, the straight run top and every drawn row are #1053's, and
+   #1053's acceptance is that the guard still reads as a barrier, which is a geometry claim. The nosing is
+   untouched for the same reason #1074's criterion 3 asks it be: `surface`'s lip rows measure it, and it
+   was never the loud paint. */
+const RAIL_CAP_C = [88, 92, 101], RAIL_MID_C = [72, 76, 84], RAIL_POST_C = [76, 80, 87];
+/* The A/B the probe drives: 1 (shipped) walks the guard's own run and draws one straight line along it;
+   0 is #421's rule - this cell's floor plus `GUARD_Z` - which is the stepped rail the issue is filed
+   against. `MAP.railStepArm` is set by nothing in the game; only `tools/view.js`'s rail row arms it, and
+   it is the row's stated sabotage, run in the same tree as the assertion. */
+let RAIL_RUN = 1;
 const WST = 8;
 const WSP = new Float64Array(WST), WZ0 = new Float64Array(WST), WZ1 = new Float64Array(WST), WZT = new Float64Array(WST),
   WZE = new Float64Array(WST), WZF = new Float64Array(WST), WZN = new Float64Array(WST),
@@ -4667,7 +4951,7 @@ const WSP = new Float64Array(WST), WZ0 = new Float64Array(WST), WZ1 = new Float6
      the same screen space as the face body's `ds`/`de`. They are the coverage list the march tests a
      candidate face against below: a face whose every row a NEARER recorded face already owns cannot
      change the column, so it is marched past WITHOUT taking a slot. */
-  WDS = new Int32Array(WST), WDE = new Int32Array(WST);
+  WDS = new Int32Array(WST), WDE = new Int32Array(WST), WRB = new Float32Array(WST);
 
 function castWalls(flash, fcR, fcG, fcB) {
   const cellArr = MAP.cell, N = MAP.w, lm = MAP.light, cp = MAP.ceilPlane;
@@ -4681,6 +4965,8 @@ function castWalls(flash, fcR, fcG, fcB) {
      compares on a column whose face bodies already cost hundreds of rows, and no threshold reads them. */
   MAP.faceMulti = 0; MAP.faceCap = 0; MAP.faceMax = 0; MAP.faceSkip = 0;
   const stepBase = 2 / BW;
+  /* #989: the per-frame half of the along-face footprint ratio - see WTAX. g = |rdir . normal| * wK. */
+  const wK = BW / (2 * (planeLen || 1e-9) * BH);
   const flR = S.flashCol[0] / 255, flG = S.flashCol[1] / 255, flB = S.flashCol[2] / 255;
   const flashK0 = flash;
   const dmax = GQ ? GQ.dmax : 13, dMask = DECAL_MASK, dGrid = DECAL_GRID;
@@ -4706,7 +4992,7 @@ function castWalls(flash, fcR, fcG, fcB) {
     let stepX, stepY, sdx, sdy, side = 0;
     if (rdx < 0) { stepX = -1; sdx = (camX - mx) * ddx; } else { stepX = 1; sdx = (mx + 1 - camX) * ddx; }
     if (rdy < 0) { stepY = -1; sdy = (camY - my) * ddy; } else { stepY = 1; sdy = (my + 1 - camY) * ddy; }
-    let tv = 0, guard = 0, riser = 0, rz0 = 0, rz1 = 1, rzt = 1, rze = 0, rzf = 1, rzn = -1, stepFace = 0;
+    let tv = 0, guard = 0, riser = 0, rz0 = 0, rz1 = 1, rzt = 1, rze = 0, rzf = 1, rzn = -1, stepFace = 0, railFace = 0, railBot = 0;
     let nSt = 0;                                  // #829: how many faces this column stopped at
     /* #466: the accent band for THIS column, as a screen row and its reciprocal. Both stay at the
        "no band" values on every wall face of a level that authors no accent, so such a pixel pays one
@@ -4816,13 +5102,52 @@ function castWalls(flash, fcR, fcG, fcB) {
              all draws the face it drew before. Nothing else about the face moves: `rz1` stays the deck
              line, so the seam crease, the #466 lip band and the nosing all stay anchored where they are
              today and only the face's own SPAN grows. */
-          let ryG = ry1;
+          let ryG = ry1, railStop = 0, railLine = 0;
           if (eka && (eka[(pi << 2) + d] === EK_RAIL || eka[((my * N + mx) << 2) + (d ^ 2)] === EK_RAIL)) {
             /* BOTH axes before the index, as everywhere else here: `gy * MW + gx` with one axis at -1 is
                a valid index into the row above, and the deck of a guard at the level's edge would read
                some other cell's ceiling and be capped by it. Out of the map there is no roof to cap by. */
-            ryG = ry1 + GUARD_Z;
+            railStop = 1;
             const gx = dq > 0 ? mx : qx, gy = dq > 0 ? my : qy;
+            /* #1053 THE TOP RUNS WITH THE RUN. A railing is one line, so its drawn top is solved from the
+               line the guard itself describes, not from the floor of whichever cell the eye happens to be
+               level with. The run is the consecutive set of cells that carry the SAME stored `EK_RAIL` on
+               the SAME outward boundary, walked along the axis parallel to the boundary - the kind is the
+               only thing that stops the walk, so a rail beside flat deck walks a flat run and comes back
+               level, and a rail along a climb walks the treads and comes back straight. The two end cells'
+               floors then interpolate at the crossing point's position along the run: a monotone flight
+               reproduces its own tread line exactly (one `ZQ` per tread, at the tread centres), so this is
+               not a new slope, a ramp or a height rule - it is the deck this guard already stands on, read
+               at the point the ray crosses instead of at the cell's centre. Single-cell runs and flat runs
+               take the same arithmetic and return `ry1` unchanged, which is why a deck edge that is not
+               beside a climb draws exactly what it drew before. */
+            railLine = ry1;
+            if (RAIL_RUN && !MAP.railStepArm) {
+              const gdir = dq > 0 ? (d ^ 2) : d;                 // the deck cell's OWN outward boundary
+              const ax = (d === 1 || d === 3) ? 1 : 0, ay = 1 - ax;   // the axis parallel to the boundary
+              let bx = gx, by = gy, fx = 0, tx = gx, ty2 = gy, fb = 0;
+              for (let s = 0; s < 24; s++) {                      // walk the run backwards
+                const nx = bx - ax, ny = by - ay;
+                if (nx < 0 || ny < 0 || nx >= N || ny >= N) break;
+                const ni = ny * N + nx;
+                if (cellArr[ni] || eka[(ni << 2) + gdir] !== EK_RAIL) break;
+                bx = nx; by = ny;
+              }
+              for (let s = 0; s < 24; s++) {                      // ...and forwards
+                const nx = tx + ax, ny = ty2 + ay;
+                if (nx < 0 || ny < 0 || nx >= N || ny >= N) break;
+                const ni = ny * N + nx;
+                if (cellArr[ni] || eka[(ni << 2) + gdir] !== EK_RAIL) break;
+                tx = nx; ty2 = ny;
+              }
+              fx = fzs[by * N + bx]; fb = fzs[ty2 * N + tx];
+              const ca = (ax ? bx : by) + 0.5, cb = (ax ? tx : ty2) + 0.5;
+              const wp = side === 0 ? camY + rdy * rp : camX + rdx * rp;   // crossing point, along the run
+              const tt = cb > ca ? (wp - ca) / (cb - ca) : 0.5;
+              railLine = (fx + (fb - fx) * (tt < 0 ? 0 : tt > 1 ? 1 : tt)) * ZQ;
+              if (railLine < ry0) railLine = ry0;                 // never below the slab's own far floor
+            }
+            ryG = railLine + GUARD_Z;
             if (gx >= 0 && gy >= 0 && gx < N && gy < N) {
               const cdeck = cp[gy * N + gx];                  // the roof over the deck the guard stands on
               if (cdeck < ryG) ryG = cdeck < ry1 ? ry1 : cdeck;
@@ -4883,12 +5208,22 @@ function castWalls(flash, fcR, fcG, fcB) {
              and its texture do not care which side the eye is on. */
           rze = (dq > 0 ? flo : fhi) * ZQ; rzf = (dq > 0 ? fhi : flo) * ZQ;
           WSP[nSt] = rp; WTV[nSt] = riserTex; WSD[nSt * 3] = side; WSD[nSt * 3 + 1] = stepX; WSD[nSt * 3 + 2] = stepY;
-          WMX[nSt] = mx; WMY[nSt] = my; WZ0[nSt] = rz0; WZ1[nSt] = rz1; WZT[nSt] = ryG; WZE[nSt] = rze; WZF[nSt] = rzf; WZN[nSt] = rzn;
+          /* #1053 REWORK: the cell of THIS face, recorded again. The line was dropped when the face setup
+             was rewritten, and `mx`/`my` are read back out of these arrays at the head of every face body
+             (line ~5230) and index every light term the body computes - `lit = lm[my*N+mx]`, the tint, the
+             contact shadow. A riser face with no recorded cell therefore painted with whatever cell the
+             previous COLUMN left in that slot. That, not the see-through band, is the 13-luma drop review
+             measured at the tread seat (frame mean 51.6 -> 38.8, far-edge band under luma 25 2.22 % ->
+             36.66 %), and it is why arming `MAP.railStepArm` moved the same frame by 0.3: the bug is in the
+             setup line the arm has nothing to do with. Restoring the write is the whole of the fix. */
+          WMX[nSt] = mx; WMY[nSt] = my;
+          WZ0[nSt] = rz0; WZ1[nSt] = rz1; WZT[nSt] = ryG; WZE[nSt] = rze; WZF[nSt] = rzf; WZN[nSt] = rzn;
+          WRB[nSt] = railStop ? railLine : 0;      // #1053: the deck the railing stands ON (the run's line)
           /* The rows this face owns. For a column's FIRST face no test ran above, so the span is solved
              here; the yield clip is not applied, because a first face has no nearer face to yield to. */
           WDS[nSt] = nSt ? cS : (yT > 0 ? Math.ceil(yT) : 0);
           WDE[nSt] = nSt ? cE : Math.min(BH - 1, Math.floor(horizon + (eyeZ - ry0) * rh));
-          WSF[nSt] = 1 | (stepFace << 1); nSt++;
+          WSF[nSt] = 1 | (stepFace << 1) | (railStop << 2); nSt++;
           /* #829: THE LIP IS A FACE, NOT THE END OF THE COLUMN. `break` here is the line that made
              everything past a pit or a raised deck disappear: the face a lip paints is the strip
              between two floors, so the rows above it (or below it, down a pit) belong to whatever the
@@ -4915,7 +5250,8 @@ function castWalls(flash, fcR, fcG, fcB) {
        per-pixel nearest-wins rule the rest of the frame runs on, arrived at without a second depth
        test. A flat level records one stop, this loop runs once, and the column is the column it was. */
     for (let si = nSt - 1; si >= 0; si--) {
-      riser = WSF[si] & 1; stepFace = WSF[si] >> 1;
+      riser = WSF[si] & 1; stepFace = WSF[si] >> 1 & 1; railFace = WSF[si] >> 2;
+      railBot = WRB[si];                                     // #1053: 0 unless this face carries a railing
       tv = WTV[si]; side = WSD[si * 3]; stepX = WSD[si * 3 + 1]; stepY = WSD[si * 3 + 2];
       mx = WMX[si]; my = WMY[si];
       rz0 = WZ0[si]; rz1 = WZ1[si]; rzt = WZT[si]; rze = WZE[si]; rzf = WZF[si]; rzn = WZN[si];
@@ -4945,8 +5281,35 @@ function castWalls(flash, fcR, fcG, fcB) {
       wallX -= Math.floor(wallX);
       const fog = fogAt(perp), inv = 1 - fog, fR = fcR * fog, fG = fcG * fog, fB = fcB * fog;
       const hpx = BH / perp;                                    // screen px per world unit at this depth
-      const spanPx = hpx;
-      const mk = spanPx < tex.h * 0.6 ? (spanPx < tex.h * 0.3 ? (spanPx < tex.h * 0.15 ? 3 : 2) : 1) : 0;
+      /* #989: the footprint ALONG THE FACE, in the same units as the one `hpx` gives.
+         A face's own axes are metres per screen ROW (that is `hpx`) and metres per screen COLUMN walked
+         along the sheet. For an axis-aligned grid the second one solves in closed form: the hit is
+         `cam + rdir*perp` with `rdir = dir + plane*cam`, `perp` is the distance ALONG `dir` (because
+         `dir . rdir = 1`), and the face coordinate is `cam.(normal axis) + perp * rdir.(tangent axis)`, so
+            ds/dcam = perp * |plane| / |rdir . normal|
+         and one screen column is `dcam = stepBase`. Dividing that by the metres-per-ROW the same pixel
+         covers cancels `perp` and the sheet's own texel density, leaving the ONE dimensionless number
+            g = |rdir . normal| * BW / (2 * |plane| * BH)
+         - g >= 1 says the row axis is the long one, which is what the old selection already priced, so
+         the face is untouched; g < 1 says the fetch oversamples along the sheet by 1/g and must go deeper
+         by that much. Note what is NOT in it: distance, cell, texture, mirroring. It is an angle.
+         The two terms share `g` on purpose - the level choice and the fetch have to agree about how wide
+         the pixel is, or the pair filters a footprint the selection did not pay for. */
+      let spanPx = hpx, wG = 1;
+      if (WTAX) {
+        const wdn = side === 0 ? rdx : rdy;                     // rdir's component along the face NORMAL
+        wG = (wdn < 0 ? -wdn : wdn) * wK;
+        if (wG < 1) { const wg = wG < WTAXMIN ? WTAXMIN : wG; spanPx = hpx * wg; }
+      }
+      let mk = spanPx < tex.h * 0.6 ? (spanPx < tex.h * 0.3 ? (spanPx < tex.h * 0.15 ? 3 : 2) : 1) : 0;
+      /* #1042: the along-face axis, in texels of THIS sheet per screen column, and the mip it needs.
+         `wG` is unclamped here on purpose - the floor exists to stop the LADDER walking off the end of
+         the sheet on a face that is nearly parallel to the ray, but the fetch still walks the real
+         strip, and it is exactly those faces that comb. The depth is capped by the chain itself. */
+      if (WTAXW && wG < 1) {
+        const aT = tex.h / (hpx * wG);
+        if (aT > 1) { let d = Math.ceil(Math.log2(aT)); const cap = tex.mips.length - 1; if (d > cap) d = cap; if (d > mk) mk = d; }
+      }
       const m = tex.mips[Math.min(mk, tex.mips.length - 1)];
       /* Crossfade into the next mip instead of switching at a threshold, so the mip
        * boundary stops being a visible seam at grazing angles. */
@@ -4966,12 +5329,44 @@ function castWalls(flash, fcR, fcG, fcB) {
          per ray: that is the part a per-pixel fetch was recomputing. The neighbour wraps with &mask
          instead of comparing to the width, which is the same answer only while every mip width is a
          power of two (T2 = 128 halved to 8). The BASE index is left unmasked so an exact texel
-         boundary still reads the texel it always read. */
-      const ux = u | 0, fx = u - ux, rfx = 1 - fx, ux1 = (ux + 1) & maskX;
+         boundary still reads the texel it always read.
+         #989: THE SEPARATION IS THE FOOTPRINT. A pixel on a face seen at a grazing angle covers `T`
+         texels ALONG the sheet, where T is the row footprint the mip was chosen on divided by `g`, the
+         same number that deepened the mip. The shipped pair sits one texel apart whatever T is, so on
+         those pixels the fetch averages a span a fraction of the pixel and the rest of the strip is
+         read by whichever of the two taps fell in it - the comb, one bright string per texel the column
+         walks. Now the two taps straddle the sample point by T texels and the weight is the fractional
+         place the point holds between them, which is the ground pass's axial pair (GNDAX, #19 take
+         fourteen) in the only axis a wall face has. It costs NO extra load: the pair is the same two
+         texels the fetch already took, further apart, and the row axis is unchanged. With T <= 1 the
+         separation is 1 and the three expressions below are the shipped ones bit for bit, so every
+         face-on wall of every level - and every wall of a flat level - draws identical bytes.
+         ROUNDS, does not truncate (the ground's lesson: a truncated start is the offset for the whole
+         row, and a pair that reads the same texel twice filters nothing), and is capped at half the
+         sheet: past that the two taps read the same strip from opposite sides. */
+      let ux = u | 0, fx = u - ux, ux1 = (ux + 1) & maskX, wsep = 1;
+      if (WTAX) {
+        const wT = mh / (hpx * wG);                            // texels of THIS mip per screen column
+        let ws = wT > mw * 0.5 ? mw >> 1 : (wT + 0.5) | 0;
+        if (ws > 1) {
+          wsep = ws; if (wsep > mw >> 1) wsep = mw >> 1;
+          const ib = Math.floor(u - (wsep - 1) * 0.5);
+          ux = ib & maskX; ux1 = (ib + wsep) & maskX;
+          fx = (u - ib) / wsep; if (fx > 1) fx = 1; else if (fx < 0) fx = 0;
+        }
+      }
+      const rfx = 1 - fx;
       let mw2 = 0, maskY2 = 0, td2 = null, s2 = 0, ux2 = 0, ux2b = 0, fx2 = 0, rfx2 = 0;
       if (m2) {
         s2 = m2.w / mw; mw2 = m2.w; maskY2 = m2.h - 1; td2 = m2.data;
-        const u2 = u * s2; ux2 = u2 | 0; fx2 = u2 - ux2; rfx2 = 1 - fx2; ux2b = (ux2 + 1) & (mw2 - 1);
+        /* #989: the crossfade's copy of the same pair, in the coarser sheet's texels. */
+        const u2 = u * s2;
+        if (wsep > 1) {
+          let ws2 = (wsep * s2 + 0.5) | 0; if (ws2 < 1) ws2 = 1; else if (ws2 > mw2 >> 1) ws2 = mw2 >> 1;
+          const ib2 = Math.floor(u2 - (ws2 - 1) * 0.5);
+          ux2 = ib2 & (mw2 - 1); ux2b = (ib2 + ws2) & (mw2 - 1);
+          fx2 = (u2 - ib2) / ws2; if (fx2 > 1) fx2 = 1; else if (fx2 < 0) fx2 = 0; rfx2 = 1 - fx2;
+        } else { ux2 = u2 | 0; fx2 = u2 - ux2; rfx2 = 1 - fx2; ux2b = (ux2 + 1) & (mw2 - 1); }
       }
 
       /* light on the face: lightmap in the wall cell + lightmap one step out along the normal */
@@ -5155,6 +5550,29 @@ function castWalls(flash, fcR, fcG, fcB) {
         const ly = y0 + LIP_H * hpx;
         if (ly > ds) { lipY = ly < de ? ly : de; lipInv = 1 / (LIP_H * hpx * LIP_F); }
       }
+      let railZs = 0, railDeckY = 1e9, railMidT = 0, railMidB = 0, railPost = 0;
+      if (railFace && rzt > railBot + 0.02) {
+        /* #1053 THE GUARD BAND IS A RAILING, NOT A PANEL. `rzt` is the top of the drawn barrier and
+           `railBot` the run's own deck line; between them the band stops being the riser's texture taken
+           at the riser's light (which is what made a guarded edge read as a waist-high wall, or as nothing
+           at all along a flight) and becomes three drawn surfaces: a cap bar under the top edge, a mid rail
+           halfway down, and a post wherever the run crosses a cell edge. The rows between them paint
+           NOTHING - no colour and no `zbuf` claim - so the room beyond stands in the gaps, which is what a
+           railing is and also what makes one legible at a graze: a plane in a cell boundary is one column
+           wide along its own length, but a post has an edge along the run, and the posts of a flight march
+           away from the eye at different distances, so from the treads the barrier arrives as a row of
+           separated bodies instead of a line. Nothing here decides where a guard stands: the face is a rail
+           face because `EK_RAIL` said so at the stop, once, in both directions of the crossing (#953/#633:
+           one stored kind, one answer). */
+        const railDeckZ = rz1 > railBot ? rz1 : railBot;
+        railZs = perp / BH;
+        railDeckY = horizon + (eyeZ - railDeckZ) * hpx;
+        const railMidZ = railBot + (rzt - railBot) * 0.52;
+        railMidT = railMidZ - RAIL_T; railMidB = railMidZ + RAIL_T;
+        const railAlong = side === 0 ? camY + perp * rdy : camX + perp * rdx;
+        const railFr = railAlong - Math.floor(railAlong);
+        railPost = (railFr < RAIL_POST_W || railFr > 1 - RAIL_POST_W) ? 1 : 0;
+      }
       let ty = (ds - y0) * tstep, idx = ds * BW + x;
       if (ty >= mh) ty %= mh;                                // v wraps every world unit
       /* #178 contact shadow on a face. A face has ONE world x,y for its whole span, so the planar part of
@@ -5209,6 +5627,57 @@ function castWalls(flash, fcR, fcG, fcB) {
            by more than a float step, so a one-stop column - every flat level, and the nearest face of
            every column - is byte-identical. */
         if (zguard && !(perp <= zbuf[idx] && Math.fround(perp) < zbuf[idx])) continue;
+        /* #1053 rows above the deck line of a guarded edge are the railing's own body - see `RAIL_T`. A
+           gap row `continue`s BEFORE the `zbuf` write, so a railing never claims depth it does not paint:
+           the eye, a round and a blast already answer "pass" at this kind (js/20_level.js `edgeStop`) and
+           the pixels behind the rail keep their own honest distance. */
+        if (railFace && y < railDeckY) {
+          const railZ = eyeZ - (y - horizon) * railZs;
+          let ral = null, rkk = 1;
+          if (railZ > rzt - RAIL_T) { ral = RAIL_CAP_C; rkk = 1; }   // #1074: gain 1.22 -> 1, folded into RAIL_CAP_C
+          else if (railPost) { ral = RAIL_POST_C; rkk = 0.86; }
+          else if (railZ > railMidT && railZ < railMidB) { ral = RAIL_MID_C; }
+          /* #1053 REWORK: the bar rows paint the bar and the OTHER rows of the band fall through to the
+             face body, which paints the surface the guard is drawn on at that pixel. Leaving them empty
+             is what a railing asks for, but measured at the seat the issue is filed from it is a 13-luma
+             darkening of the player's own vantage (frame mean 51.6 -> 38.8, the far-edge band under luma
+             25 2.22 % -> 36.66 %) rather than a view through the rail: the rows above a stair's deck line
+             are rows the GROUND pass answers with a plane solve against a floor that is not there - the
+             flight climbs, so the plane the row solves is far below the ray and the pixel comes back as
+             the far wash. The room beyond is not what those rows were holding. So the band keeps drawing
+             its cap, mid rail and posts with their own albedo, over the face body the march already
+             owns, and the see-through version is stated as remaining work on #1053 rather than shipped
+             as a dark mass. No depth rule changes: the rows the bars paint claim `perp`, as any face row
+             does, and the rows between them are the face's own pixels exactly as main drew them. */
+          if (ral) {
+            zbuf[idx] = perp;
+            if (SURF) SURF[idx] = 0;
+            px[idx] = 0xFF000000 | clampi(ral[2] * lb * rkk + fB) << 16 | clampi(ral[1] * lg * rkk + fG) << 8 | clampi(ral[0] * lr * rkk + fR);
+            continue;
+          }
+          /* #1053 THE GAP IS OPEN, AND THIS IS THE LINE THAT MAKES IT SO. The rows of the band that are
+             not a bar belong to the room beyond, not to the slab the guard is bolted to: they take no
+             colour and claim no `zbuf`, so a body standing behind the railing shows between the bars and
+             the barrier reads as three separated surfaces instead of a paneled wall with two lines on it.
+             An earlier pass left them empty and measured a 13-luma darkening of the player's own vantage
+             (frame mean 51.6 -> 38.8), and for a while that read as a law of the geometry: the rows above
+             a stair's deck line are rows the GROUND pass answers with a plane solve against a floor the
+             flight has already climbed away from, so the pixel comes back as the far wash. It was not. It
+             was a setup bug in the multi-face march - a riser face recorded without its own cell painted
+             with whatever cell the PREVIOUS COLUMN left in `mx`/`my`, i.e. the wrong light - and #1053's
+             review round restored that write (see `WMX[nSt] = mx` above). With the light honest, the same
+             arm re-measured at the two seats this issue is filed from costs 0.8 and 0.6 of a luma:
+             SEED 12345 level 0, across the flight mean 60.6 -> 59.8 over 40164 px of 990 columns, and
+             standing on the fourth tread 53.2 -> 52.6 over 17804 px of 756 columns.
+             THE STATED A/B IS `MAP.railPanelArm = 1`, which puts the panel back - the face body paints
+             those rows, at the slab's own depth - and nothing in the game sets it; `tools/view.js`'s rail
+             row arms it in the same process as its assertion, per this repo's rule that a probe never
+             seen red has not measured what it claims. No depth RULE moves here: `EK_RAIL` still answers
+             "pass" to the eye, a round and a blast (js/20_level.js `edgeStop`), which is a level-side
+             rule this draw site cannot reach, and the pixels the gap does not paint keep their own
+             farther distance rather than borrowing the guard's. */
+          if (!MAP.railPanelArm) continue;
+        }
         zbuf[idx] = perp;
         if (SURF) SURF[idx] = 0;            // #546: this pixel is a FACE now, not the ground surface
         const yv = vy | 0, fy = vy - yv, rfy = 1 - fy;
