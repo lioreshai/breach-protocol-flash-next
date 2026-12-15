@@ -389,6 +389,13 @@
        billboard needs no copy). Calling it with no value ARMS the second charge. See js/00_core.js. */
     if (name === 'bodyhaze') { BODYHAZE = value === undefined ? 1 : (value ? 1 : 0); return { bodyhaze: BODYHAZE }; }
     if (name === 'bodypaint') { BODYPAINT = value === undefined ? 1 : (value ? 1 : 0); return { bodypaint: BODYPAINT, rgb: BPAINT_RGB }; }
+    /* #611 THE COLOUR HALF's OWN A/B, and it is the read the issue asks for before any arithmetic is
+       edited: 1 (shipped) = a hostile whose delivered hue sits inside FG_CFLOOR of the surface behind him
+       is moved sideways off it, his mean luma held; 0 = the form before the increment, value paid and hue
+       left to whatever the room deals. It stands the term down at its one read site (js/13_mesh.js
+       `fgPay`'s colour block) and moves no other pixel, so a seat that already separates is byte-identical
+       either way and the difference at a seat that does not is the term alone. */
+    if (name === 'bodyfgc') { BODYFGC = value === undefined ? 1 : (value ? 1 : 0); return { bodyfgc: BODYFGC }; }
     if (name === 'gfx') {
       const i = typeof value === 'string' ? QUAL.findIndex(q => q.name.toLowerCase() === String(value).toLowerCase()) : clamp(value | 0, 0, QUAL.length - 1);
       if (i < 0) throw new Error('DEV.set("gfx", …) wants 0..' + (QUAL.length - 1) + ' or ' + QUAL.map(q => q.name).join('|'));
@@ -565,6 +572,7 @@
       '                                  world surface form / 1 the light is ALSO multiplied by 1 - fogAt, which is how a',
       '                                  body at 16 m keeps a third of the light its own wall keeps), and',
       '                                  bodypaint (1 a body wears its own texel albedo, the shipped / 0 it wears BPAINT_RGB',
+      '                                  bodyfgc (1 a hostile inside the hue trigger is moved off the surface behind him, the shipped / 0 his hue is dealt by the room',
       '                                  with every light term unchanged - the PAINT half of a #407 distance row)',
       '  DEV.tiers()                     the QUAL table as it now stands, including any overrides set() made',
       '  DEV.layoutSig()                  FNV-1a over MAP.fz then MAP.cell — the level\'s identity (#166).',

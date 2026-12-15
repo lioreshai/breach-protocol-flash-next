@@ -185,6 +185,30 @@ var BODYHUE = 1;
        multiply leaves, which is what the near-zero deals in the sweep are the A/B for. */
 var BODYFG = 1;
 
+/* #611: BODYFGC arms the COLOUR half of the same law, for the half the value half cannot reach. The two
+   axes the eye separates a figure from its ground by are not interchangeable, and `tools/view.js
+   contrast` gates on both: its value axis is a luma step and its colour axis is a distance in a
+   luma-NORMALISED opponent plane, so it is scale-invariant - no brightness term, however generous, buys
+   a unit of it. Measured on the deals the deployed page cuts
+   (`SEP_SEEDBASE=60 SEP_SEEDSTEP=1013 node tools/view.js contrast`), RING TRANSPORT's worst deal of
+   twelve sits at 27.9 of the 4-luma value bar and 19.5 of the 20 colour bar: separated in brightness,
+   a quarter-unit from invisible in hue. That is a hostile whose visibility is still dealt by the sector
+   roll, which is what this issue was filed for, and no amount of value pay touches it.
+   The term reads the delivered pair at the pixels the frame kept - his mean and the surface behind him,
+   in the row's own coordinates - and only when the step falls UNDER FG_CFLOOR moves him away from it along
+   the line joining the two, with his mean luma HELD, so it spends no brightness and cannot unpay the value
+   half or move the #407 distance rows. FG_CFLOOR (24) sits deliberately ABOVE the row's bar (20): a
+   trigger at or under the bar could turn the row green by defining it, which is the reference-shaped trap
+   #616 already paid for.
+   It is ALBEDO, not light: a per-channel gain on (pixel - wash) at the one read site in js/13_mesh.js's
+   figure-ground payment, so `texel * light` is what scales, the wash is charged once (#458), and no
+   multiplier is added over the lamp field (#407). Off with the BODYPAINT arm down, so the paint arm keeps
+   measuring paint against light; no billboard, prop or view-model copy - the argument BODYHUE makes - and
+   a draw whose delivered pair already separates pays nothing at all.
+   1 (shipped) = the conditional colour payment runs. 0 = the form before this increment, value paid and
+       hue left to the room, which is the A/B the sweep's colour axis is read against. */
+var BODYFGC = 1;
+
 /* #695: PROPDECK arms the SECOND figure-ground law, the one a room is framed by. #611 gave the BODY a
    rule - he belongs a band away from the surface behind him - and nothing ever gave the FURNITURE one, so
    the brightest, most saturated paint in the game (the hazard chevron on a crate or a barrel, WFIX.STRIPE

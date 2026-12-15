@@ -123,6 +123,34 @@ const MESH = (function () {
      draw regardless. */
   const FG_FLOOR = 4, FG_PUSH = 9, FG_MAX = 9, LUMW = [0.2126, 0.7152, 0.0722];
 
+  /* #611 THE COLOUR HALF, armed by BODYFGC (see js/00_core.js). The value half above pays the step on ONE
+     axis, and the row that gates this issue reads TWO: the eye separates a figure from its ground by
+     brightness AND by hue, and the two are not interchangeable - the opponent coordinates
+     `tools/view.js contrast` charges in are luma-normalised, so they are SCALE INVARIANT and no value
+     term, however generous, can buy a single unit of the second one. Measured on `main` over the deals
+     the deployed page actually cuts (`SEP_SEEDBASE=60 SEP_SEEDSTEP=1013 node tools/view.js contrast`):
+     RING TRANSPORT's worst deal of twelve sits at 27.9 of the 4-luma value bar and 19.5 of the 20 colour
+     bar - comfortably separated in brightness and inside a quarter-unit of invisible in hue. A room can
+     therefore deal a hostile who is the right brightness in his background's colour family, which is the
+     defect this issue was filed for, and it is still dealt rather than authored.
+       Why not a wider palette: the kind's albedo is ONE fixed triple (SKIN/DARK/CLOTH below) and the
+     room's tint multiplies over it, so a fixed hue separates in the rooms whose hue is far from the
+     kind's and fails in the ones whose hue is close. The payment has to be CONDITIONAL on the delivered
+     pair, exactly like the value half, and in the currency the row charges: put his mean and the surface
+     behind him in that plane, and only when the step falls UNDER the trigger move him away from it along
+     the line joining the two, with his mean luma held. FG_CFLOOR sits DELIBERATELY ABOVE the row's bar -
+     a trigger at or under 20 could make the row green by defining the bar, which is the trap this repo
+     already paid for once (#616's equal-paint reference). FG_CPUSH is the target, FG_CRAIL caps any one
+     channel's mean move against a bad measurement, and the gain bounds cap what one draw may do.
+       Holding his luma is the whole point of doing it as a solve rather than a tint: the value half above
+     and the #407 distance rows price brightness, so a hue push that also spent luma would be a second
+     spend of the same currency. It is ALBEDO, not light - a gain on (pixel - wash), so `texel * light`
+     is what scales, the wash is charged once (#458) and no multiplier is added to the lamp field (#407).
+     ONE read site, off with the BODYPAINT arm down so the paint arm still measures paint against light,
+     and no billboard, prop or view-model copy - the argument BODYHUE makes. A draw whose delivered pair
+     already separates pays nothing at all: it is inert, one read pass. */
+  const FG_CFLOOR = 24, FG_CPUSH = 32, FG_CRAIL = 22, FG_CGLO = 0.6, FG_CHI = 1.6;
+
   /* #78: one subdivision knob for every part was the spike's last leftover - a thigh and a visor got
      the same 6-sided prism, so the silhouette faceted exactly where it is widest while the small parts
      were already over-tessellated. `ns` is a per-CALL register on the Builder, the same shape as `em`
@@ -674,30 +702,90 @@ const MESH = (function () {
     if (K < 24) return;
     const wr = FOGC[0] * fog, wg = FOGC[1] * fog, wb = FOGC[2] * fog;
     const wa = (LUMW[0] * FOGC[0] + LUMW[1] * FOGC[1] + LUMW[2] * FOGC[2]) * fog;
-    let own = 0, dl = 0, bl = 0;
+    /* The colour half needs both means in RGB and so accumulates them in the SAME pass: three more adds
+       per kept pixel, on a couple of hundred pixels a body, against the ~800 k the frame costs. */
+    let own = 0, dl = 0, bl = 0, or_ = 0, og_ = 0, ob_ = 0, br_ = 0, bg_ = 0, bb_ = 0;
+    const payC = BODYFGC && BODYPAINT && !rec.deck;
     for (let i = 0; i < K; i++) {
       const o = rec.idx[i];
       if (zbuf[o] < rec.d[i]) continue;                  // the frame kept something nearer: not his pixel
       const p = px[o], q = rec.col[i];
       dl += LUMW[0] * (p & 255) + LUMW[1] * (p >> 8 & 255) + LUMW[2] * (p >> 16 & 255);
       bl += LUMW[0] * (q & 255) + LUMW[1] * (q >> 8 & 255) + LUMW[2] * (q >> 16 & 255);
+      if (payC) {
+        or_ += p & 255; og_ += p >> 8 & 255; ob_ += p >> 16 & 255;
+        br_ += q & 255; bg_ += q >> 8 & 255; bb_ += q >> 16 & 255;
+      }
       own++;
     }
     if (own < 24) return;                                // the vacuity floor, on the set actually fitted
     dl /= own; bl /= own;
     const gap = dl - bl, den = dl - wa;
-    if (gap <= -FG_PUSH || gap >= FG_PUSH || den <= 2) return;
-    const want = clamp(gap <= 0 ? bl - FG_PUSH : bl + FG_PUSH, dl - FG_MAX, dl + FG_MAX);
-    const k = clamp((want - wa) / den, 0.45, 1.8);
-    if (k === 1) return;                                 // he already separates: inert, one read pass
+    let k = 1;
+    if (!(gap <= -FG_PUSH || gap >= FG_PUSH || den <= 2)) {
+      const want = clamp(gap <= 0 ? bl - FG_PUSH : bl + FG_PUSH, dl - FG_MAX, dl + FG_MAX);
+      k = clamp((want - wa) / den, 0.45, 1.8);
+    }
+    if (k !== 1) {
+      for (let i = 0; i < K; i++) {
+        const o = rec.idx[i];
+        if (zbuf[o] < rec.d[i]) continue;
+        const p = px[o];
+        px[o] = (0xFF000000 |
+          clampi((p >> 16 & 255) + ((p >> 16 & 255) - wb) * (k - 1)) << 16 |
+          clampi((p >> 8 & 255) + ((p >> 8 & 255) - wg) * (k - 1)) << 8 |
+          clampi((p & 255) + ((p & 255) - wr) * (k - 1))) >>> 0;
+      }
+    }
+    /* THE COLOUR HALF. His mean AFTER the value half above - the same affine, so `k * mean + (1 - k) * wash`
+       is exactly what that loop left, and both halves are then fitted against the delivered pair rather
+       than against two different predictions of it. The two plane coordinates are the row's own, and the
+       target is the point FG_CPUSH away from the background ON THE LINE THROUGH them, which is the least
+       hue move that clears the bar. Solving the target point plus "his mean luma did not move" for the
+       three channels is linear - the luma weights sum to 1, so
+         g = L - 0.2487*(du*L) + 0.0722*(dv*L),  r = g + du*L,  b = g + (du*L)/2 - dv*L
+       and the move can only ever be sideways in the plane: it buys no brightness and so cannot pay a
+       value bar, which is the other half's job, and cannot be bought by one either. */
+    if (!payC) return;
+    const i1 = 1 / own;
+    const mr = wr + (or_ * i1 - wr) * k, mg = wg + (og_ * i1 - wg) * k, mb = wb + (ob_ * i1 - wb) * k;
+    const qr = br_ * i1, qg = bg_ * i1, qb = bb_ * i1;
+    const L1 = LUMW[0] * mr + LUMW[1] * mg + LUMW[2] * mb;
+    const L0 = Math.max(LUMW[0] * qr + LUMW[1] * qg + LUMW[2] * qb, 1);
+    if (L1 < 2) return;                                  // no value to move sideways: nothing to pay
+    const du = (mr - mg) / L1 - (qr - qg) / L0;
+    const dv = ((mr + mg) * 0.5 - mb) / L1 - ((qr + qg) * 0.5 - qb) / L0;
+    const dn = Math.hypot(du, dv);
+    if (100 * dn >= FG_CFLOOR) return;                   // he already separates in hue: inert
+    /* A draw sitting EXACTLY on his background has no line to move along. Any direction is then correct,
+       so take a FIXED one rather than dividing by zero, and the same one every frame, or a body who cannot
+       be told apart from his room would wobble as the camera moves. */
+    const ux = dn < 1e-6 ? 0.6 : du / dn, vy = dn < 1e-6 ? 0.8 : dv / dn;
+    /* The wanted move: the point FG_CPUSH from the background ON THE LINE JOINING THE TWO, minus where he
+       is, expressed as the plane-step he has to buy. Solving that move plus "his mean luma does not move"
+       for the three channels is linear - the Rec.709 weights sum to 1 - and the delta is
+         dg = 0.0722*(dv*L) - 0.2487*(du*L),  dr = dg + du*L,  db = dg + (du*L)/2 - dv*L
+       which is a SIDWAYS move by construction: it buys no brightness, so it cannot pay a value bar (the
+       half above's job) and cannot be bought by one either. FG_CRAIL caps what any one channel's mean may
+       travel, against a bad measurement only. */
+    const pu = (ux * FG_CPUSH / 100 - du) * L1, pv = (vy * FG_CPUSH / 100 - dv) * L1;
+    const cdg = clamp(0.0722 * pv - 0.2487 * pu, -FG_CRAIL, FG_CRAIL);
+    const cdr = clamp(cdg + pu, -FG_CRAIL, FG_CRAIL), cdb = clamp(cdg + pu * 0.5 - pv, -FG_CRAIL, FG_CRAIL);
+    /* The mean move becomes a gain on (pixel - wash), the same currency as the value half: a channel lands
+       at mean + d when its gain is 1 + d/(mean - wash). A channel whose mean sits ON the wash has no room
+       to carry a move - the divisor is 0 and the gain means nothing - so it stays at 1 and the other two
+       carry the step. Both bounds exist against a bad measurement, never to decide where a draw lands. */
+    const cgc = (m, d, w) => (m - w > 0.5 ? clamp(1 + d / (m - w), FG_CGLO, FG_CHI) : 1);
+    const kcr = cgc(mr, cdr, wr), kcgg = cgc(mg, cdg, wg), kcb = cgc(mb, cdb, wb);
+    if (kcr === 1 && kcgg === 1 && kcb === 1) return;     // inert, one read pass
     for (let i = 0; i < K; i++) {
       const o = rec.idx[i];
       if (zbuf[o] < rec.d[i]) continue;
       const p = px[o];
       px[o] = (0xFF000000 |
-        clampi((p >> 16 & 255) + ((p >> 16 & 255) - wb) * (k - 1)) << 16 |
-        clampi((p >> 8 & 255) + ((p >> 8 & 255) - wg) * (k - 1)) << 8 |
-        clampi((p & 255) + ((p & 255) - wr) * (k - 1))) >>> 0;
+        clampi((p >> 16 & 255) + ((p >> 16 & 255) - wb) * (kcb - 1)) << 16 |
+        clampi((p >> 8 & 255) + ((p >> 8 & 255) - wg) * (kcgg - 1)) << 8 |
+        clampi((p & 255) + ((p & 255) - wr) * (kcr - 1))) >>> 0;
     }
   }
   /* #695 THE DECK PAYMENT, the same law in the other direction, and the SECOND place a figure-ground
