@@ -3002,18 +3002,21 @@ const MESH = (function () {
        it gets its shortfall paid at the end of the object pass (`propPay`) - see the #695 note there, and
        the #695 note on PROPDECK in js/00_core.js for why this is keyed on delivered luma and not on a
        light ratio, which three earlier arms of this issue proved raises the props already at the bar.
-       #922 moved the BODY push's light test onto BODYCFG, its own register; this prop term still reads
-       BODYSHADE. That changes no shipped pixel - BODYSHADE is 1 in play, so the gate is the same condition -
-       but it does mean a ramp A/B moves this term alongside the ramp, which is the thing #922 removed from
-       the body half. Named on the PR rather than changed in a sync commit, so this merge moves nothing the
-       probes are calibrated against.
+       #922 moved the BODY push's light test onto BODYCFG, its own register, and THIS term reads that
+       register too. The two tests do different jobs: BODYSHADE says WHICH ramp a draw uses, this one says
+       "the pixels I am about to read are the shipped ones". Borrowing the first for the second was the
+       #922 failure shape wearing prop clothes - under `BODYSHADE=0` the deck read switches off WITH the
+       ramp, so one render of contrast's shade pair priced the ramp AND the absence of the prop term, and
+       its L0-at-16 m row measured 37.8 against the 46.3 the same 58 px reach when only the ramp moves.
+       BODYCFG is 1 in play exactly as BODYSHADE is, so NO SHIPPED PIXEL CHANGES: the gate is the same
+       condition in the shipped configuration, and an A/B on the ramp now moves the ramp and nothing else.
        Lamps are exempt by #371: a lamp post's own deck is the brightest floor in the room BECAUSE it is
        the lamp casting it, so a dark post in its own pool is the ruling and not the defect. The ground
        test is the same luma-and-depth discrimination `tools/view.js surface` applies to its own means, so
        the probe and the renderer are arguing about the same set of pixels. */
     let fgDeckV = 0;
     if (PROPDECK && pr && !MDL && !EMIS && o.kind !== 'lamp' && BODYPAINT && !FLASH && ALPHA >= 1 &&
-        tYc > 0.6 && tYc < 18 && BODYSHADE && BODYDIST && !BODYHAZE) {
+        tYc > 0.6 && tYc < 18 && BODYCFG && BODYDIST && !BODYHAZE) {
       const fq = 1 / tYc;
       const fsx = (BW * 0.5) * (1 + (cam.invDet * (dirY * ex - dirX * ey)) * fq);
       const fby = horizon + (BH * (eyeZ - o.z)) * fq;            // the prop's OWN contact line
