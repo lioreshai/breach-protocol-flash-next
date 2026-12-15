@@ -382,7 +382,23 @@ const SIGHT_REACH = 4;                   // cells the sideways walk may go: a pr
    dimmed anywhere else in the level, `FG_PUSH` is untouched, and a sector whose bodies stand clear of the
    bright furniture runs byte-identical. */
 const BODY_BACK = 1.75;                  // metres: a body's own silhouette plus the deck he is read on
-let PROPSIGHT = { loud: 0, occl: 0, moved: 0, stuck: 0, quiet: 0, band: 0, cross: 0, stuckAt: [], seat: [0, 0, 0], log: [] };   // read by `view.js props`; nothing renders it
+/* #1077 THE LAMP HAS NEVER BEEN ASKED. `loud` above is a list - crate or barrel - so the corridor rule
+   that keeps a prop off the sight line the player is dealt simply never tests a lamp, and the one pass
+   that does mention fixtures against that line (`PROPSOFF`) acts only on footprints the stair walk had
+   already relocated. A lamp is the worst prop to stand there, because it carries its own light: its lit
+   shade is the brightest small object near the middle of the frame and it wins the eye from the body
+   behind it. This increment does NOT move a lamp - it counts the question. `view.js props` reads the
+   counters and prints them per sector, so the population a future move rule has to serve is on the
+   record instead of in a paragraph, and the two cases the file already treats differently are separated:
+   an authored plan mark (`plan`), which stands where the plan says and is named, not moved (#951's
+   ruling), and an overlook deck body (`ovl`), which IS its light's fixture and cannot leave its own
+   cell without moving a source (#353's ruling). The same rule's own silhouette figure, LAMP_W, is the
+   shade's half-width read off js/13_mesh.js `lamp`: the fixture tube's 0.17 m radius at the 0.95 scale
+   every lamp is pushed at. It is a footprint, not a new band: a post grazing a body's edge is not this
+   defect, a shade sitting across him is. */
+const LAMP_W = 0.17 * 0.95;              // metres: the lit shade's own half-width, js/13_mesh.js lamp() x scale
+let PROPSIGHT = { loud: 0, occl: 0, moved: 0, stuck: 0, quiet: 0, band: 0, cross: 0, stuckAt: [], seat: [0, 0, 0], log: [],
+  lamp: 0, lampBand: 0, lampOpen: 0, lampBody: 0, lampAuth: 0, lampDeck: 0, lampAt: [], lampFound: 0, lampMoved: 0, lampStuck: 0, lampStuckAt: [] };   // read by `view.js props`; nothing renders it
 /* #834 REWORK (PR #852 review): the counters for the SECOND corridor the stair walk can drop a footprint
    into - the arrival sight line. `view.js vert` reads these; nothing renders them. */
 let PROPSOFF = { cand: 0, moved: 0, stuck: 0, at: [] };
@@ -1260,11 +1276,66 @@ function edgeStop(fx, fy, tx, ty, z) {
   }
   return false;
 }
-/* The blast's own version: the shock travels the deck the blast stands on, so it is asked once per
-   boundary between the blast and the body, at the BLAST's floor - never as a delta between two floors,
-   which is the window a 1.00 m riser fell straight through (#105's fix, right in intent, wrong in
-   arithmetic: it cancelled EVERY damage term across any slab over 0.50 m and passed a shock through a
-   same-floor edge that blocks the eye). Flat: every floor equal, every kind EK_ROOM, inert. */
+/* #1054 THE SHOCK'S OWN ANSWER, AND WHY IT IS NOT `edgeStop`. A blast has no feet and no altitude of
+   its own: its shock travels the DECK THE BLAST STANDS ON, so what it needs from a boundary is "is there
+   a wall in the way of this slab of air", and the only two things in this world that are - a solid column
+   and the face of a deck that stands ABOVE the blast's own floor. Reusing `edgeStop` asked a different
+   question instead. That predicate is about FEET at an altitude, and it carries the walk/rail exemption
+   only; a body with no feet falls through to its `!(z > lip)` arm, which `shockClear` feeds the BLAST's
+   floor - at a tall edge that floor IS `lip`, so every kind outside WALK+RAIL cancelled the shock from
+   the high side. The one tall kind outside that set is EK_CLIFF, which records that a drop has no route
+   BACK - a traversal fact, not a wall - so the same 2.00 m of open air answered two ways on two
+   staircases and nothing on screen said which kind you were standing on (measured at origin/main, one
+   blast radius 3.2 dmg 90, one grunt one cell below: RAIL 100 -> 29.7, CLIFF 100 -> 100).
+   This asks the SAME stored kind with the shock's own question: WALK and RAIL carry, a CLIFF you fall
+   OVER carries (its far floor is below the deck the shock runs along, so there is nothing between them),
+   an EK_WALL or a solid column stops, and a kind whose far floor stands ABOVE the blast's deck stops.
+   #1068 RULES THAT LAST ONE, so it is stated here beside the arithmetic instead of left to be
+   re-discovered: THE FACE OF A RAISED DECK IS A WALL TO A BLAST. A shock travels the deck the blast
+   stands on, drops off ledges, and climbs nothing - blowing something up at the foot of a staircase
+   never touches a body standing on the deck above, however close he is overhead. Two reasons, both
+   asked of shipped geometry:
+   1. ONE EDGE, ONE ANSWER. That same boundary already refuses the eye (`losZ`), the round, the feet
+      (`canEnter`) and the grenade's own ARC (`edgeStop`, which the arc asks at its own altitude and is
+      byte-unchanged by any of this) - `sight`'s "a grenade and its blast stop at the band the eye, feet
+      and round stop at" asserts `crossed 0` with the nose at or short of the plane on every level. A
+      shock that climbed the face would be the one thing in this world that walks through a slab every
+      other consumer walks into, which is the incoherence #953 and #1054 were filed to remove, arriving
+      from the opposite side of the same edge.
+   2. THE ASYMMETRY IS A TACTIC, AND IT POINTS THE PLAYER AT THE STAIRS. A blast lit on the upper deck
+      drops to whoever stands one cell below it (#1054, on every kind of edge: guarded, walk-off, or an
+      unguarded cliff with no route back), and a blast lit at the bottom of a climb does not reach the
+      man standing over it. Height is therefore worth taking and the game's only splash weapon rewards
+      taking it. Make the shock bidirectional and a stacked encounter resolves by lighting a fuse at the
+      foot of the climb instead of climbing it.
+   So the answer is a rule, not a parked question: smoke V4 asserts it as behaviour that must not regress
+   (no longer debt filed under #105), and `sight`'s unguarded-drop row carries the same read as its third
+   term. Reaching the deck above stays an aiming problem - the arc's own `edgeStop` rule (#953) decides
+   whether a lob clears a lip, and that is not this rule's to bend. If upward coupling is ever wanted it
+   should arrive with the delivery problem solved, getting the explosion itself up there, rather than
+   handing anyone the floor overhead. Flat and even: every boundary EK_ROOM and every floor equal, so both
+   arms here are inert and the answer is the one it gave. */
+function shockStop(fx, fy, tx, ty, z) {
+  const gx = fx | 0, gy = fy | 0;
+  if ((tx | 0) === gx && (ty | 0) === gy) return false;            // no boundary inside the step
+  if (!MAP.ek) return false;                                      // no kind store: isSolid is the whole story
+  const dx = (tx | 0) - gx, dy = (ty | 0) - gy;
+  for (let d = 0; d < 4; d++) {
+    const sgn = DIRX[d] || DIRY[d];
+    const delta = DIRX[d] ? dx : dy;
+    if (!delta || (delta > 0) !== (sgn > 0)) continue;             // this axis did not cross this edge
+    const k = ekAt(gx, gy, d);
+    if (!k) continue;                                             // nobody answered: not this edge's business
+    if (k === EK_WALL) return true;                                // a solid column is a wall (#953's law)
+    if ((k & EK_WALK) || k === EK_RAIL) continue;                  // deck, tread, step-off, guard: carried
+    const nx = gx + DIRX[d], ny = gy + DIRY[d];
+    if (floorAt(nx + 0.5, ny + 0.5) > z + 1e-6) return true;      // a deck ABOVE the shock: its slab's face
+  }
+  return false;
+}
+/* The walk the shock makes: one `shockStop` per boundary between the blast and the body, at the BLAST's
+   floor - never a delta between two floors, which is the window a 1.00 m riser fell straight through
+   (#105's fix, right in intent, wrong in arithmetic). */
 function shockClear(ax, ay, bx, by) {
   const dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy);
   if (d < 1e-4) return true;
@@ -1272,7 +1343,7 @@ function shockClear(ax, ay, bx, by) {
   let px = ax, py = ay;
   for (let i = 1; i <= n; i++) {
     const t = Math.min(i * st, d) / d, x = ax + dx * t, y = ay + dy * t;
-    if (edgeStop(px, py, x, y, z)) return false;
+    if (shockStop(px, py, x, y, z)) return false;
     px = x; py = y;
   }
   return true;
@@ -2828,11 +2899,124 @@ function furnishFreeFaces(cfgL) {
      tint passes see it like every other source - no second lightmap anywhere.
    One per room (two in a room with a wide perimeter, matching the fixture pass's own bar), no RNG
    drawn, and the faces it takes are recorded in WFIX_USED so the fixture passes that run later do not
-   hang a TANK through it. */
+   hang a TANK through it.
+
+   #860 TAKE THREE - THE ROOM THAT OFFERS NO FACE. Pass A collected its faces ONLY from cells inside the
+   room's OWN rect, and on a great many deals that is the wrong question: the generator's rooms are carved
+   out of rock that later passes open up again - a 2-wide corridor link, the #709 deck give-back, the wide
+   bay a merged pair of rooms becomes - so a room rect sits with every one of its cells open and its
+   enclosing wall one or two cells OUTSIDE the recorded rect. Measured over the 12 seeded deals per sector
+   this probe deals, at main 69c2dbb with a census print inside this function (one run, exit 0): ARCHIVE
+   SUBLEVEL placed zero fittings in 7 of 12 deals and RING TRANSPORT in 6 of 12, and in EVERY one of those
+   deals the reason is `faces = 0` for every room - not a span rejection, not a height rejection, no wall
+   inside the loop's field of view at all. That is the whole of the "FEWEST in any one deal 0" line
+   `exposure` prints for L0 and L1: the sector's walls are BARE for that deal, not badly furnished, and a
+   mean over 12 deals hides a bare deal completely.
+   So a room that placed nothing is asked a second time in the ring `WF_FALLBACK` (2 cells) AROUND its
+   rect - the wall the eye reaches from that room - with the same span and shoulder-height tests, the same
+   one-per-room bar and the same WFIX_USED claim, so a face a neighbouring room already dressed is not
+   stolen and no face is dressed twice. The second ask happens ONLY for a room whose own rect placed
+   nothing: a room that furnishes itself deals the identical fixture, on the identical face, at the
+   identical height, so those rooms and those deals stay byte-for-byte main's and only the bare ones
+   change. It draws no RNG, writes no cell and no height, and stands at most the fitting the room was
+   already entitled to - the pass's own 24-fitting budget and face cap are shared, not doubled. */
 const WF_R = 4.6;                          // reach: a wall washer, not a room filler - a lamp is 7.2
 const WF_STR = 0.5;                        // against a floor lamp's 1.05 and a pendant's 0.55
 const WF_MIN_SPAN = 1.6;                   // metres of face: below this there is no band above the pool
 const WF_MIN_ABOVE = 1.5;                  // metres above its own deck the lens must sit: shoulder height
+const WF_FALLBACK = 2;                     // cells outside the room rect the second ask may reach
+/* THE SWEEP AND THE VANTAGE (#860 take ten). The centre march asks the faces the four AXIS LINES happen to
+   cross, and tests the sight line from ONE cell - the room's own middle. Measured over the same 12 seeded
+   deals per sector (issue #860, the take-nine census): a typical bare room offers `cand 3, qual 1`, while
+   inside the same `FIX_VIS_MAX` neighbourhood of that very room 36 faces clear the span bar and 35 clear the
+   shoulder-height bar - both shipped bars are passable SOMEWHERE within reach, and the march asks three
+   faces and gives up. The same census reads `seen from the centre 0, seen from some cell the room owns 19`:
+   the qualified face the march does ask is hidden from one square behind a partition or a prop, and stands
+   in plain sight from anywhere else in the room it belongs to.
+   So two things change, and nothing else does.
+   (1) THE SWEEP: a room the axes leave bare also asks the faces of the cell RINGS outside its rect - the
+   wall it looks at through the opening the generator later cut - out to `WF_VIS_RINGS`, the same metres the
+   axes already reach. A face enters the list only if its air cell can carry the span at all:
+   `ceilAt(air) - faceZ0(face) > WF_MIN_SPAN` is two grid reads and no sight line, i.e. the same bar
+   `mountSconceFace` applies, evaluated once at collection so a doomed face never costs a ray. Without that
+   filter the sweep multiplied the march by the perimeter - one deal reached 284 faces against main's ~10 -
+   and an unpriced generation cost is not a free win, so the sweep is capped (`96` candidates, `WF_LOS_MAX`
+   sight lines a room may spend) and the count is printed by the row rather than argued here.
+   (2) THE VANTAGE: the centre is still asked FIRST, so a room the middle already sees gets main's fitting on
+   main's face at main's height; only a face the centre cannot see is re-asked from a stride sample of the
+   cells this room OWNS, at most `WF_VANT_MAX` of them. No vantage is a cell outside the room, so a fitting
+   still has to be visible from the room it lights - which is the #199/#204 rule, stated per room rather than
+   per square.
+   What does NOT move: `WF_MIN_SPAN`, `WF_MIN_ABOVE`, the `WFIX_USED` face claim, the one-fitting-per-room
+   entitlement, the 24-fitting budget, `FIX_VIS_MAX`, and every lamp, seat, dice and RNG draw downstream (#96).
+   The sweep is a FOURTH ask reached only by a room the own rect, the ring and the centre line all left bare,
+   so every room that furnishes itself deals byte-for-byte main's frame. */
+const WF_VIS_RINGS = FIX_VIS_MAX;              // cells outside the rect the sweep reaches: the axes' own reach
+const WF_VANT_MAX = 4;                     // extra vantages after the centre, sampled from the room's OWN cells
+const WF_LOS_MAX = 40;                     // sight lines one room may spend before it gives up
+/* THE ROOM IS BIGGER THAN FOUR SQUARES (#860 take eleven). `exposure` prints `hidden` as the second-largest
+   refusal on every generated sector - 128 / 260 / 486 faces over the twelve seeded deals - and the census
+   could not say whether a sight line was ever CAST for those faces: `vis` was false both when a ray said
+   "blocked" and when the room's 40-ray budget had simply run out. Those are different sentences, and the
+   second one is not a bar at all. `WF_LOS2` is the budget of the second look below, counted separately so
+   the generation cost of this increment is a printed number (`los2`) and not an argument. */
+const WF_LOS2 = 96;                        // sight lines the room-wide look may spend, AFTER the 40 above
+const WF_SWEEP_MAX = 96;                   // faces the sweep may ASK. Applied AFTER the distance sort below, so
+//  it bounds the cost by dropping the farthest faces; at the 48 seeded deals the sorted ring list stays under
+//  it and the cap never fires (measured: the ask is census-identical to the uncapped one). Value is main's.
+/* THE ROOM'S OWN CENTRE LINE (#860 take eight, the pm ruling of 2026-12-13 05:19).
+   `exposure` prints `FEWEST in any one deal 0` for ARCHIVE SUBLEVEL and RING TRANSPORT: on some deals the
+   whole sector carries NO wall-mounted light anywhere, which is the first clause of this issue's own
+   "Done when" and is unmet. The census behind that ruling (same 12 seeded deals per sector, instrumented
+   inside this function) is that 3-7 rooms a deal own no face inside their own rect, and when those rooms
+   are then asked in the `WF_FALLBACK` ring the refusal is one bar over and over - `span under 1.6 m`,
+   10-46 faces a deal - because the faces a 2-cell ring reaches are CZ_DEF corridor and bay walls with
+   1.00 m of span, where the span bar and the shoulder-height bar fire TOGETHER. A sconce on such a face
+   is a second floor lamp at hip height, inside the pool of the one already standing under it, so neither
+   the bars nor the ring is the thing to widen.
+   What the ring never asks is the one face this room actually OWNS: the wall along the line straight out
+   of the room's own centre. March the four axes from the centre cell to the same `FIX_VIS_MAX` and the
+   air side of the face reached carries THE ROOM'S OWN CLEARANCE, so the unmodified bars see a tall room
+   wall instead of a 1-unit partition - which is exactly why the ring misses it and this cannot.
+   Three things keep it inside the shipped model: (1) it is a THIRD ask, reached only by a room that the
+   own rect AND the ring both furnished with nothing, so a room that dresses itself deals main's fixture
+   on main's face at main's height and those rooms and deals are byte-for-byte main's; (2) it stands at
+   most ONE fitting - the room's existing entitlement - and shares the pass's 24-fitting budget, the
+   `WFIX_USED` face claim and `mountSconceFace`'s two bars rather than restating them; (3) it draws no
+   RNG and writes no cell, height or lightmap of its own, so no roll, prop, lamp, body or enemy downstream
+   moves (#96). The lens is additionally required to be VISIBLE from the room's centre (`losZ`): a fitting
+   behind a corner is furniture in a room the player is not in, which is the #199/#204 failure. */
+let centreMarchEnabled = true;             // `false` is main's deal byte for byte: the A/B switch
+/* #860 THE CARRY: A ROOM'S AIR HAS TO REACH THE WALL IT IS ASKED TO DRESS.
+   The centre march asks the faces out of a room's own middle, and the bar it fails on is `span under
+   1.6 m` - 2294 refusals over the twelve L2 deals `exposure` deals - because a face's span IS the
+   CLEARANCE OF ITS AIR CELL and the generator records a room rect inset inside a wider open region:
+   the cells between that rect and the wall enclosing it were authored `CZ_DEF`, one unit, so the wall
+   the room looks at is a 1.00 m partition at any distance. The bars cannot move (a lens above a
+   one-unit ceiling is a source the frame cannot see, #199/#204, and under 1.5 m it is a second floor
+   lamp inside the pool of the one already standing under it).
+   So carry the room's clearance outward - breadth-first, same floor, through cells NO room owns, out
+   to `WF_FALLBACK` cells - and let the march ask that wall with UNCHANGED bars. Two things make this
+   a furnishing and not a relight, and both are the pm ruling on this issue of 2026-12-14 13:25:
+     * IT RUNS AT MOUNT TIME, AT THE END OF THE ROOM'S OWN ASK. Every pass that reads clearance as an
+       INPUT TO GEOGRAPHY - the deck growth (its candidate filter requires `cz === CZ_DEF`, and it runs
+       inside `authorVolume`) and the overlook pairing - has already decided the deal's shape, so the
+       carry cannot change which decks exist or which lamps garrison them. Carried early inside
+       `authorVolume` it moved L1's deck sources to 12 a deal against a ceiling of 7 and L2's spawn
+       pair 74/68 -> 88/86; carried here the deck census comes back at main's population.
+     * A CARRY THAT MOUNTS NOTHING IS INVISIBLE. The writes are held in an undo log; if the march
+       places no fitting in that room they are rewound and the deal is main's byte for byte. Deals
+       that GAIN a wall light differ from main's - that is the increment, not a side effect.
+   WHAT DOES NOT MOVE: `WF_MIN_SPAN`, `WF_MIN_ABOVE`, the `WFIX_USED` claim, the one-fitting-per-room
+   entitlement, the 24-fitting budget, every lamp/seat/dice/RNG draw downstream (#96), and no `fz`,
+   `feat` or cell write. A collar cell with a neighbour on a band ABOVE it is never carried: that is
+   the overlook-deck census's own tall-air predicate (`cz > CZ_DEF` beside a raised floor,
+   lightUnauthoredDecks), and this pass runs before it on the dealt path - a lifted landing would
+   stand a deck lamp the deal did not deal. A committed carry calls `linkBoundaries()` (AGENTS.md:
+   anything that writes `MAP.cz` owes it), which is why the ceiling planes the renderer reads are the
+   grid the sconce was measured against. */
+let collarCarryEnabled = true;             // `false` is main's deal byte for byte: the A/B switch
+const COLLAR_DEPTH = 2;                    // cells outside the rect a room's air may be carried to
 function placeWallLamps(cfgL) {
   if (!wallFixEnabled() || !ceilFixEnabled()) return;
   const N = MAP.w, cell = MAP.cell;
@@ -2841,6 +3025,86 @@ function placeWallLamps(cfgL) {
   WFIX_USED = new Uint8Array(N * N * 4);
   const rooms = MAP.rooms || [];
   let got = 0;
+  /* The carry's undo log and its census, both read by the exposure row: `rooms`/`cells` are what a
+     deal committed, `reverted` what it rolled back (a room the march left bare pays nothing), and
+     `link` how many times the grid had to be re-derived. */
+  const carryLog = [];
+  MAP.collarCarry = { rooms: 0, cells: 0, reverted: 0, link: 0 };
+  /* CARRY ONE ROOM'S CLEARANCE OUTWARD. `want` is the tallest clearance the room's own cells already
+     carry - the air the generator authored for it - so nothing here invents height, it extends air
+     that exists to the wall that encloses it. */
+  function carryRoom(r) {
+    if (!collarCarryEnabled) return 0;
+    const ci = ((r.y + (r.h >> 1)) | 0) * N + ((r.x + (r.w >> 1)) | 0);
+    if (cell[ci]) return 0;
+    const floor = MAP.fz[ci];
+    let want = 0;
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
+      const i = y * N + x;
+      if (cell[i] || MAP.fz[i] !== floor) continue;
+      if (MAP.cz[i] > want) want = MAP.cz[i];
+    }
+    if (want <= CZ_DEF) return 0;                       // a one-unit room: carrying it buys 1.00 m of face, which is the refusal
+    const owned = (x, y) => { for (const q of rooms) if (x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h) return true; return false; };
+    let front = [];
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++)
+      if (!cell[y * N + x] && MAP.fz[y * N + x] === floor) front.push(y * N + x);
+    const seen = new Set(front);
+    let grew = 0;
+    for (let step = 0; step < COLLAR_DEPTH && front.length; step++) {
+      const next = [];
+      for (const i of front) for (let d = 0; d < 4; d++) {
+        const nx = i % N + DIRX[d], ny = ((i / N) | 0) + DIRY[d];
+        const j = ny * N + nx;
+        if (nx < 1 || ny < 1 || nx >= N - 1 || ny >= N - 1 || seen.has(j)) continue;
+        seen.add(j);
+        if (cell[j] || MAP.fz[j] !== floor || MAP.cz[j] >= want) continue;   // wall, another band, or already tall
+        if (owned(nx, ny)) continue;                                          // somebody else's room, not a collar
+        let bandAbove = 0;
+        for (let k = 0; k < 4; k++) {
+          const bx = nx + DIRX[k], by = ny + DIRY[k];
+          if (bx < 0 || by < 0 || bx >= N || by >= N || cell[by * N + bx]) continue;
+          if (MAP.fz[by * N + bx] > MAP.fz[j]) { bandAbove = 1; break; }
+        }
+        if (bandAbove) continue;                        // the deck census's tall-air predicate, refused by name
+        carryLog.push([j, MAP.cz[j]]);
+        MAP.cz[j] = want;
+        grew++;
+        next.push(j);
+      }
+      front = next;
+    }
+    return grew;
+  }
+  /* KEEP ONLY THE CELL THE FITTING STANDS IN (the pm ruling on this issue of 2026-12-14 13:25, its
+     third arm). Carrying the whole ring moves a deal's arrival digits - measured: ABATOIR CORE's spawn
+     pair 74/68 -> 89/87 - because a ring of lifted ceilings is a relight of the room, not a fitting on
+     its wall. The air that has to be tall is the ONE cell whose face took the mount: that is the cell
+     whose span the bar measured and the column the lens is inside. Everything else the search touched
+     goes back down. */
+  function endCarry(mounted, at) {
+    if (!carryLog.length) return;
+    let keep = -1;
+    if (mounted && at) keep = ((at.y | 0)) * N + (at.x | 0);
+    let kept = 0;
+    for (const [i, v] of carryLog) {
+      if (mounted && i === keep) { kept = 1; continue; }
+      MAP.cz[i] = v;
+    }
+    carryLog.length = 0;
+    if (!kept) { MAP.collarCarry.reverted++; return; }
+    linkBoundaries();                                   // AGENTS.md: a `MAP.cz` write owes the relink
+    MAP.collarCarry.link++;
+    MAP.collarCarry.rooms++;
+    MAP.collarCarry.cells++;
+  }
+  /* Per-deal census the exposure row reads: `bareRooms` counts rooms whose OWN rect offers no face at all
+     (independent of the switch, so a build that stopped marching still prints them and cannot hide behind
+     its own zero), `rays` the faces the centre march asked, `bars` the refusal of each, `got` the fittings
+     this pass actually stands, and `at` the first of them for the switch-off arm. */
+  const cens = { rays: 0, got: 0, bareRooms: 0, asked: 0, bars: {}, cells: 0, tallCells: 0, skip: 0, vant: 0, los: 0, at: null };
+  const own = [];
+  MAP.centreMarch = cens;
   for (let ri = 0; ri < rooms.length && got < 24; ri++) {
     const r = rooms[ri], faces = [];
     for (let y = r.y; y < r.y + r.h && faces.length < 96; y++) for (let x = r.x; x < r.x + r.w; x++) {
@@ -2848,30 +3112,347 @@ function placeWallLamps(cfgL) {
       for (let d = 0; d < 4; d++) if (isWall(x + DIRX[d], y + DIRY[d])) faces.push([x, y, d]);
     }
     const need = faces.length > 6 ? 2 : 1;
+    if (!faces.length) cens.bareRooms++;
     const start = (ri * 5 + 2) % Math.max(1, faces.length);
     let n = 0;
     for (let k = 0; k < faces.length && n < need; k++) {
       const f = faces[(start + k) % faces.length];
       if (mountSconce(f[0], f[1], f[2])) n++;
     }
+    /* The second ask (#860 take three): this room furnished NOTHING. Ask the ring AROUND the rect, once,
+       for one fitting, with the same bar and the same claim. Only the own-rect empty case reaches this -
+       a room that placed a fitting never asks again, so no already-furnished room changes. */
+    if (!n) {
+      const ring = [];
+      for (let y = r.y - WF_FALLBACK; y < r.y + r.h + WF_FALLBACK && ring.length < 96; y++)
+        for (let x = r.x - WF_FALLBACK; x < r.x + r.w + WF_FALLBACK; x++) {
+          if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) continue;   // own rect: already asked
+          if (!isOpen(x, y)) continue;
+          for (let d = 0; d < 4; d++) if (isWall(x + DIRX[d], y + DIRY[d])) ring.push([x, y, d]);
+        }
+      const start2 = (ri * 5 + 2) % Math.max(1, ring.length);
+      for (let k = 0; k < ring.length && n < 1; k++) {
+        const f = ring[(start2 + k) % ring.length];
+        if (mountSconce(f[0], f[1], f[2])) n++;
+      }
+    }
+    /* The THIRD ask (#860 take eight): still nothing. March the four axes out of the room's OWN CENTRE to
+       the same FIX_VIS_MAX, and stand one fitting on the first face that clears the shipped bars, the face
+       claim and the sight line from the room's own middle. Only a room the own rect AND the ring both left
+       bare reaches here, so no room that furnished itself is asked twice and no already-lit room changes. */
+    if (!n && centreMarchEnabled && got < 24) {
+      carryRoom(r);                       // #860: the wall this room is asked to dress is outside its rect
+      const here = [];                     // THIS room's open cells, row order: the second look's vantages
+      /* HOW TALL THE ROOM THIS MARCH IS ASKED ACTUALLY IS. The bar it has to clear is WF_MIN_SPAN metres of
+         face, and the span of a face is the CLEARANCE OF ITS AIR CELL, so a room authored at CZ_DEF - four
+         quanta, 1.00 m - offers 1.00 m of face on every wall it owns, at any distance, along any line. This
+         counts, for the rooms that reach here, how many of their own cells carry more clearance than the bar
+         needs: the census that says whether the refusal is a reach problem or a ceiling problem, printed by
+         the row rather than argued in prose. It reads the grid only - no RNG, no write. */
+      for (let y = r.y; y < r.y + r.h && y < N; y++) for (let x = r.x; x < r.x + r.w && x < N; x++) {
+        if (!isOpen(x, y)) continue;
+        cens.cells++;
+        if (ceilAt(x + 0.5, y + 0.5) - floorAt(x + 0.5, y + 0.5) > WF_MIN_SPAN) cens.tallCells++;
+        own.push(x, y);                                    // the vantage sample below reads this room's cells
+        here.push(x, y);          // THIS room only: `own` is function-wide, and the second look must not
+        //  judge a fitting seen from a cell in somebody else's room (#199/#204 stated per room, not per map)
+      }
+      const eye = nearestOpen(((r.x + (r.w >> 1)) | 0) + 0.5, ((r.y + (r.h >> 1)) | 0) + 0.5);
+      const ex = eye[0], ey = eye[1], ez = floorAt(ex, ey) + cfg.eye;
+      const cx = ex | 0, cy = ey | 0;
+      const cand = [];
+      const seen = new Set();
+      /* A face joins the ask list only when its air cell can carry the span at all. The grid answer and the
+         bar are the same arithmetic, so a face refused HERE is refused with the SAME label the mount would
+         have written - the refusal census stays honest while the doomed faces stop costing a sight line. */
+      const push = (into, ax, ay, dd) => {
+        const wx = ax + DIRX[dd], wy = ay + DIRY[dd];
+        if (!isWall(wx, wy)) return;
+        const key = (wy * N + wx) * 4 + dd;
+        if (seen.has(key)) return;
+        seen.add(key);
+        if (!(ceilAt(ax + 0.5, ay + 0.5) - faceZ0(ax, ay, dd) > WF_MIN_SPAN)) {
+          cens.rays++; cens.skip++;
+          cens.bars['span under ' + WF_MIN_SPAN.toFixed(1) + ' m'] = (cens.bars['span under ' + WF_MIN_SPAN.toFixed(1) + ' m'] || 0) + 1;
+          return;
+        }
+        const ddx = ax + 0.5 - ex, ddy = ay + 0.5 - ey;
+        into.push([ax, ay, dd, ddx * ddx + ddy * ddy]);   // the LIST THE CALLER ASKED FOR (#860 rework: this
+        //  helper took an `into` and appended to `cand` regardless, so `sweep` never grew and the cap below
+        //  could not bind - see the sweep comment. The axis march still passes `cand`, so its faces land there.)
+      };
+      for (let d = 0; d < 4; d++) {
+        for (let step = 1; step <= FIX_VIS_MAX; step++) {
+          const ax = cx + DIRX[d] * step, ay = cy + DIRY[d] * step;   // the AIR cell the sight line is in
+          if (!isOpen(ax, ay)) break;                                 // the room's own wall, or the map edge
+          /* The centre line asks THREE faces at every cell it walks past: the one it is walking INTO, and the
+             two it passes on either hand. The perpendicular pair is the point - the enclosing wall of a room
+             stands ALONG the line out of its middle, so a march that stops at the first cell ahead never asks
+             it, and the face it does ask is the 1-unit partition the line happens to cross. The face key keeps
+             one mount per (wall cell, side) so the four axes cannot ask the same face four times. */
+          for (let k = 0; k < 3; k++) push(cand, ax, ay, k === 0 ? d : (k === 1 ? (d + 1) & 3 : (d + 3) & 3));
+        }
+      }
+      /* THE SWEEP: still nothing qualified, so ask the RINGS outside the rect - the same metres the axes
+         reach, starting one cell past the ring the second ask already refused - nearest the room's middle
+         first, and never ahead of the axis faces, so a room the centre line furnished keeps main's face.
+
+         NEAREST FIRST, AS THE COMMENT HAS ALWAYS CLAIMED (#860 take thirteen, restated at review). WHAT THE
+         SHIPPED ASK DID: it walked the same rings in the same order and asked every one of these faces - the
+         reach is unchanged - but it handed them to the ask list ROW-MAJOR, a ring's top edge first, and
+         sorted only afterwards, and the list it appended them to was never the list the sort read. So the
+         order the room mounted in was SCAN ORDER, not distance: the first qualified face the room could mount
+         was whichever side of the first ring the row loop reached first, which for a room whose walls sit
+         south and east of its own middle is a wall behind the arriving player while the nearer face stands
+         unmounted. Nothing was unreachable here - the faces were asked, out of order - and the census says
+         so (the centre-march face counts move by a handful either side, not by a third of the compass).
+         WHAT THIS CHANGE DOES, EXACTLY: the perimeter walk runs whole, every face carries its own squared
+         distance from the room's eye, the list is SORTED, and the shipped `WF_SWEEP_MAX` cap then falls on
+         that sorted list, so what a bound can drop is the FARTHEST faces instead of whichever rows the scan
+         got to first. The cap is real now because `push` appends to the list it is handed: at the 48 seeded
+         deals it does not bind - `exposure`'s wall population and every census digit come back identical to
+         the uncapped ask, so the cap is a cost bound that the shipped reach does not exercise, stated rather
+         than implied. The reach itself is still the shipped `WF_VIS_RINGS`, and a face enters the refusal
+         census only once it is actually asked, because `push` still owns the span pre-filter and the face key.
+         Nothing else moves: `WF_MIN_SPAN`, `WF_MIN_ABOVE`, `WF_LOS_MAX`, `WFIX_USED`, the
+         one-fitting-per-room entitlement, the 24-fitting budget and every lamp, seat, dice and RNG draw
+         downstream (#96). This reads the grid and writes no cell and no height. */
+      const sweep = [], ringFaces = [];
+      for (let ring = WF_FALLBACK + 1; ring <= WF_VIS_RINGS; ring++) {
+        for (let y = r.y - ring; y < r.y + r.h + ring; y++) {
+          const rowEdge = y === r.y - ring || y === r.y + r.h - 1 + ring;
+          for (let x = r.x - ring; x < r.x + r.w + ring; x++) {
+            if (!rowEdge && x !== r.x - ring && x !== r.x + r.w - 1 + ring) continue;  // perimeter only
+            if (!isOpen(x, y)) continue;
+            const fdx = x + 0.5 - ex, fdy = y + 0.5 - ey;
+            for (let d = 0; d < 4; d++) if (isWall(x + DIRX[d], y + DIRY[d]))
+              ringFaces.push([x, y, d, fdx * fdx + fdy * fdy]);
+          }
+        }
+      }
+      ringFaces.sort((p, q) => p[3] - q[3]);    // nearest the room's own eye first
+      for (let i = 0; i < ringFaces.length && sweep.length < WF_SWEEP_MAX; i++)
+        push(sweep, ringFaces[i][0], ringFaces[i][1], ringFaces[i][2]);   // the cap counts faces ASKED, and it
+      //  sits after the sort, so past the bound it is the far ends of the compass that are dropped
+      /* THE VANTAGES: the centre (index 0, main's own test) then a stride sample of this room's cells. */
+      const vants = [[ex, ey, ez]];
+      const ncell = own.length >> 1;
+      const stride = Math.max(1, Math.ceil(ncell / Math.max(1, WF_VANT_MAX))) * 2;
+      for (let i = 0; i + 1 < own.length && vants.length < 1 + WF_VANT_MAX; i += stride) {
+        const vx = own[i], vy = own[i + 1];
+        if (vx === cx && vy === cy) continue;
+        vants.push([vx + 0.5, vy + 0.5, floorAt(vx + 0.5, vy + 0.5) + cfg.eye]);
+      }
+      let los = 0;
+      /* Faces the first look refused WITHOUT a verdict: hidden behind a partition from the centre and the
+         four stride-sampled squares, or never ray-tested because the 40-ray budget ran out. The label each
+         one was counted under is carried with it, so a face the second look does place is taken back out of
+         that bucket - the row's accounting clause (`rays == refusals + placed`) stays true across two looks. */
+      const pend = [];
+      for (const f of cand.concat(sweep)) {
+        cens.rays++;
+        const why = {};
+        const z = mountSconceFace(cfgL, f[0], f[1], f[2], why, true);
+        if (z === false) { cens.bars[why.refuse] = (cens.bars[why.refuse] || 0) + 1; continue; }
+        const lx = f[0] + 0.5 + DIRX[f[2]] * 0.32, ly = f[1] + 0.5 + DIRY[f[2]] * 0.32;
+        /* Seen from anywhere in its own room, or it is furniture in somebody else's (#199/#204). */
+        const asked = los < WF_LOS_MAX;
+        let vis = asked && ++los && losZ(ex, ey, ez, lx, ly, z), vantage = 0;
+        for (let i = 1; !vis && i < vants.length && los < WF_LOS_MAX; i++) {
+          if (++los && losZ(vants[i][0], vants[i][1], vants[i][2], lx, ly, z)) { vis = true; vantage = i; }
+        }
+        if (!vis) {
+          const lab = asked ? 'hidden' : 'no sight line was left';
+          cens.bars[lab] = (cens.bars[lab] || 0) + 1;
+          pend.push({ f: f, z: z, lx: lx, ly: ly, lab: lab });
+          continue;
+        }
+        if (vantage) cens.vant++;
+        if (mountSconceFace(cfgL, f[0], f[1], f[2]) !== false) {
+          n = 1; cens.got++;
+          if (!cens.at) cens.at = { x: lx, y: ly, z: z, band: floorAt(lx, ly) };
+          break;
+        }
+      }
+      /* THE SECOND LOOK, for a room the first look left bare. FOUR SQUARES IS NOT A ROOM: the vantage sample
+         above is the centre plus `WF_VANT_MAX` stride-sampled cells, and the take-nine census on this issue
+         measured `seen from the centre 0, seen from some cell the room owns 19` for a typical bare room - the
+         qualified face stands in plain sight from a cell the sample missed. So walk the room's OWN cells and
+         ask each pending face from them, one sight line per pair, faces in the order the ask list held them
+         and cells in row order, and stand the first fitting the room can actually see. Nothing is relaxed to
+         get here: the same span bar, the same shoulder-height bar, the same face claim, the same one-fitting
+         entitlement, the same `FIX_VIS_MAX` reach, and the faces themselves are the SAME faces the first look
+         already qualified - only the point the room is looked out of is new. It runs ONLY for a room the first
+         look placed nothing in, so every room that furnished itself deals the identical fitting on the
+         identical face at the identical height and those rooms and deals are byte-for-byte main's. */
+      if (!n && pend.length) {
+        let los2 = 0;
+        for (const p of pend) {
+          if (los2 >= WF_LOS2) break;
+          for (let i = 0; i + 1 < own.length; i += 2) {
+            const vx = own[i] + 0.5, vy = own[i + 1] + 0.5;
+            if (++los2 > WF_LOS2) break;
+            if (!losZ(vx, vy, floorAt(vx, vy) + cfg.eye, p.lx, p.ly, p.z)) continue;
+            if (mountSconceFace(cfgL, p.f[0], p.f[1], p.f[2]) === false) break;
+            cens.bars[p.lab] = (cens.bars[p.lab] || 1) - 1;      // the first look's label was not a verdict
+            if (cens.bars[p.lab] <= 0) delete cens.bars[p.lab];
+            n = 1; cens.got++; cens.vant++;
+            if (!cens.at) cens.at = { x: p.lx, y: p.ly, z: p.z, band: floorAt(p.lx, p.ly) };
+            break;
+          }
+          if (n) break;
+        }
+        cens.los2 = los2;
+      }
+      cens.los = los;
+      if (cand.length || sweep.length) cens.asked++;
+      endCarry(!!n, cens.at);               // only the cell the fitting stands in stays up; else the deal stays main's
+    }
     got += n;
   }
-  function mountSconce(ax, ay, d) {
-    const wx = ax + DIRX[d], wy = ay + DIRY[d];
-    const k = (wy * N + wx) * 4 + d;
-    if (!isWall(wx, wy) || WFIX_USED[k]) return false;
-    const fl = floorAt(ax + 0.5, ay + 0.5), cz = ceilAt(ax + 0.5, ay + 0.5);
-    const z0 = faceZ0(ax, ay, d), span = cz - z0;
-    if (!(span > WF_MIN_SPAN)) return false;
-    const z = Math.min(z0 + span * FIX_SPAN.SCONCE[0], cz - 0.3);
-    if (z - fl < WF_MIN_ABOVE) return false;         // it would sit IN the floor lamp's pool, not above it
-    WFIX_USED[k] = 1;
-    addWFix(WFIX.SCONCE, wx, wy, DIRX[d] !== 0 ? 0 : 1, DIRX[d] !== 0 ? ay + 0.5 : ax + 0.5,
-      z, Math.max(0.06, span * FIX_SPAN.SCONCE[1] * 0.5), 0.30, FIX_DEP.SCONCE);
-    LIGHTS.push({ x: ax + 0.5 + DIRX[d] * 0.32, y: ay + 0.5 + DIRY[d] * 0.32, z: z, band: fl,
-      r: WF_R, str: WF_STR, col: cfgL.lampCol, stat: 1, wfix: 1 });
-    return true;
+  function mountSconce(ax, ay, d) { return mountSconceFace(cfgL, ax, ay, d) !== false; }
+}
+
+
+/* ONE MOUNT, ONE ARITHMETIC (#860 take seven). `placeWallLamps` and the arrival FAN below ask the same
+   question of the same face - is there a band above the floor lamp's pool to hang a lens on - and a
+   second copy of the span/height arithmetic is the AGENTS' own warning: change one copy and you have
+   silently changed the other. So the bars live here once. It returns the lens height `z` on success and
+   `false` on refusal; `why`, when handed an object, is told WHICH bar refused (the census the acceptance
+   asks for is only honest if it names the bar, not the outcome); `dry` asks the question without
+   claiming the face or writing a DECOR entry, which is what lets the fan test sight lines BEFORE the
+   face is committed. The shipped `placeWallLamps` path passes neither and gets byte-identical behaviour. */
+function mountSconceFace(cfgL, ax, ay, d, why, dry) {
+  const N = MAP.w, cell = MAP.cell;
+  const wx = ax + DIRX[d], wy = ay + DIRY[d];
+  if (!(wx >= 0 && wy >= 0 && wx < N && wy < N && cell[wy * N + wx] !== 0)) {
+    if (why) why.refuse = 'not a wall'; return false;
   }
+  const k = (wy * N + wx) * 4 + d;
+  if (!WFIX_USED) return false;                      // the claim table is built by placeWallLamps
+  if (WFIX_USED[k]) {
+    if (why) why.refuse = WFIX_USED[k] === 2 ? 'a sconce is already on it' : 'face already dressed';
+    return false;
+  }
+  const fl = floorAt(ax + 0.5, ay + 0.5), cz = ceilAt(ax + 0.5, ay + 0.5);
+  const z0 = faceZ0(ax, ay, d), span = cz - z0;
+  if (!(span > WF_MIN_SPAN)) { if (why) why.refuse = 'span under ' + WF_MIN_SPAN.toFixed(1) + ' m'; return false; }
+  const z = Math.min(z0 + span * FIX_SPAN.SCONCE[0], cz - 0.3);
+  if (z - fl < WF_MIN_ABOVE) {                        // it would sit IN the floor lamp's pool, not above it
+    if (why) why.refuse = 'lens under ' + WF_MIN_ABOVE.toFixed(1) + ' m up'; return false;
+  }
+  if (dry) return z;
+  WFIX_USED[k] = 1;
+  addWFix(WFIX.SCONCE, wx, wy, DIRX[d] !== 0 ? 0 : 1, DIRX[d] !== 0 ? ay + 0.5 : ax + 0.5,
+    z, Math.max(0.06, span * FIX_SPAN.SCONCE[1] * 0.5), 0.30, FIX_DEP.SCONCE);
+  LIGHTS.push({ x: ax + 0.5 + DIRX[d] * 0.32, y: ay + 0.5 + DIRY[d] * 0.32, z: z, band: fl,
+    r: WF_R, str: WF_STR, col: cfgL.lampCol, stat: 1, wfix: 1 });
+  return z;
+}
+
+/* THE FAN THE RENDERER ACTUALLY CASTS, NOT THE NOSE (#860 take seven, the pm ruling of 2026-12-12).
+   Pass 4 of `placeWallFixtures` answers the wall the dealt bearing falls on and the two axis sight lines
+   nearest it - at most three sight lines for a frame that is 71.7 degrees wide (plane 0.72,
+   js/00_core.js:208). Measured over the deals this probe deals (issue #860, the seat census): on three
+   of the four sectors that bearing stops at a blocked uphill crossing, so the face filling the arrival
+   frame is a deck lip - one band of slab side, 1.00 m of face - and the light-carrying kind is refused by
+   its own geometry there, while a solid furnished wall sits inside the same picture 13-36 degrees off the
+   centre line and nothing ever asks it. So march the FAN: the bearing plus rays at `WF_FAN_STRIDE` out to
+   the frame's own edge, each answered where the EYE stops (a solid cell, or a blocked uphill crossing - a
+   lip is refused, not walked over, which is pass 3c's own `dropFace` and take eight's lesson), and mount
+   ONE sconce on the nearest face inside the frame that clears the shipped bars.
+   Three things keep this inside the shipped model. (1) Nothing is relaxed: `WF_MIN_SPAN`, `WF_MIN_ABOVE`,
+   the `WFIX_USED` face claim, `FIX_VIS_MAX`, `FIX_SEAT_MIN` and the lip refusal are the pass-4 rules with
+   their shipped values, read through `mountSconceFace` so there is one copy of them. (2) A deal whose
+   arrival arc ALREADY shows a wall-mounted source places nothing and stays byte-for-byte main's - the
+   class already places 2.2-4.0 fittings a deal, so this pass is a rescue for the bare frames, not a second
+   lighting system. (3) No RNG is drawn and no cell or height is written, so no roll, prop, lamp, body or
+   light downstream of it moves (#96). It runs BEFORE the splat loop because its source has to bake into
+   MAP.light like a lamp, and AFTER the deck give-back and the deck top-up, which are the last writers of
+   the heights it measures (#959). Its bearing is `seatFacing`, the same pure call `P.ang` is assigned
+   from: the only lines between the two call sites splat and smooth the lightmap, and neither a cell nor a
+   prop changes, so the fan is pointed down the frame the player is actually shown. */
+let seatFanEnabled = true;                  // `false` is main's deal byte for byte: the A/B switch
+const WF_FAN_STRIDE = 0.1396;               // 8 degrees: 11 rays across a 71.7-degree frame
+function placeSeatFan(cfgL, seat) {
+  const N = MAP.w, cell = MAP.cell;
+  const isOpen = (x, y) => x > 0 && y > 0 && x < N - 1 && y < N - 1 && cell[y * N + x] === 0;
+  const isWall = (x, y) => x >= 0 && y >= 0 && x < N && y < N && cell[y * N + x] !== 0;
+  /* `bars` is the refusal CENSUS the acceptance asks for, counted per RAY the fan marched, and
+     `declined` names the bar that refused the NEAREST eligible face - the one the frame actually
+     offers. A probe needs both: `got: 0` alone cannot tell "the frame is a deck lip" from "the pass
+     forgot to run", and those are different sentences about a room (#860, and AGENTS' vacuity rule).
+     The two fields are census only: they write no cell, no height and no source. */
+  const cens = { rays: 0, got: 0, already: 0, reason: '', at: null,
+    bars: { wall: 0, lip: 0, far: 0, near: 0, sconce: 0 }, declined: '' };
+  MAP.seatFan = cens;
+  if (!seatFanEnabled || !wallFixEnabled() || !ceilFixEnabled() || !WFIX_USED || !seat) return 0;
+  const sx = seat[0] | 0, sy = seat[1] | 0;
+  const a0 = seatFacing(seat[0], seat[1], cfgL.seatAng);
+  const half = Math.atan(cfg.plane);
+  const eyeZ = floorAt(seat[0], seat[1]) + cfg.eye;
+  /* The march of pass 4 with its own stops returned: where the eye stops, on what, and how far out. */
+  const marchFan = (a1) => {
+    const ex = sx + 0.5, ey = sy + 0.5, dx = Math.cos(a1), dy = Math.sin(a1);
+    let cx = sx, cy = sy;
+    const ux = Math.abs(dx) < 1e-9 ? Infinity : Math.abs(1 / dx);
+    const uy = Math.abs(dy) < 1e-9 ? Infinity : Math.abs(1 / dy);
+    let tx = dx > 0 ? (cx + 1 - ex) / dx : dx < 0 ? (cx - ex) / dx : Infinity;
+    let ty = dy > 0 ? (cy + 1 - ey) / dy : dy < 0 ? (cy - ey) / dy : Infinity;
+    for (let step = 0; step < 4 * FIX_VIS_MAX; step++) {
+      let d, ax, ay, nx, ny;
+      if (tx < ty) { d = dx > 0 ? 0 : 2; ax = cx; ay = cy; nx = cx + DIRX[d]; ny = cy; tx += ux; cx = nx; }
+      else { d = dy > 0 ? 1 : 3; ax = cx; ay = cy; nx = cx; ny = cy + DIRY[d]; ty += uy; cy = ny; }
+      const rad = Math.max(Math.abs(nx - sx), Math.abs(ny - sy));
+      if (rad > FIX_VIS_MAX) return { kind: 'far', ax, ay, d, rad };
+      if (isWall(nx, ny)) return { kind: 'wall', ax, ay, d, rad };
+      if (!isOpen(nx, ny)) return { kind: 'off', ax, ay, d, rad };
+      const kf = (ny * N + nx) * 4 + d, kn = (ay * N + ax) * 4 + (d ^ 2);
+      if (WFIX_USED[kf] || WFIX_USED[kn]) return { kind: 'sconce', ax, ay, d, rad };
+      const wx = ax + DIRX[d], wy = ay + DIRY[d];
+      if (isOpen(ax, ay) && isOpen(wx, wy) && MAP.fz[wy * N + wx] - MAP.fz[ay * N + ax] > 1 &&
+          !linkedClimb(MAP.vb, MAP.feat, ay * N + ax, wy * N + wx, d))
+        return { kind: 'lip', ax, ay, d, rad };
+    }
+    return { kind: 'far', ax: sx, ay: sy, d: 0, rad: FIX_VIS_MAX };
+  };
+  const offs = [0];
+  for (let k = 1; k * WF_FAN_STRIDE < half; k++) { offs.push(k * WF_FAN_STRIDE); offs.push(-k * WF_FAN_STRIDE); }
+  offs.push(half, -half);
+  const stops = [];
+  for (const o of offs) {
+    const st = marchFan(a0 + o);
+    st.off = o; cens.rays++;
+    if (st.kind === 'sconce') { cens.already = 1; cens.bars.sconce++; continue; }  // arc furnished: leave it alone
+    if (st.kind === 'wall' && st.rad >= FIX_SEAT_MIN) { stops.push(st); cens.bars.wall++; }
+    else if (st.rad < FIX_SEAT_MIN) { cens.reason += (cens.reason ? ', ' : '') + 'wall nearer than ' + FIX_SEAT_MIN + ' m'; cens.bars.near++; }
+    else if (st.kind === 'lip') { cens.reason += (cens.reason ? ', ' : '') + 'a deck lip at ' + st.rad.toFixed(0) + ' m'; cens.bars.lip++; }
+    else { cens.reason += (cens.reason ? ', ' : '') + 'nothing solid within ' + FIX_VIS_MAX + ' m'; cens.bars.far++; }
+  }
+  if (cens.already) { cens.reason = 'a wall fitting is already in the arc'; return 0; }
+  stops.sort((p, q) => p.rad - q.rad || Math.abs(p.off) - Math.abs(q.off));
+  for (const st of stops) {
+    const why = {};
+    const z = mountSconceFace(cfgL, st.ax, st.ay, st.d, why, true);
+    if (z === false) {
+      cens.reason += (cens.reason ? ', ' : '') + why.refuse + ' at ' + st.rad.toFixed(0) + ' m';
+      if (!cens.declined) cens.declined = why.refuse;
+      continue;
+    }
+    // A face the dealt eye cannot reach is not in the frame, and a fitting on it is furniture behind a wall.
+    if (!losZ(seat[0], seat[1], eyeZ, st.ax + 0.5 + DIRX[st.d] * 0.32, st.ay + 0.5 + DIRY[st.d] * 0.32, z)) {
+      cens.reason += (cens.reason ? ', ' : '') + 'hidden at ' + st.rad.toFixed(0) + ' m';
+      if (!cens.declined) cens.declined = 'out of sight';
+      continue;
+    }
+    if (mountSconceFace(cfgL, st.ax, st.ay, st.d) !== false) {
+      cens.got = 1; cens.reason = '';
+      cens.at = { x: st.ax + 0.5 + DIRX[st.d] * 0.32, y: st.ay + 0.5 + DIRY[st.d] * 0.32, z: z,
+        band: floorAt(st.ax + 0.5, st.ay + 0.5), rad: st.rad };
+      return 1;
+    }
+  }
+  return 0;
 }
 
 function placeWallFixtures(cfgL, seat, ang) {
@@ -4235,6 +4816,7 @@ function buildAuthored(li) {
   // goes in as well, so the entry room is guaranteed a fitting above it (see pass 0).
   placeCeilFixtures(cfgL, sx + 0.5, sy + 0.5);
   placeWallLamps(cfgL);                         // #860: and a fitting on the wall, before the same splat
+  placeSeatFan(cfgL, nearestOpen(sx + 0.5, sy + 0.5));   // #860 take seven: the authored finale's own frame
   for (const L of LIGHTS) splatLight(L, L.str);
   kneeLampField();                              // #408: the authored pool's PEAK, its radius untouched
   floorLampField();                             // #199: and its TROUGH, in the authored plan too
@@ -4753,7 +5335,9 @@ function rankLoudProps(sx, sy, ang) {
      loud > 0 / occl 0 - the two cases a byte digest cannot tell apart. `seat` is the arrival seat and
      heading the census names in its A/B command, and `log` carries each move's from/to cell. No draw,
      no pixel: this is a counter with a name attached. */
-  PROPSIGHT = { loud: 0, occl: 0, moved: 0, stuck: 0, quiet: 0, band: 0, cross: 0, plane: 0, slab: 0, body: 0, bodyAt: [], stuckAt: [], seat: [sx, sy, ang], log: [] };
+  PROPSIGHT = { loud: 0, occl: 0, moved: 0, stuck: 0, quiet: 0, band: 0, cross: 0, plane: 0, slab: 0, body: 0, bodyAt: [], stuckAt: [], seat: [sx, sy, ang], log: [],
+    lamp: 0, lampBand: 0, lampOpen: 0, lampBody: 0, lampAuth: 0, lampDeck: 0, lampAt: [], lampFound: 0, lampMoved: 0, lampStuck: 0, lampStuckAt: [],
+    up: 0, upFix: 0, upAt: [], upEdge: 0 };
   if (!propSightEnabled) return;
   const N = MW;
   const loud = p => p.kind === 'crate' || p.kind === 'barrel';
@@ -4889,6 +5473,170 @@ function rankLoudProps(sx, sy, ang) {
     PROPSIGHT.log.push([p.x, p.y, nx + 0.5, ny + 0.5, p.kind, PROPS.indexOf(p)]);
     p.x = nx + 0.5; p.y = ny + 0.5; p.z = floorAt(p.x, p.y); p.yaw = propYaw(p.x, p.y);
     PROPSIGHT.moved++;
+  }
+  /* #1077 THE CORRIDOR RULE, ASKED OF A LAMP. The census below is the population; this is the answer to
+     it, added after the census landed (PR #1082) and measured there at 0.84 in-band lamps a deal and
+     0.36 with open deck behind. The test is `rankLoudProps`'s OWN four, re-run on the one prop kind the
+     `loud` list omits - `SIGHT_NEAR..SIGHT_FAR` metres out, inside `SIGHT_BAND` of the dealt bearing, on
+     the seat's own floor plane, and actually drawn from the eye by `seenFromSeat` - plus the openness
+     clause that makes an occluder an occluder (`openPast >= SIGHT_OPEN`), or a dealt body standing across
+     the shade right now. A fixture against a wall is a detail on a surface and is left alone, exactly as
+     a crate against a wall is left alone.
+     WHERE IT GOES, and this is the one place a lamp is not a crate: the destination must clear the band
+     by the WIDTH OF ITS OWN SHADE, not merely put the fixture's centre point outside it. A post is thin
+     (LAMP_W, the shade's half-width off js/13_mesh.js `lamp`), so at 8 m the 20 deg band is ~2.9 m wide
+     and a lamp parked one cell off the centre line still has half its shade in the frame's middle; the
+     margin is `atan(LAMP_W / dd)`, which is a footprint read off the mesh, not a new band constant. The
+     walk, the reachability BFS, the same-deck test and left-first ordering are the crate walk's, reused
+     unchanged - and as in `PROPSOFF` (#834's rework) THE LIGHT IS NOT TOUCHED: the source stands at the
+     cell the draw picked, so this moves a post and its shade and cannot relight, dim or re-rank anything,
+     which is what `alt`'s coverage rows and `cull`'s lamp core census are there to prove.
+     TWO KINDS ARE EXCLUDED, and both are named in the census rather than squeezed: an authored plan mark
+     (`plan`) stands where the plan says (#951's ruling), and an overlook deck body (`ovl`) IS its own
+     light's fixture, so moving it would move the lamp away from the source #353 pinned it to. A dealt
+     fixture with nowhere legal to go is COUNTED (`lampStuck`, printed by name in `view.js props`) and
+     left where it is: it is not demoted, because the quiet rank is hazard paint and a lamp wears none,
+     and it is not pushed into a cell the rule cannot vouch for. No draw and no dice anywhere here, so the
+     deal downstream is the deal main dealt. */
+  if (propSightEnabled) {
+    for (const p of PROPS) {
+      if (p.kind !== 'lamp' || p.plan || p.ovl) continue;
+      const dx = p.x - sx, dy = p.y - sy, d = Math.hypot(dx, dy);
+      if (d < SIGHT_NEAR || d > SIGHT_FAR) continue;
+      let da = Math.atan2(dy, dx) - ang;
+      while (da > Math.PI) da -= TAU; while (da < -Math.PI) da += TAU;
+      if (Math.abs(da) > SIGHT_BAND) continue;
+      if (MAP.fz[(p.y | 0) * N + (p.x | 0)] !== fzSeat) continue;      // another storey: out of this frame
+      const ux = dx / d, uy = dy / d;
+      if (!seenFromSeat(sx, sy, p.z + 2 * cfg.eye, d, ux, uy)) continue;
+      let wants = openPast(sx, sy, ux, uy, d) >= SIGHT_OPEN;           // open deck behind: a body reads on it
+      for (const e of ENEMIES) {
+        if (wants) break;
+        const bd = Math.hypot(e.x - sx, e.y - sy);
+        if (bd <= d || bd > SIGHT_FAR) continue;
+        if (MAP.fz[(e.y | 0) * N + (e.x | 0)] !== fzSeat) continue;
+        if (Math.abs((e.x - p.x) * -uy + (e.y - p.y) * ux) < LAMP_W) wants = true;
+      }
+      if (!wants) continue;
+      PROPSIGHT.lampFound++;
+      let nx = -1, ny = -1;
+      for (let step = 1; step <= SIGHT_REACH && nx < 0; step++) {
+        for (let side = 0; side < 2 && nx < 0; side++) {
+          const sgn = side ? 1 : -1;
+          const qx = p.x - uy * sgn * step, qy = p.y + ux * sgn * step;
+          const gx = qx | 0, gy = qy | 0, i = gy * N + gx;
+          if (gx < 1 || gy < 1 || gx >= N - 1 || gy >= N - 1) continue;
+          if (MAP.cell[i] || reach[i] < 0 || occupied(i, p)) continue;
+          const ddx = gx + 0.5 - sx, ddy = gy + 0.5 - sy, dd = Math.hypot(ddx, ddy);
+          if (dd < SIGHT_NEAR) continue;
+          let b = Math.atan2(ddy, ddx) - ang;
+          while (b > Math.PI) b -= TAU; while (b < -Math.PI) b += TAU;
+          // the SHADE clear of the band, not its centre: the lamp-sized half of this rule
+          if (dd <= SIGHT_FAR && Math.abs(b) <= SIGHT_BAND + Math.atan(LAMP_W / Math.max(dd, 0.5))) continue;
+          if (isSolid(gx + 0.5, gy + 0.5)) continue;
+          if (MAP.fz[i] !== fzSeat) continue;                          // same deck: #695 item 1, reused
+          nx = gx; ny = gy;
+        }
+      }
+      if (nx < 0) {
+        PROPSIGHT.lampStuck++;
+        if (PROPSIGHT.lampStuckAt.length < 4) PROPSIGHT.lampStuckAt.push([(p.x | 0) + 0.5, (p.y | 0) + 0.5, +d.toFixed(1)]);
+        continue;                                                     // counted, not squeezed
+      }
+      PROPSIGHT.log.push([p.x, p.y, nx + 0.5, ny + 0.5, p.kind, PROPS.indexOf(p)]);
+      p.x = nx + 0.5; p.y = ny + 0.5; p.z = floorAt(p.x, p.y); p.yaw = propYaw(p.x, p.y);
+      PROPSIGHT.lampMoved++;
+    }
+  }
+  /* #1077 THE COUNT THAT WAS NEVER TAKEN, read at the same seat and with the same four tests the crate
+     and barrel rule uses - distance, the centre band, the seat's own deck plane, and seen from the eye -
+     so the number it prints is the same quantity the corridor rule polices, just of the prop kind the
+     list omits. It now runs AFTER the lamp walk above, so what it prints is the frame the player is
+     actually dealt: `in-band` is the residual, and the walk's own spend is `found / moved / stuck`.
+     The census itself writes no position: no rank, no draw, no dice. */
+  if (propSightEnabled) {
+    for (const p of PROPS) {
+      if (p.kind !== 'lamp') continue;
+      PROPSIGHT.lamp++;
+      const dx = p.x - sx, dy = p.y - sy, d = Math.hypot(dx, dy);
+      if (d < SIGHT_NEAR || d > SIGHT_FAR) continue;
+      let da = Math.atan2(dy, dx) - ang;
+      while (da > Math.PI) da -= TAU; while (da < -Math.PI) da += TAU;
+      if (Math.abs(da) > SIGHT_BAND) continue;
+      if (MAP.fz[(p.y | 0) * N + (p.x | 0)] !== fzSeat) continue;    // another storey: not in this frame
+      const ux = dx / d, uy = dy / d;
+      if (!seenFromSeat(sx, sy, p.z + 2 * cfg.eye, d, ux, uy)) continue;
+      PROPSIGHT.lampBand++;
+      let why = p.plan ? 'authored plan mark' : p.ovl ? 'deck body, it is its own light' : 'dealt fixture';
+      if (p.plan) PROPSIGHT.lampAuth++;
+      else if (p.ovl) PROPSIGHT.lampDeck++;
+      // Could a body be hidden behind it? The corridor rule's own test, re-run for this kind.
+      const hid = openPast(sx, sy, ux, uy, d) >= SIGHT_OPEN;
+      if (hid) PROPSIGHT.lampOpen++;
+      // ...and is one standing there NOW? The lamp's own silhouette across a dealt body, not the 20 deg band.
+      let across = 0;
+      for (const e of ENEMIES) {
+        const bd = Math.hypot(e.x - sx, e.y - sy);
+        if (bd <= d || bd > SIGHT_FAR) continue;
+        if (MAP.fz[(e.y | 0) * N + (e.x | 0)] !== fzSeat) continue;
+        if (Math.abs((e.x - p.x) * -uy + (e.y - p.y) * ux) < LAMP_W) { across = 1; break; }
+      }
+      if (across) { PROPSIGHT.lampBody++; why += ', a dealt body across its silhouette'; }
+      if (hid || across) {
+        if (PROPSIGHT.lampAt.length < 4)
+          PROPSIGHT.lampAt.push([(p.x | 0) + 0.5, (p.y | 0) + 0.5, +d.toFixed(1), why].join(' '));
+      }
+    }
+  }
+  /* #1083 WHAT STANDS ABOVE THE DECK YOU ARE DEALT ON. `plane` above counts the props this rule REFUSES
+     because they are on another storey; it says nothing about the ones the dealt frame paints anyway, and
+     the complaint this issue is written about is exactly that picture - a hostile at the top of the frame
+     with no floor under him, because the near edge of the deck he stands on is a strip a few pixels high at
+     that distance and its top surface is hidden by its own front edge. Nothing has ever counted that
+     population at the seat the player is dealt, which is the number that decides whether the fix is an
+     arrival-frame cue or a cue paid only in the rooms the player walks into. So ask the corridor rule's own
+     question with the storey test INVERTED, at the same seat and with the same geometry it already uses:
+     `SIGHT_NEAR..SIGHT_FAR` metres out, inside the frame's OWN horizontal half-extent (`atan(cfg.plane)`,
+     js/00_core.js - the whole frame, not the centre band, because "is he above me or on my floor?" is asked
+     about a hostile anywhere in the picture, not only at the crosshair), on a cell whose floor plane is
+     strictly ABOVE the seat's (`MAP.fz > fzSeat`, the same authored byte `plane` reads), and drawn: the
+     march is `seenFromSeat` aimed at the TOP of the standing thing, which is the clause that says the slab
+     between the two decks hides ALL of it (`2*cfg.eye` above its own deck is that file's own convention for
+     the top of a standing object, and it is the generous end - see the note above `seenFromSeat`). A body or
+     a fitting that fails it is genuinely behind the slab and paints nothing, so it is not in this picture.
+     `upEdge` is the cue's carrier priced in buffer pixels: march from the seat to that object and take the
+     first cell whose floor plane is above the seat's - the near edge of the deck he is on - and project it
+     with the renderer's own row law, `(z - eyeZ) * BH / depth` (js/40_render.js:277). That is how many
+     pixels of picture the deck's own top edge delivers at the seat, which is how much room a cue has.
+     No draw, no dice, no position written, no pixel: `flatparity`'s bytes are the proof, which is why this
+     can land before the cue it prices. */
+  if (propSightEnabled) {
+    const HALF = Math.atan(cfg.plane);                    // the frame's own half-extent: 35.7 deg
+    const upTally = (ox, oy, oz, what) => {
+      const dx = ox - sx, dy = oy - sy, d = Math.hypot(dx, dy);
+      if (d < SIGHT_NEAR || d > SIGHT_FAR) return;
+      let da = Math.atan2(dy, dx) - ang;
+      while (da > Math.PI) da -= TAU; while (da < -Math.PI) da += TAU;
+      if (Math.abs(da) > HALF) return;
+      const ci = (oy | 0) * N + (ox | 0);
+      if (MAP.fz[ci] <= fzSeat) return;                   // same deck or below: not above you
+      const ux = dx / d, uy = dy / d;
+      if (!seenFromSeat(sx, sy, oz + 2 * cfg.eye, d, ux, uy)) return;   // the slab hides all of it
+      if (what === 'body') PROPSIGHT.up++; else PROPSIGHT.upFix++;
+      let edge = 0;
+      for (let s = 0.5; s < d; s += 0.25) {
+        const gx = (sx + ux * s) | 0, gy = (sy + uy * s) | 0;
+        if (gx < 1 || gy < 1 || gx >= N - 1 || gy >= N - 1) break;
+        const i = gy * N + gx;
+        if (MAP.cell[i]) break;
+        if (MAP.fz[i] > fzSeat) { edge = Math.round((MAP.fz[i] * ZQ - zEye) * BH / Math.max(0.5, s)); break }
+      }
+      if (edge > PROPSIGHT.upEdge) PROPSIGHT.upEdge = edge;
+      if (PROPSIGHT.upAt.length < 4) PROPSIGHT.upAt.push(what + '@' + (ox | 0) + ',' + (oy | 0) + ' ' +
+        d.toFixed(1) + ' m, deck +' + (MAP.fz[ci] - fzSeat) + 'q, edge ' + edge + ' px');
+    };
+    for (const e of ENEMIES) upTally(e.x, e.y, bodyAlt(e), 'body');
+    for (const p of PROPS) if (p.kind === 'lamp') upTally(p.x, p.y, p.z, 'fitting');
   }
   /* #695 take four: THE BODY'S BACKDROP, paid after the relocation so the two spends stay disjoint and the
      census identity `quiet === stuck` keeps meaning what #757 and #768 made it mean. Every prop the walk
@@ -5585,6 +6333,8 @@ function genLevel(li) {
        splat bakes it - see lightUnauthoredDecks. Order is the whole design: running it before the
        give-back would make a lamp change the deal's geometry. */
     lightUnauthoredDecks(cfgL, seat);
+    // #860 take seven: the wall INSIDE the arrival frame, in front of the same splat (see placeSeatFan).
+    placeSeatFan(cfgL, seat);
     /* #959: THE BODIES FIT THE GRID AS FINISHED. Run HERE, after the overlook pairing and the deck
        light pass and before the splat bakes the lightmap: those two passes are the last writers of
        `fz`/`cz` on a dealt level, so asking the fit question at the spawn loop alone leaves a body

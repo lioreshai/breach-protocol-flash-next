@@ -881,9 +881,20 @@ const release = () => fire('mouseup', { button: 0 });
       }
     }
 
-    // V4 - explode(x,y,z,...) spends its z argument on particles only: the falloff at
-    // js/30_entities.js:235 is Math.hypot(dx,dy), so a blast on the lower band damages anything
-    // within radius at ANY altitude.
+    // V4 - A RAISED DECK'S FACE IS A WALL TO A BLAST, and this row is the rule, not a filed defect.
+    // #1068 settled the question the way #1054 settled its own half: the shock travels the deck the
+    // blast stands on, drops off ledges, and climbs nothing, so a blast lit at the foot of a climb never
+    // touches a body standing on the deck above. It used to sit here as KNOWN #105, which described the
+    // arithmetic as wrong when it is the answer a ruling chose - and "parked" invited unparking, which is
+    // how the same question got asked three times (#105, #1054, #1068). Why the reading is the right one
+    // is written beside the arithmetic in js/20_level.js `shockStop`: that same boundary already refuses
+    // the eye, the round, the feet AND the grenade's own arc (sight's band row asserts `crossed 0`), so a
+    // shock that climbed the face would be the one thing in this world that walks through a slab every
+    // other consumer walks into; and the asymmetry is a tactic, since a blast upstairs drops on whoever
+    // stands below it (#1054) while one downstairs does not reach the man overhead, which is a reason to
+    // take the stairs. This row can only ever CLOSE, so it is not evidence alone: V7 below is the arm
+    // that must OPEN, same geometry, body on the blast's own band. A blast that DOES reach the deck above
+    // now fails this run instead of printing a debt tag.
     vboot();
     {
       const ln = vlane(3);
@@ -900,8 +911,10 @@ const release = () => fire('mouseup', { button: 0 });
         S1(`{explode(${ln[0]}+0.5,${ln[1]}+0.5,floorAt(${ln[0]}+0.5,${ln[1]}+0.5)+0.1,3.2,90,0);return 0}`);
         frames(6);
         const hp1 = S1('{ENEMIES[0].hp}');
-        vknownRow('a blast on the lower band spares the band above', hp1 >= hp0,
-          `hp ${hp0} -> ${hp1}, 2.0 m away in xy, ${sep.toFixed(2)} m above the blast centre`, '#105');
+        vrow('a blast on the lower band spares the band above (#1068)', hp1 >= hp0,
+          `hp ${hp0} -> ${hp1}, 2.0 m away in xy, ${sep.toFixed(2)} m above the blast centre: the riser face of the deck he`
+          + ` stands on is the barrier, so the shock stops there and climbs nothing - the same edge the eye, the round, the feet`
+          + ` and the grenade's own arc all stop at (#1068, rule stated at shockStop; V7 is the arm that must OPEN)`);
         vrestore();
       }
     }
@@ -909,8 +922,9 @@ const release = () => fire('mouseup', { button: 0 });
     // V7 - the other half of V4, and the reason it exists at all. A gate that only ever CLOSES also
     // satisfies "spares the band above", and that is not hypothetical: replacing banded() with
     // `false` - blasts damage nothing anywhere - leaves the flat lane GREEN, because the flat harness
-    // calls explode at :205 and asserts only that it does not throw. So V4 alone would ship "blasts
-    // do nothing". Same geometry, no poke: the body is on the blast's OWN band and must lose exactly
+    // calls explode at :205 and asserts only that it does not throw. So V4 alone - now a stated rule
+    // rather than a debt tag (#1068) - would still ship "blasts do nothing". Same geometry, no poke: the
+    // body is on the blast's OWN band and must lose exactly
     // the 50.6 the falloff prescribes at 2.0 m with radius 3.2 and dmg 90.
     vboot();
     {

@@ -309,7 +309,7 @@ const MESH = (function () {
      rej the ones it refuses, so criterion 3 - "shown to remove draws, not add them" - is asked of the build
      instead of argued. ALLOCATED by the arm only, so play pays neither arrays nor counters. */
   let ERJ = true, ECS = null;
-  const newEcs = () => ({ seen: 0, rej: 0 });
+  const newEcs = () => ({ seen: 0, rej: 0, miss: 0 });
   /* #983 THE RAY-LENGTH DEPTH ARM and its census, the same pair again, for a lead that has to be CLOSED
      rather than re-argued: the proposal was to compare the body's depth against `zbuf` after multiplying it
      by `sqrt(1 + planeLen^2 * camX^2)` - the length of the pixel's own ray - on the theory that `zbuf` is
@@ -2704,35 +2704,50 @@ const MESH = (function () {
     capOn = o.zCap !== undefined && o.z + sc > o.zCap;
     capK = capOn ? BH * (eyeZ - o.zCap) : 0;
     if (tYc < -sc) return;
-    if (tYc > 0.12) {
+    /* #983 THE DRAWN x-INTERVAL. A body's centre is one point, and the two tests this site used to run
+       on that one point both FAILED THE SAME WAY AT AN OBLIQUE BEARING. (a) The off-buffer box was
+       `1.6 x the projected HEIGHT` used as a WIDTH: a body is at most 1.02x as wide as it is tall
+       (SPEC.aspect, js/13_mesh.js:52), so off axis that box is far wider than the pixels the
+       rasterizer can reach and a body that touches nothing kept drawing. (b) Both tests sat behind
+       `tYc > 0.12`, so a body ON the view plane - beside the eye, 90 deg off axis, very much alive and
+       off frame - ran NEITHER: its centre projects to `sx = Infinity`, Infinity is not `< 0`, and the
+       draw went to the rasterizer with screen x in the millions, where the near-plane clip turns one
+       face into a sheet torn across the whole side of the buffer. Measured at the filed seat: one grunt
+       at tYc 0.00, tXc -9.72, sx Infinity, drawing. That is the mass in the corner.
+         WHAT THIS DOES: bound the interval the DRAW can put a pixel in, and ask that. A body spans
+       `a = 0.51*sc` of true width (SPEC.aspect's ceiling) and `0.35*sc` front-to-back, in PLAN; through
+       `toCam` both become `a*|invDet|` in the camera's own lateral units, and the projected x of a plan
+       point is `(BW/2)(1 + tX/tY)` - monotone in tX and ANTI-monotone in tY, so its extremes over the
+       box are at its FOUR CORNERS. tY is clamped at NEAR because the rasterizer clips there: geometry
+       behind the near plane is not at infinite x, it is not drawn at all. Four divides per BODY draw,
+       nothing per pixel.
+         The interval then answers two questions with ONE expression, at every tYc including <= 0.12:
+       if it misses [0, BW] the draw cannot deliver a pixel, so refuse it (`miss`); and if LESS THAN
+       HALF of it is on the buffer his centre has passed the frame edge and what is left is not a
+       silhouette but a grazing sliver of his own near flank magnified by tXc/tYc^2 per metre of depth,
+       which is the sheet the issue files, so refuse that too (`halfOn`). The second boundary is the
+       shipped one, kept deliberately: for a right-edge overflow it fires at `centre > BW` with the
+       CENTRE riding at the body's own depth - build the centre at the near corner too and a 5 m grunt
+       is refused while three quarters of him is still visible. And the first is a strict narrowing of
+       the box it replaces wherever that box ran, so the pair removes draws and cannot add one; ECS says
+       so in the build rather than in this comment. */
+    {
       const tXc = cam.invDet * (dirY * ex - dirX * ey);
-      const wide = (BH / tYc) * sc * 1.6, sx = (BW * 0.5) * (1 + tXc / tYc);
-      if (sx + wide * 0.5 < 0 || sx - wide * 0.5 > BW) return;
-      /* #983 THE HALF-ON TEST: once LESS THAN HALF of the body's OWN projected x-span is
-         on the buffer, his centre has passed the frame edge and what is left on screen is
-         not a silhouette but a grazing sliver of his near flank. The projected x of one of
-         his vertices moves by hw*tXc/tYc^2 per metre of FRONT-TO-BACK depth, so at that
-         bearing a metre of depth is worth as much lateral travel as a metre of true width;
-         the sliver is therefore a torn sheet magnified out of his own paint, and it is the
-         loudest thing in the frame. Refuse the draw: he leaves the side of the frame.
-         The span is CONSERVATIVE in both terms - half-width 0.51*sc is SPEC.aspect's own
-         ceiling (brute 1.02, js/13_mesh.js:52), depth 0.35*sc is generous against a torso's
-         ~0.25 - and it is HALF-WIDTH-WIDE AT THE NEAR CORNER (tYn) while its CENTRE rides at
-         the body's own depth (tYc). Both choices are load-bearing and the second one is the
-         boundary itself: the drop fires when the on-buffer part falls under half the span,
-         which for a right-edge overflow is `centre > BW`, i.e. the body's TRUE projected
-         centre (BW/2)(1 + tXc/tYc) passing the edge. Build the centre at tYn as well and the
-         condition becomes tXc > tYc - 0.35*sc, which at grunt scale and a 5 m body refuses a
-         draw whose centre is still 0.96 BW into the frame - three quarters of him visible, and
-         he pops out early. A strict narrowing of the box above, so it removes draws and cannot
-         add one. */
-      const hwT = 0.51 * sc * Math.abs(cam.invDet), tYn = Math.max(0.12, tYc - 0.35 * sc);
-      const half = (BW * 0.5) * (hwT / tYn);
-      const xlo = sx - half, xhi = sx + half;
+      const aX = 0.51 * sc * Math.abs(cam.invDet);
+      const tYn = Math.max(NEAR, tYc - 0.35 * sc), tYf = Math.max(tYn, tYc + 0.35 * sc);
+      const kw = BW * 0.5;
+      let xlo = Infinity, xhi = -Infinity;
+      for (let i = 0; i < 4; i++) {
+        const tx = (i & 1 ? aX : -aX), ty = (i & 2 ? tYf : tYn);
+        const px = kw * (1 + (tXc + tx) / ty);
+        if (px < xlo) xlo = px;
+        if (px > xhi) xhi = px;
+      }
+      const miss = !(xhi > 0 && xlo < BW);
       const onPx = Math.min(BW, xhi) - Math.max(0, xlo);
-      const halfOn = onPx > 0 && onPx < 0.5 * (xhi - xlo) && onPx < 0.5 * BW;
-      if (ECS) { ECS.seen++; if (halfOn) ECS.rej++; }        // probe-only: nothing in play reads ECS
-      if (halfOn && ERJ) return;
+      const halfOn = !miss && onPx > 0 && onPx < 0.5 * (xhi - xlo) && onPx < 0.5 * BW;
+      if (ECS) { ECS.seen++; if (miss) ECS.miss++; if (halfOn) ECS.rej++; }   // probe-only: play reads neither
+      if ((miss || halfOn) && ERJ) return;
     }
     /* The pose comes AFTER the cull, for the reason AGENTS.md already states about rigs: work done
        for a body nobody sees is not free. A corpse topples about the contact line its own yaw points

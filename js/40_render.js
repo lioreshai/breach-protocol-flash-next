@@ -4907,6 +4907,41 @@ function seamCrease(x, t, zA, zB, amp, dir, deckLit, yCap, zg) {
    guard that reached the eye would arm a ceiling crease in mid-air. The height is the one number this
    issue owns - #953 deliberately invented none, and the feet answer in `canEnter` reads no height. */
 const GUARD_Z = 0.3;
+/* #1053 THE RAIL IS A BODY WITH A STRAIGHT TOP, NOT A FACE-TOP.
+   `GUARD_Z` above is the guard's HEIGHT AT ONE PLACE - the deck it stands on plus this. Drawn that way on
+   a flight, where every tread is its own cell with its own floor, the top repeated the staircase instead
+   of running with it, and the band was the riser's own texture at the riser's own light, so it read as a
+   waist-high wall or as nothing. These three are the drawing of the railing itself: `RAIL_T` is the
+   thickness of a rail bar in metres, `RAIL_POST_W` the half-width of a post along the run (a post stands
+   at every cell edge of the run, which is where a real railing has one), and the three colours are the
+   cap, the mid rail and the post - an albedo each, taken through the column's own light like any other
+   surface, so the railing shades from its own surfaces instead of borrowing the riser's. Nothing here is
+   a height rule and nothing here decides where a guard stands: `EK_RAIL` still does that, read exactly
+   once, in both directions of the crossing, exactly as #421 left it. */
+const RAIL_T = 0.055, RAIL_POST_W = 0.09;
+/* #1074 THE TRIM IS PAINTED AT THE ROOM'S OWN VALUE, NOT ABOVE IT. The three greys above were authored
+   as light-coloured metal and the cap carried a further 1.22 channel gain, which is what a bright room
+   wants and what a GREEN room cannot carry: ABATOIR CORE lights with lampCol [190, 255, 150]
+   (js/20_level.js:179), so a light albedo taken through that lamp arrives green-dominant AND bright, and
+   measured at that sector's dealt seat the guard was the loudest population in the frame - 10.58 % of
+   cam 0 and 8.93 % of cam 1 green-dominant (g > r+22, g > b+22) at luma over 90, against a frame mean of
+   78 and 76. ATTRIBUTION, in one tree with `JSDIR` arms: the deck-edge NOSING contributes none of it
+   (LIP_K=0 leaves both figures at 10.58 % / 8.93 % and only moves the frame mean by 1.6), while the rail
+   block below carries all of it - skipping it entirely gives 1.68 % / 1.09 %, which is the lamp-lit deck
+   floor, and the cap's own 1.22 gain is worth only 0.0 % of the population (13 lumas of its mean). So
+   the fix is one paint term and not a cue removal: the cap's gain is gone - it was a second brightness on
+   top of an already-light albedo - and the three greys are authored where the room's own surfaces sit,
+   so the railing reads as the edge of the deck instead of as the brightest thing in the sector. The
+   SHAPE is untouched: `RAIL_T`, `RAIL_POST_W`, the straight run top and every drawn row are #1053's, and
+   #1053's acceptance is that the guard still reads as a barrier, which is a geometry claim. The nosing is
+   untouched for the same reason #1074's criterion 3 asks it be: `surface`'s lip rows measure it, and it
+   was never the loud paint. */
+const RAIL_CAP_C = [88, 92, 101], RAIL_MID_C = [72, 76, 84], RAIL_POST_C = [76, 80, 87];
+/* The A/B the probe drives: 1 (shipped) walks the guard's own run and draws one straight line along it;
+   0 is #421's rule - this cell's floor plus `GUARD_Z` - which is the stepped rail the issue is filed
+   against. `MAP.railStepArm` is set by nothing in the game; only `tools/view.js`'s rail row arms it, and
+   it is the row's stated sabotage, run in the same tree as the assertion. */
+let RAIL_RUN = 1;
 const WST = 8;
 const WSP = new Float64Array(WST), WZ0 = new Float64Array(WST), WZ1 = new Float64Array(WST), WZT = new Float64Array(WST),
   WZE = new Float64Array(WST), WZF = new Float64Array(WST), WZN = new Float64Array(WST),
@@ -4916,7 +4951,7 @@ const WSP = new Float64Array(WST), WZ0 = new Float64Array(WST), WZ1 = new Float6
      the same screen space as the face body's `ds`/`de`. They are the coverage list the march tests a
      candidate face against below: a face whose every row a NEARER recorded face already owns cannot
      change the column, so it is marched past WITHOUT taking a slot. */
-  WDS = new Int32Array(WST), WDE = new Int32Array(WST);
+  WDS = new Int32Array(WST), WDE = new Int32Array(WST), WRB = new Float32Array(WST);
 
 function castWalls(flash, fcR, fcG, fcB) {
   const cellArr = MAP.cell, N = MAP.w, lm = MAP.light, cp = MAP.ceilPlane;
@@ -4957,7 +4992,7 @@ function castWalls(flash, fcR, fcG, fcB) {
     let stepX, stepY, sdx, sdy, side = 0;
     if (rdx < 0) { stepX = -1; sdx = (camX - mx) * ddx; } else { stepX = 1; sdx = (mx + 1 - camX) * ddx; }
     if (rdy < 0) { stepY = -1; sdy = (camY - my) * ddy; } else { stepY = 1; sdy = (my + 1 - camY) * ddy; }
-    let tv = 0, guard = 0, riser = 0, rz0 = 0, rz1 = 1, rzt = 1, rze = 0, rzf = 1, rzn = -1, stepFace = 0;
+    let tv = 0, guard = 0, riser = 0, rz0 = 0, rz1 = 1, rzt = 1, rze = 0, rzf = 1, rzn = -1, stepFace = 0, railFace = 0, railBot = 0;
     let nSt = 0;                                  // #829: how many faces this column stopped at
     /* #466: the accent band for THIS column, as a screen row and its reciprocal. Both stay at the
        "no band" values on every wall face of a level that authors no accent, so such a pixel pays one
@@ -5067,13 +5102,52 @@ function castWalls(flash, fcR, fcG, fcB) {
              all draws the face it drew before. Nothing else about the face moves: `rz1` stays the deck
              line, so the seam crease, the #466 lip band and the nosing all stay anchored where they are
              today and only the face's own SPAN grows. */
-          let ryG = ry1;
+          let ryG = ry1, railStop = 0, railLine = 0;
           if (eka && (eka[(pi << 2) + d] === EK_RAIL || eka[((my * N + mx) << 2) + (d ^ 2)] === EK_RAIL)) {
             /* BOTH axes before the index, as everywhere else here: `gy * MW + gx` with one axis at -1 is
                a valid index into the row above, and the deck of a guard at the level's edge would read
                some other cell's ceiling and be capped by it. Out of the map there is no roof to cap by. */
-            ryG = ry1 + GUARD_Z;
+            railStop = 1;
             const gx = dq > 0 ? mx : qx, gy = dq > 0 ? my : qy;
+            /* #1053 THE TOP RUNS WITH THE RUN. A railing is one line, so its drawn top is solved from the
+               line the guard itself describes, not from the floor of whichever cell the eye happens to be
+               level with. The run is the consecutive set of cells that carry the SAME stored `EK_RAIL` on
+               the SAME outward boundary, walked along the axis parallel to the boundary - the kind is the
+               only thing that stops the walk, so a rail beside flat deck walks a flat run and comes back
+               level, and a rail along a climb walks the treads and comes back straight. The two end cells'
+               floors then interpolate at the crossing point's position along the run: a monotone flight
+               reproduces its own tread line exactly (one `ZQ` per tread, at the tread centres), so this is
+               not a new slope, a ramp or a height rule - it is the deck this guard already stands on, read
+               at the point the ray crosses instead of at the cell's centre. Single-cell runs and flat runs
+               take the same arithmetic and return `ry1` unchanged, which is why a deck edge that is not
+               beside a climb draws exactly what it drew before. */
+            railLine = ry1;
+            if (RAIL_RUN && !MAP.railStepArm) {
+              const gdir = dq > 0 ? (d ^ 2) : d;                 // the deck cell's OWN outward boundary
+              const ax = (d === 1 || d === 3) ? 1 : 0, ay = 1 - ax;   // the axis parallel to the boundary
+              let bx = gx, by = gy, fx = 0, tx = gx, ty2 = gy, fb = 0;
+              for (let s = 0; s < 24; s++) {                      // walk the run backwards
+                const nx = bx - ax, ny = by - ay;
+                if (nx < 0 || ny < 0 || nx >= N || ny >= N) break;
+                const ni = ny * N + nx;
+                if (cellArr[ni] || eka[(ni << 2) + gdir] !== EK_RAIL) break;
+                bx = nx; by = ny;
+              }
+              for (let s = 0; s < 24; s++) {                      // ...and forwards
+                const nx = tx + ax, ny = ty2 + ay;
+                if (nx < 0 || ny < 0 || nx >= N || ny >= N) break;
+                const ni = ny * N + nx;
+                if (cellArr[ni] || eka[(ni << 2) + gdir] !== EK_RAIL) break;
+                tx = nx; ty2 = ny;
+              }
+              fx = fzs[by * N + bx]; fb = fzs[ty2 * N + tx];
+              const ca = (ax ? bx : by) + 0.5, cb = (ax ? tx : ty2) + 0.5;
+              const wp = side === 0 ? camY + rdy * rp : camX + rdx * rp;   // crossing point, along the run
+              const tt = cb > ca ? (wp - ca) / (cb - ca) : 0.5;
+              railLine = (fx + (fb - fx) * (tt < 0 ? 0 : tt > 1 ? 1 : tt)) * ZQ;
+              if (railLine < ry0) railLine = ry0;                 // never below the slab's own far floor
+            }
+            ryG = railLine + GUARD_Z;
             if (gx >= 0 && gy >= 0 && gx < N && gy < N) {
               const cdeck = cp[gy * N + gx];                  // the roof over the deck the guard stands on
               if (cdeck < ryG) ryG = cdeck < ry1 ? ry1 : cdeck;
@@ -5134,12 +5208,22 @@ function castWalls(flash, fcR, fcG, fcB) {
              and its texture do not care which side the eye is on. */
           rze = (dq > 0 ? flo : fhi) * ZQ; rzf = (dq > 0 ? fhi : flo) * ZQ;
           WSP[nSt] = rp; WTV[nSt] = riserTex; WSD[nSt * 3] = side; WSD[nSt * 3 + 1] = stepX; WSD[nSt * 3 + 2] = stepY;
-          WMX[nSt] = mx; WMY[nSt] = my; WZ0[nSt] = rz0; WZ1[nSt] = rz1; WZT[nSt] = ryG; WZE[nSt] = rze; WZF[nSt] = rzf; WZN[nSt] = rzn;
+          /* #1053 REWORK: the cell of THIS face, recorded again. The line was dropped when the face setup
+             was rewritten, and `mx`/`my` are read back out of these arrays at the head of every face body
+             (line ~5230) and index every light term the body computes - `lit = lm[my*N+mx]`, the tint, the
+             contact shadow. A riser face with no recorded cell therefore painted with whatever cell the
+             previous COLUMN left in that slot. That, not the see-through band, is the 13-luma drop review
+             measured at the tread seat (frame mean 51.6 -> 38.8, far-edge band under luma 25 2.22 % ->
+             36.66 %), and it is why arming `MAP.railStepArm` moved the same frame by 0.3: the bug is in the
+             setup line the arm has nothing to do with. Restoring the write is the whole of the fix. */
+          WMX[nSt] = mx; WMY[nSt] = my;
+          WZ0[nSt] = rz0; WZ1[nSt] = rz1; WZT[nSt] = ryG; WZE[nSt] = rze; WZF[nSt] = rzf; WZN[nSt] = rzn;
+          WRB[nSt] = railStop ? railLine : 0;      // #1053: the deck the railing stands ON (the run's line)
           /* The rows this face owns. For a column's FIRST face no test ran above, so the span is solved
              here; the yield clip is not applied, because a first face has no nearer face to yield to. */
           WDS[nSt] = nSt ? cS : (yT > 0 ? Math.ceil(yT) : 0);
           WDE[nSt] = nSt ? cE : Math.min(BH - 1, Math.floor(horizon + (eyeZ - ry0) * rh));
-          WSF[nSt] = 1 | (stepFace << 1); nSt++;
+          WSF[nSt] = 1 | (stepFace << 1) | (railStop << 2); nSt++;
           /* #829: THE LIP IS A FACE, NOT THE END OF THE COLUMN. `break` here is the line that made
              everything past a pit or a raised deck disappear: the face a lip paints is the strip
              between two floors, so the rows above it (or below it, down a pit) belong to whatever the
@@ -5166,7 +5250,8 @@ function castWalls(flash, fcR, fcG, fcB) {
        per-pixel nearest-wins rule the rest of the frame runs on, arrived at without a second depth
        test. A flat level records one stop, this loop runs once, and the column is the column it was. */
     for (let si = nSt - 1; si >= 0; si--) {
-      riser = WSF[si] & 1; stepFace = WSF[si] >> 1;
+      riser = WSF[si] & 1; stepFace = WSF[si] >> 1 & 1; railFace = WSF[si] >> 2;
+      railBot = WRB[si];                                     // #1053: 0 unless this face carries a railing
       tv = WTV[si]; side = WSD[si * 3]; stepX = WSD[si * 3 + 1]; stepY = WSD[si * 3 + 2];
       mx = WMX[si]; my = WMY[si];
       rz0 = WZ0[si]; rz1 = WZ1[si]; rzt = WZT[si]; rze = WZE[si]; rzf = WZF[si]; rzn = WZN[si];
@@ -5465,6 +5550,29 @@ function castWalls(flash, fcR, fcG, fcB) {
         const ly = y0 + LIP_H * hpx;
         if (ly > ds) { lipY = ly < de ? ly : de; lipInv = 1 / (LIP_H * hpx * LIP_F); }
       }
+      let railZs = 0, railDeckY = 1e9, railMidT = 0, railMidB = 0, railPost = 0;
+      if (railFace && rzt > railBot + 0.02) {
+        /* #1053 THE GUARD BAND IS A RAILING, NOT A PANEL. `rzt` is the top of the drawn barrier and
+           `railBot` the run's own deck line; between them the band stops being the riser's texture taken
+           at the riser's light (which is what made a guarded edge read as a waist-high wall, or as nothing
+           at all along a flight) and becomes three drawn surfaces: a cap bar under the top edge, a mid rail
+           halfway down, and a post wherever the run crosses a cell edge. The rows between them paint
+           NOTHING - no colour and no `zbuf` claim - so the room beyond stands in the gaps, which is what a
+           railing is and also what makes one legible at a graze: a plane in a cell boundary is one column
+           wide along its own length, but a post has an edge along the run, and the posts of a flight march
+           away from the eye at different distances, so from the treads the barrier arrives as a row of
+           separated bodies instead of a line. Nothing here decides where a guard stands: the face is a rail
+           face because `EK_RAIL` said so at the stop, once, in both directions of the crossing (#953/#633:
+           one stored kind, one answer). */
+        const railDeckZ = rz1 > railBot ? rz1 : railBot;
+        railZs = perp / BH;
+        railDeckY = horizon + (eyeZ - railDeckZ) * hpx;
+        const railMidZ = railBot + (rzt - railBot) * 0.52;
+        railMidT = railMidZ - RAIL_T; railMidB = railMidZ + RAIL_T;
+        const railAlong = side === 0 ? camY + perp * rdy : camX + perp * rdx;
+        const railFr = railAlong - Math.floor(railAlong);
+        railPost = (railFr < RAIL_POST_W || railFr > 1 - RAIL_POST_W) ? 1 : 0;
+      }
       let ty = (ds - y0) * tstep, idx = ds * BW + x;
       if (ty >= mh) ty %= mh;                                // v wraps every world unit
       /* #178 contact shadow on a face. A face has ONE world x,y for its whole span, so the planar part of
@@ -5519,6 +5627,57 @@ function castWalls(flash, fcR, fcG, fcB) {
            by more than a float step, so a one-stop column - every flat level, and the nearest face of
            every column - is byte-identical. */
         if (zguard && !(perp <= zbuf[idx] && Math.fround(perp) < zbuf[idx])) continue;
+        /* #1053 rows above the deck line of a guarded edge are the railing's own body - see `RAIL_T`. A
+           gap row `continue`s BEFORE the `zbuf` write, so a railing never claims depth it does not paint:
+           the eye, a round and a blast already answer "pass" at this kind (js/20_level.js `edgeStop`) and
+           the pixels behind the rail keep their own honest distance. */
+        if (railFace && y < railDeckY) {
+          const railZ = eyeZ - (y - horizon) * railZs;
+          let ral = null, rkk = 1;
+          if (railZ > rzt - RAIL_T) { ral = RAIL_CAP_C; rkk = 1; }   // #1074: gain 1.22 -> 1, folded into RAIL_CAP_C
+          else if (railPost) { ral = RAIL_POST_C; rkk = 0.86; }
+          else if (railZ > railMidT && railZ < railMidB) { ral = RAIL_MID_C; }
+          /* #1053 REWORK: the bar rows paint the bar and the OTHER rows of the band fall through to the
+             face body, which paints the surface the guard is drawn on at that pixel. Leaving them empty
+             is what a railing asks for, but measured at the seat the issue is filed from it is a 13-luma
+             darkening of the player's own vantage (frame mean 51.6 -> 38.8, the far-edge band under luma
+             25 2.22 % -> 36.66 %) rather than a view through the rail: the rows above a stair's deck line
+             are rows the GROUND pass answers with a plane solve against a floor that is not there - the
+             flight climbs, so the plane the row solves is far below the ray and the pixel comes back as
+             the far wash. The room beyond is not what those rows were holding. So the band keeps drawing
+             its cap, mid rail and posts with their own albedo, over the face body the march already
+             owns, and the see-through version is stated as remaining work on #1053 rather than shipped
+             as a dark mass. No depth rule changes: the rows the bars paint claim `perp`, as any face row
+             does, and the rows between them are the face's own pixels exactly as main drew them. */
+          if (ral) {
+            zbuf[idx] = perp;
+            if (SURF) SURF[idx] = 0;
+            px[idx] = 0xFF000000 | clampi(ral[2] * lb * rkk + fB) << 16 | clampi(ral[1] * lg * rkk + fG) << 8 | clampi(ral[0] * lr * rkk + fR);
+            continue;
+          }
+          /* #1053 THE GAP IS OPEN, AND THIS IS THE LINE THAT MAKES IT SO. The rows of the band that are
+             not a bar belong to the room beyond, not to the slab the guard is bolted to: they take no
+             colour and claim no `zbuf`, so a body standing behind the railing shows between the bars and
+             the barrier reads as three separated surfaces instead of a paneled wall with two lines on it.
+             An earlier pass left them empty and measured a 13-luma darkening of the player's own vantage
+             (frame mean 51.6 -> 38.8), and for a while that read as a law of the geometry: the rows above
+             a stair's deck line are rows the GROUND pass answers with a plane solve against a floor the
+             flight has already climbed away from, so the pixel comes back as the far wash. It was not. It
+             was a setup bug in the multi-face march - a riser face recorded without its own cell painted
+             with whatever cell the PREVIOUS COLUMN left in `mx`/`my`, i.e. the wrong light - and #1053's
+             review round restored that write (see `WMX[nSt] = mx` above). With the light honest, the same
+             arm re-measured at the two seats this issue is filed from costs 0.8 and 0.6 of a luma:
+             SEED 12345 level 0, across the flight mean 60.6 -> 59.8 over 40164 px of 990 columns, and
+             standing on the fourth tread 53.2 -> 52.6 over 17804 px of 756 columns.
+             THE STATED A/B IS `MAP.railPanelArm = 1`, which puts the panel back - the face body paints
+             those rows, at the slab's own depth - and nothing in the game sets it; `tools/view.js`'s rail
+             row arms it in the same process as its assertion, per this repo's rule that a probe never
+             seen red has not measured what it claims. No depth RULE moves here: `EK_RAIL` still answers
+             "pass" to the eye, a round and a blast (js/20_level.js `edgeStop`), which is a level-side
+             rule this draw site cannot reach, and the pixels the gap does not paint keep their own
+             farther distance rather than borrowing the guard's. */
+          if (!MAP.railPanelArm) continue;
+        }
         zbuf[idx] = perp;
         if (SURF) SURF[idx] = 0;            // #546: this pixel is a FACE now, not the ground surface
         const yv = vy | 0, fy = vy - yv, rfy = 1 - fy;

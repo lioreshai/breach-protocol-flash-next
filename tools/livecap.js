@@ -857,8 +857,73 @@ function costRoute(o) {
   var st=DEV.state();
   out.name=st.levelName; out.layout=st.layout; out.mode=st.mode; out.p=st.p;
   var x=st.p.x, y=st.p.y, z=st.p.z, dealt=st.p.ang, acc={}, nsp={}, warm={}, posat={};
-  function sample(tag,ang,pitch,n,pos){
-    DEV.cam(x,y,z,ang,pitch);
+  /* IS THERE A DECK OVER THE SEAT AT ALL? The predicate is the BYTE THE UNDERSIDE PASS READS -
+     MAP.ceilSlab[i] & 1 - not a height comparison invented here. js/40_render.js gates the underside on
+     that bit in both copies of the pixel body (js/40_render.js:2406 for the ceiling pass, :3768 for
+     groundPixel), and buildCeilSlab (js/20_level.js) sets it two ways: a floor genuinely over the plane
+     the column draws, OR a floor in the immediately adjacent cell standing over it. An earlier take of
+     this census asked ceilPlane > fz+cz instead, which discards that adjacent-cell case the renderer
+     honours, and concluded "no deck" at every arrival seat on the shipped build while 68/180/105/30
+     columns of the same four maps carry the bit (#1072 review). A census narrower than the pass it
+     describes reports a clean bill because it cannot see its own subject. gx and gy bounds-checked
+     SEPARATELY (AGENTS.md: gy*N+gx with gx === -1 is a valid index into the row above). */
+  out.slab=0; out.slabNear=0; out.slabMap=0; out.zown=0; out.zU=0;
+  if(MAP.ceilSlab){
+    for(var qs=0;qs<MAP.ceilSlab.length;qs++) out.slabMap+=(MAP.ceilSlab[qs]&1);
+    var gxs=Math.floor(x), gys=Math.floor(y);
+    if(gxs>=0&&gys>=0&&gxs<MAP.w&&gys<MAP.w){
+      var oi=gys*MAP.w+gxs;
+      out.slab=MAP.ceilSlab[oi]&1;
+      out.zown=+(ceilAt(x,y)-(MAP.fz[oi]*ZQ+Math.max(ZQ,(MAP.cz?MAP.cz[oi]:2)*ZQ))).toFixed(2);
+      out.zU=+ceilAt(x,y).toFixed(2);
+      for(var qy=gys-6;qy<=gys+6;qy++)for(var qx=gxs-6;qx<=gxs+6;qx++){
+        if(qx<0||qy<0||qx>=MAP.w||qy>=MAP.w)continue;
+        out.slabNear+=(MAP.ceilSlab[qy*MAP.w+qx]&1);
+      }
+    }
+  }
+  /* WHERE THE DECK ENDS OVER THE LENS (#529, and #421 criterion 3 before it). The seat is where the deal
+     parked the player, not where a storey is best seen: a seat standing under a deck that goes on forever
+     holds an underside but shows no edge of one. This is the soffit search from the cap route - same
+     three criteria (a column a body can stand in, its ceiling flagged by the byte above, and one of the
+     four bearings whose run of flagged columns STOPS inside 12 m, so the frame contains where the deck
+     ends) and the same scoring, so the pose this read times and the picture tools/livecap.js soffit
+     writes cannot disagree about where the camera was. */
+  out.deck=null;
+  if(MAP.ceilSlab){var ND=MAP.w,nc=MAP.cell.length,DXd=[1,-1,0,0],DYd=[0,0,1,-1],bd=null;
+    for(var i4=0;i4<nc;i4++){
+      if(!(MAP.ceilSlab[i4]&1))continue;
+      var cx4=i4%ND,cy4=(i4/ND)|0,px4=cx4+0.5,py4=cy4+0.5,dd4=Math.hypot(px4-x,py4-y);
+      if(isSolid(px4,py4)||dd4>24)continue;
+      var zU=ceilAt(px4,py4),dz=zU-(floorAt(px4,py4)+cfg.eye);
+      if(dz<0.2)continue;
+      for(var s4=0;s4<4;s4++){var dx4=DXd[s4],dy4=DYd[s4],de=0,stop=0;
+        for(var t4=0.25;t4<=12;t4+=0.25){
+          var gx=Math.floor(px4+dx4*t4),gy=Math.floor(py4+dy4*t4);
+          if(gx<0||gy<0||gx>=ND||gy>=ND)break;
+          if(MAP.cell[gy*ND+gx])break;                    // a wall ends the view, not the deck
+          if(!(MAP.ceilSlab[gy*ND+gx]&1)){de=t4;stop=1;break;}
+        }
+        if(!stop||de<0.75)continue;
+        var sc=dz*(1/0.75-1/de)-0.004*dd4;
+        if(!bd||sc>bd.sc)bd={x:cx4,y:cy4,dx:dx4,dy:dy4,de:de,zU:zU,dd:dd4,sc:sc};
+      }
+    }
+    if(bd){var pzc=floorAt(bd.x+0.5,bd.y+0.5);
+      out.deck={px:bd.x+0.5,py:bd.y+0.5,pz:pzc,hdg:Math.atan2(bd.dy,bd.dx),
+        pitch:Math.min(0.6*BH,Math.max(0.25*BH,(bd.zU-(pzc+cfg.eye))*BH/Math.max(0.75,bd.de))),
+        zU:+bd.zU.toFixed(2),de:+bd.de.toFixed(2),dd:+bd.dd.toFixed(1),
+        side:bd.dx>0?'+x':bd.dx<0?'-x':bd.dy>0?'+y':'-y',
+        slabAt:MAP.ceilSlab[(Math.floor(bd.y+0.5))*MAP.w+Math.floor(bd.x+0.5)]&1};
+    }
+  }
+  /* pos = where in this round's visit order the sample ran; px/py/pz move the LENs off the seat (the
+     deck pair below is posed where a deck ends overhead, not where the deal parked the body); off=1
+     times the frames with the underside fetch switched off, the shipped build's own A/B back. */
+  var SB0=SLABUND;
+  function sample(tag,ang,pitch,n,pos,px,py,pz,off){
+    if(off)SLABUND=0;
+    DEV.cam(px===undefined?x:px,py===undefined?y:py,pz===undefined?z:pz,ang,pitch);
     var w0=performance.now(); DEV.tick(1);         // the RE-POSE term: what arriving at this view costs
     (warm[tag]=warm[tag]||[]).push(performance.now()-w0);
     DEV.tick(1);                                  // settle, exactly the second half of the old tick(2)
@@ -867,6 +932,7 @@ function costRoute(o) {
     (acc[tag]=acc[tag]||[]).push((performance.now()-t0)/n);
     if(pos!==undefined)(posat[tag]=posat[tag]||[]).push(pos);   // where in this round's visit order it ran
     (nsp[tag]=nsp[tag]||[]).push(DEV.stats().drawCalls);   // sprites actually drawn in that frame
+    if(off)SLABUND=SB0;                             // restored before anything else can read it
   }
   /* A TURN whose PREDECESSOR pose is always a DIFFERENT pose. warm.dealt is not one: in the rotating arm
    * order hold sits immediately before dealt in EVERY round, and hold IS the dealt pose - so the first
@@ -888,11 +954,34 @@ function costRoute(o) {
   }
   function med(a){var s=a.slice().sort(function(p,q){return p-q});var m=s.length>>1;
     return s.length%2?s[m]:0.5*(s[m-1]+s[m]);}
-  var UP=BH*${YAWUP}, arms=[['dealt',dealt,0],['pinned',${PINHEAD},0],['up',dealt,UP],['hold',dealt,0]];
+  /* THE STOREY AT A HEADING THAT IS NOT THE QUESTION (#529 Done-when 2).
+     The up arm tilts the eye at the slab from the DEALT heading, so its ratio against the dealt arm
+     carries two changes at once - the bearing the deal authored, and the pitch. What #529 still owes
+     is the pitch ALONE: one frame containing a storey overhead and one not, at a heading held fixed.
+     upPin is that arm - the pinned literal heading, which every sector takes identically, with the
+     eye on the slab - and its twin is the pinned level arm. Their quotient is the price of a deck
+     over the lens with no bearing in it, and no second js/ tree in it either. The hold arm stays the
+     timer's mirror, so the read checks itself before it prices anything. */
+  var UP=BH*${YAWUP}, arms=[['dealt',dealt,0],['pinned',${PINHEAD},0],['up',dealt,UP],['upPin',${PINHEAD},UP],['hold',dealt,0]];
+  /* THE DECK PAIR (#529's question, posed where its subject actually is). Three arms at ONE pose - the
+     column the search above flagged, facing along the bearing whose run of undersides stops inside 12 m:
+       deckLvl   the eye level at that heading            - the frame without the underside in it
+       deckUp    the SAME position, heading and deal, the eye on the underside - the frame WITH it
+       deckSlab  deckUp's frame with SLABUND=0, the shipped build's own A/B back to the picture before
+                 #421, where a floor over your head wears the level's ceiling sheet. Its quotient is the
+                 underside's own drawing cost, with no geometry, camera or deal in it.
+     All three rotate through the same slots as the seat arms, so they are timed in the same order and
+     the same drift as every other arm in this read. */
+  if(out.deck&&out.deck.slabAt){var D=out.deck;
+    arms.push(['deckLvl',D.hdg,0,D.px,D.py,D.pz]);
+    arms.push(['deckUp',D.hdg,D.pitch,D.px,D.py,D.pz]);
+    arms.push(['deckSlab',D.hdg,D.pitch,D.px,D.py,D.pz,1]);
+  }
   var PARK=dealt+Math.PI/2;     // a quarter turn away: the turn a sweeping player actually makes per frame
   for(var r=0;r<${R};r++){
     turnArm('turn',PARK,dealt,0,${N});
-    for(var k=0;k<4;k++){var a=arms[(k+r)%4]; sample(a[0],a[1],a[2],${N});}
+    for(var k=0;k<arms.length;k++){var a=arms[(k+r)%arms.length];
+      sample(a[0],a[1],a[2],${N},undefined,a[3],a[4],a[5],a[6]);}
   }
   var S=${S}, step=2*Math.PI/S;
   function perm(n,seed){var a=[],i,j,t,s=(seed>>>0)||1;
@@ -1002,10 +1091,18 @@ async function cost(o) {
    * "no switch closes a quarter" could be reported for a run in which NO switch was ever testable.
    * One counter, both gates. (#936 review, the two follow-ups it left open.) */
   let attributed = 0;
+  /* #529: how many sectors the storey pair can actually speak from, and how many of those are over
+   * the 1.5x bar the issue set as reproduce-or-retire. */
+  let deckN = 0, deckOver = 0, armN = 0; const storeyList = [];
   for (const r of rows) {
     if (r.error) { console.log('COST L' + r.level + ' ERROR ' + r.error); continue; }
     const a = r.arms, dealt = r.p.ang, S = r.S || 8;
-    const dms = med(a.dealt), pms = med(a.pinned), ums = med(a.up), hms = med(a.hold);
+    const dms = med(a.dealt), pms = med(a.pinned), ums = med(a.up), hms = med(a.hold), oms = med(a.upPin);
+    /* THE STOREY'S PRICE AT A HELD HEADING (#529): one position, one deal, one heading - the pinned
+     * literal, which is the same number in every sector - and the only difference between the two
+     * arms is whether the frame holds the deck overhead. upR above is the dealt-heading A/B and
+     * carries the bearing in it; this one is the pitch term alone. */
+    const storeyR = oms / Math.max(1e-6, pms);
     const circle = []; for (let k = 0; k < S; k++) circle.push(med(a['c' + k]));
     const differs = Math.abs(Math.atan2(Math.sin(dealt - PINHEAD), Math.cos(dealt - PINHEAD))) > 1e-6;
     const ratio = dms / Math.max(1e-6, pms);
@@ -1078,6 +1175,53 @@ async function cost(o) {
       + cmed.toFixed(2) + ' (' + dearR.toFixed(2) + 'x dear end, ' + cheapR.toFixed(2) + 'x cheap end)  [' +
       r.tier + '/' + r.gfx + ' ' + r.buf.join('x') + ', layout ' + r.layout + ', ' + a.dealt.length + ' round(s), headings visited in a fresh seeded order every round' +
       (Math.abs(idR - 1) <= ID_TOL ? '' : ', IDENTITY DRIFT ' + idR.toFixed(2) + 'x') + ']');
+    /* THE DECK PAIR: one pose the census flagged, three arms, two quotients.
+       pitchR  = deckUp / deckLvl   the same lens, heading and deal, the eye on the underside or level.
+       fetchR  = deckUp / deckSlab  the identical frame with the underside fetch on and off (#421's own
+                                   A/B), so this one carries NOTHING but drawing the deck overhead.
+       The pair is only a storey read when the column under the lens has the underside bit set - which
+       the search guarantees out of the box, and which is re-read off MAP.ceilSlab after the pose, so a
+       pose that walked off the deck (DEV.cam snaps a solid target to the nearest open cell) is caught. */
+    const dLms = m2(a.deckLvl), dUms = m2(a.deckUp), dSms = m2(a.deckSlab);
+    const deckRan = !!(a.deckUp && a.deckUp.length && a.deckLvl && a.deckLvl.length);
+    const pitchR = dUms / Math.max(1e-6, dLms), fetchR = dUms / Math.max(1e-6, dSms);
+    const deckOn = deckRan && !!r.deck && !!r.deck.slabAt;
+    if (a.upPin && a.upPin.length) armN++;
+    if (deckOn) { deckN++; if (Math.max(pitchR, fetchR) >= STOREY_BAR) deckOver++; }
+    storeyList.push('L' + r.level + ' ' + (deckOn
+      ? pitchR.toFixed(2) + 'x pitched up / ' + fetchR.toFixed(2) + 'x fetch'
+      : (deckRan ? 'POSED OFF DECK - EXCLUDED' : 'no deck edge found')));
+    console.log('COST L' + r.level + '   DECK CENSUS (#529, keyed on MAP.ceilSlab bit 0, the byte the '
+      + 'underside pass reads at js/40_render.js:2406 and :3768): the seat\'s own column '
+      + (r.slab ? 'CARRIES a deck (drawn ceiling ' + r.zU + ' m, ' + r.zown
+        + ' m above its own fz+cz clearance)' : 'carries no deck (' + r.zU + ' m drawn, ' + r.zown
+        + ' m of clearance above the floor)') + '; ' + r.slabNear + ' flagged column(s) in the 13x13 '
+      + 'around it, ' + r.slabMap + ' on the whole grid. '
+      + (r.deck ? 'Pose the pair is timed at: ' + r.deck.px.toFixed(2) + ',' + r.deck.py.toFixed(2)
+        + ' facing ' + r.deck.side + ', underside at z ' + r.deck.zU + ' m, its edge at ' + r.deck.de
+        + ' m, ' + r.deck.dd + ' m from the seat, bit at that column = ' + r.deck.slabAt + '.'
+        : 'NO COLUMN IN RANGE offers a flagged cell whose underside stops inside 12 m, so this sector '
+          + 'cannot price a storey and is named as excluded in the verdict.'));
+    console.log('COST L' + r.level + '   STOREY AT A HELD HEADING (#529): at the seat, level at the pinned '
+      + 'heading ' + PINHEAD.toFixed(3) + ' rad ' + pms.toFixed(2) + ' ms/frame, the same seat turned up '
+      + 'at what is over it ' + oms.toFixed(2) + ', ' + storeyR.toFixed(2) + 'x. At the deck pose: eye '
+      + 'level ' + dLms.toFixed(2) + ', eye on the underside ' + dUms.toFixed(2) + ' - ' + pitchR.toFixed(2)
+      + 'x for the pitch alone with a deck overhead - and the SAME frame with SLABUND=0 '
+      + (isFinite(dSms) ? dSms.toFixed(2) : 'not timed') + ', ' + fetchR.toFixed(2)
+      + 'x for the underside\'s own fetch. The bar is ' + STOREY_BAR.toFixed(2) + 'x.'
+      /* A fetch A/B whose two arms differ by ONE BYTE and disagree by more than the timer's own tolerance
+         is a term, not a price: it says the shipped underside pass and the pre-#421 ceiling sheet are not
+         the same amount of work, which #421 never measured either way. Quote it as a term and keep the
+         verdict on the bar; do not retire a cost on it. */
+      + (deckOn && (fetchR < 1 - ID_TOL || fetchR > 1 + ID_TOL)
+        ? ' THE ONE-BYTE FETCH A/B MOVED THE FRAME ' + fetchR.toFixed(2) + 'x, far outside the '
+          + ID_TOL.toFixed(2) + 'x this run times one pose twice: the underside fetch and the ceiling sheet '
+          + 'it replaces are NOT the same amount of work, and which of them is the dearer one is the next '
+          + 'thing to attribute - until then it is a term this row reports and does not price.'
+        : '') + (deckOn && pitchR < 1 - ID_TOL
+        ? ' The pitched-up frame read CHEAPER than the level frame at the same pose (' + pitchR.toFixed(2)
+          + 'x): under a deck, looking up lands on a flat far wash instead of floor and riser, so this '
+          + 'sector reports no storey cost at all and no reason to go looking for one.' : ''));
     console.log('COST L' + r.level + '   THE TURN ITSELF: the first frame after a re-pose costs ' + turnMs.toFixed(2)
       + ' ms/frame against ' + steadyMs.toFixed(2) + ' for the frames that follow it (' + allW.length
       + ' re-pose frames timed beside ' + allS.length + ' held ones), ' + turnR.toFixed(2)
@@ -1240,6 +1384,37 @@ async function cost(o) {
     'x that would put a player-visible swing behind the harness ratio (tools/view.js `seat price`). ' +
     (swung ? 'The swing reaches the frame.' : 'The swing does not reach the frame: the harness prices a ' +
       'buffer, the player gets this.'));
+  /* #529's own verdict on the one question that issue still owns: does a frame that CONTAINS a storey
+   * overhead cost more than the same frame that does not? It is now taken at a pose the RENDERER's own
+   * census picked - a column whose MAP.ceilSlab bit 0 is set, facing along the bearing where that flagged
+   * region stops inside 12 m, so the frame holds an underside AND the edge where it ends. The first take
+   * of this row posed it at the arrival seat and keyed its census on a height comparison of its own
+   * (ceilPlane over fz+cz), which discards the adjacent-cell rule buildCeilSlab honours: it printed "no
+   * deck" at four seats whose maps carry 68/180/105/30 flagged columns and retired a cost it had never
+   * looked at (#1072 review). Two quotients per sector now: the pitch alone at a column under a deck, and
+   * the underside fetch alone (SLABUND=1 against SLABUND=0, one load, one frame). A sector with no flagged
+   * column in range is EXCLUDED and named - that pair would price a plain ceiling and call it a storey
+   * (AGENTS.md: vacuity is a FAILURE, not a debt). */
+  if (!armN)
+    console.log('STOREY PRICE no sector timed the turned-up arm at all, so nothing was priced - FAILURE, '
+      + 'not a clean bill.');
+  else if (!deckN)
+    console.log('STOREY PRICE ' + deckN + ' of ' + armN + ' sector(s) offered a column the RENDERER flags '
+      + 'as having a floor over its head with that region ending inside 12 m (' + storeyList.join(' ')
+      + '), so no frame in this run held an underside at all and nothing was priced. That is a FAILURE of '
+      + 'the census, not a clean bill: go and look at the MAP.ceilSlab map before believing it.');
+  else if (deckOver)
+    console.log('STOREY PRICE ' + deckOver + ' of ' + deckN + ' sector(s) posed UNDER a flagged deck read '
+      + STOREY_BAR.toFixed(2) + 'x or worse against the SAME frame without it (' + storeyList.join(' ')
+      + ') - REPRODUCE: a deck overhead is dear at a held camera, and #529\'s cost branch is a player fact.');
+  else
+    console.log('STOREY PRICE every one of the ' + deckN + ' sector(s) posed where MAP.ceilSlab flags a '
+      + 'floor over the lens read under ' + STOREY_BAR.toFixed(2) + 'x against the same frame level and '
+      + 'against the same frame with the underside fetch off (' + storeyList.join(' ')
+      + '), every one with its own seat pose timed twice inside ' + ID_TOL.toFixed(2) + 'x. RETIRE: at a '
+      + 'held camera the frame that holds a storey costs what the frame without it costs, and the ~2x the '
+      + 'node harness reports lives in that harness\'s buffer. This is the row a later change can fail.');
+  if (deckOver) process.exitCode = 1;
   const S0 = (rows.find(r => !r.error) || { S: 8 }).S;
   /* Was `ab.length` read here, a const declared INSIDE the per-sector loop: on any sweep that was not
    * flat the closing verdict row threw `ReferenceError: ab is not defined` and livecap cost exited 1
@@ -1602,6 +1777,10 @@ async function cap(o) {
  * is measurably worse than the heading the seats used to use, and a change that flattens it is worth
  * making. Under it, the ~2x the harness reports lives in the harness. */
 const LIVE_SWING = +(process.env.LIVE_SWING || 1.40);
+/* The reproduce-or-retire bar for the storey's own price, taken from #529's acceptance rather than
+ * fitted: at or over 1.5x a frame that contains a deck overhead is measurably dearer than the same
+ * frame at the same heading that does not, and the issue says that funds the cost branch. */
+const STOREY_BAR = +(process.env.STOREY_BAR || 1.50);
 const PINHEAD = 0.6;                        // the pre-#421 literal, and view.js's VMHEAD
 const YAWUP = 0.25;                         // P.pitch as a fraction of BH: the eye on the slab overhead
 
