@@ -397,7 +397,8 @@ const BODY_BACK = 1.75;                  // metres: a body's own silhouette plus
    every lamp is pushed at. It is a footprint, not a new band: a post grazing a body's edge is not this
    defect, a shade sitting across him is. */
 const LAMP_W = 0.17 * 0.95;              // metres: the lit shade's own half-width, js/13_mesh.js lamp() x scale
-let PROPSIGHT = { loud: 0, occl: 0, moved: 0, stuck: 0, quiet: 0, band: 0, cross: 0, stuckAt: [], seat: [0, 0, 0], log: [] };   // read by `view.js props`; nothing renders it
+let PROPSIGHT = { loud: 0, occl: 0, moved: 0, stuck: 0, quiet: 0, band: 0, cross: 0, stuckAt: [], seat: [0, 0, 0], log: [],
+  lamp: 0, lampBand: 0, lampOpen: 0, lampBody: 0, lampAuth: 0, lampDeck: 0, lampAt: [], lampFound: 0, lampMoved: 0, lampStuck: 0, lampStuckAt: [] };   // read by `view.js props`; nothing renders it
 /* #834 REWORK (PR #852 review): the counters for the SECOND corridor the stair walk can drop a footprint
    into - the arrival sight line. `view.js vert` reads these; nothing renders them. */
 let PROPSOFF = { cand: 0, moved: 0, stuck: 0, at: [] };
@@ -5335,7 +5336,7 @@ function rankLoudProps(sx, sy, ang) {
      heading the census names in its A/B command, and `log` carries each move's from/to cell. No draw,
      no pixel: this is a counter with a name attached. */
   PROPSIGHT = { loud: 0, occl: 0, moved: 0, stuck: 0, quiet: 0, band: 0, cross: 0, plane: 0, slab: 0, body: 0, bodyAt: [], stuckAt: [], seat: [sx, sy, ang], log: [],
-    lamp: 0, lampBand: 0, lampOpen: 0, lampBody: 0, lampAuth: 0, lampDeck: 0, lampAt: [],
+    lamp: 0, lampBand: 0, lampOpen: 0, lampBody: 0, lampAuth: 0, lampDeck: 0, lampAt: [], lampFound: 0, lampMoved: 0, lampStuck: 0, lampStuckAt: [],
     up: 0, upFix: 0, upAt: [], upEdge: 0 };
   if (!propSightEnabled) return;
   const N = MW;
@@ -5473,12 +5474,86 @@ function rankLoudProps(sx, sy, ang) {
     p.x = nx + 0.5; p.y = ny + 0.5; p.z = floorAt(p.x, p.y); p.yaw = propYaw(p.x, p.y);
     PROPSIGHT.moved++;
   }
+  /* #1077 THE CORRIDOR RULE, ASKED OF A LAMP. The census below is the population; this is the answer to
+     it, added after the census landed (PR #1082) and measured there at 0.84 in-band lamps a deal and
+     0.36 with open deck behind. The test is `rankLoudProps`'s OWN four, re-run on the one prop kind the
+     `loud` list omits - `SIGHT_NEAR..SIGHT_FAR` metres out, inside `SIGHT_BAND` of the dealt bearing, on
+     the seat's own floor plane, and actually drawn from the eye by `seenFromSeat` - plus the openness
+     clause that makes an occluder an occluder (`openPast >= SIGHT_OPEN`), or a dealt body standing across
+     the shade right now. A fixture against a wall is a detail on a surface and is left alone, exactly as
+     a crate against a wall is left alone.
+     WHERE IT GOES, and this is the one place a lamp is not a crate: the destination must clear the band
+     by the WIDTH OF ITS OWN SHADE, not merely put the fixture's centre point outside it. A post is thin
+     (LAMP_W, the shade's half-width off js/13_mesh.js `lamp`), so at 8 m the 20 deg band is ~2.9 m wide
+     and a lamp parked one cell off the centre line still has half its shade in the frame's middle; the
+     margin is `atan(LAMP_W / dd)`, which is a footprint read off the mesh, not a new band constant. The
+     walk, the reachability BFS, the same-deck test and left-first ordering are the crate walk's, reused
+     unchanged - and as in `PROPSOFF` (#834's rework) THE LIGHT IS NOT TOUCHED: the source stands at the
+     cell the draw picked, so this moves a post and its shade and cannot relight, dim or re-rank anything,
+     which is what `alt`'s coverage rows and `cull`'s lamp core census are there to prove.
+     TWO KINDS ARE EXCLUDED, and both are named in the census rather than squeezed: an authored plan mark
+     (`plan`) stands where the plan says (#951's ruling), and an overlook deck body (`ovl`) IS its own
+     light's fixture, so moving it would move the lamp away from the source #353 pinned it to. A dealt
+     fixture with nowhere legal to go is COUNTED (`lampStuck`, printed by name in `view.js props`) and
+     left where it is: it is not demoted, because the quiet rank is hazard paint and a lamp wears none,
+     and it is not pushed into a cell the rule cannot vouch for. No draw and no dice anywhere here, so the
+     deal downstream is the deal main dealt. */
+  if (propSightEnabled) {
+    for (const p of PROPS) {
+      if (p.kind !== 'lamp' || p.plan || p.ovl) continue;
+      const dx = p.x - sx, dy = p.y - sy, d = Math.hypot(dx, dy);
+      if (d < SIGHT_NEAR || d > SIGHT_FAR) continue;
+      let da = Math.atan2(dy, dx) - ang;
+      while (da > Math.PI) da -= TAU; while (da < -Math.PI) da += TAU;
+      if (Math.abs(da) > SIGHT_BAND) continue;
+      if (MAP.fz[(p.y | 0) * N + (p.x | 0)] !== fzSeat) continue;      // another storey: out of this frame
+      const ux = dx / d, uy = dy / d;
+      if (!seenFromSeat(sx, sy, p.z + 2 * cfg.eye, d, ux, uy)) continue;
+      let wants = openPast(sx, sy, ux, uy, d) >= SIGHT_OPEN;           // open deck behind: a body reads on it
+      for (const e of ENEMIES) {
+        if (wants) break;
+        const bd = Math.hypot(e.x - sx, e.y - sy);
+        if (bd <= d || bd > SIGHT_FAR) continue;
+        if (MAP.fz[(e.y | 0) * N + (e.x | 0)] !== fzSeat) continue;
+        if (Math.abs((e.x - p.x) * -uy + (e.y - p.y) * ux) < LAMP_W) wants = true;
+      }
+      if (!wants) continue;
+      PROPSIGHT.lampFound++;
+      let nx = -1, ny = -1;
+      for (let step = 1; step <= SIGHT_REACH && nx < 0; step++) {
+        for (let side = 0; side < 2 && nx < 0; side++) {
+          const sgn = side ? 1 : -1;
+          const qx = p.x - uy * sgn * step, qy = p.y + ux * sgn * step;
+          const gx = qx | 0, gy = qy | 0, i = gy * N + gx;
+          if (gx < 1 || gy < 1 || gx >= N - 1 || gy >= N - 1) continue;
+          if (MAP.cell[i] || reach[i] < 0 || occupied(i, p)) continue;
+          const ddx = gx + 0.5 - sx, ddy = gy + 0.5 - sy, dd = Math.hypot(ddx, ddy);
+          if (dd < SIGHT_NEAR) continue;
+          let b = Math.atan2(ddy, ddx) - ang;
+          while (b > Math.PI) b -= TAU; while (b < -Math.PI) b += TAU;
+          // the SHADE clear of the band, not its centre: the lamp-sized half of this rule
+          if (dd <= SIGHT_FAR && Math.abs(b) <= SIGHT_BAND + Math.atan(LAMP_W / Math.max(dd, 0.5))) continue;
+          if (isSolid(gx + 0.5, gy + 0.5)) continue;
+          if (MAP.fz[i] !== fzSeat) continue;                          // same deck: #695 item 1, reused
+          nx = gx; ny = gy;
+        }
+      }
+      if (nx < 0) {
+        PROPSIGHT.lampStuck++;
+        if (PROPSIGHT.lampStuckAt.length < 4) PROPSIGHT.lampStuckAt.push([(p.x | 0) + 0.5, (p.y | 0) + 0.5, +d.toFixed(1)]);
+        continue;                                                     // counted, not squeezed
+      }
+      PROPSIGHT.log.push([p.x, p.y, nx + 0.5, ny + 0.5, p.kind, PROPS.indexOf(p)]);
+      p.x = nx + 0.5; p.y = ny + 0.5; p.z = floorAt(p.x, p.y); p.yaw = propYaw(p.x, p.y);
+      PROPSIGHT.lampMoved++;
+    }
+  }
   /* #1077 THE COUNT THAT WAS NEVER TAKEN, read at the same seat and with the same four tests the crate
      and barrel rule uses - distance, the centre band, the seat's own deck plane, and seen from the eye -
      so the number it prints is the same quantity the corridor rule polices, just of the prop kind the
-     list omits. Nothing here writes a position: no move, no rank, no draw, no dice. A deal with a lamp
-     in the band is byte-identical to the deal main built, and `flatparity`'s bytes are the proof of
-     that, which is why this row can be landed before the move rule is decided. */
+     list omits. It now runs AFTER the lamp walk above, so what it prints is the frame the player is
+     actually dealt: `in-band` is the residual, and the walk's own spend is `found / moved / stuck`.
+     The census itself writes no position: no rank, no draw, no dice. */
   if (propSightEnabled) {
     for (const p of PROPS) {
       if (p.kind !== 'lamp') continue;
