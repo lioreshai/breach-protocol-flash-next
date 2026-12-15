@@ -101,6 +101,13 @@ jobs:
           assert re.search(r'!\[[^\]]*\]\([^)]*docs/screens/[^)]*\.png[^)]*\)', Path('README.md').read_text()), 'README must embed deployed screenshots'
           PY_CHECK
 
+      - name: Docs stay within budget
+        # Nine files used to carry the same rules two and three times, and each copy drifted on its own: a
+        # probe loop documented as eight modes that run nine, a label set triage.yml says it never applies,
+        # an "open risk" linkedClimb had already fixed, two values for one median. So the size is a gate
+        # rather than an intention - node tools/docs.js prints the budget it checks itself against.
+        run: node tools/docs.js
+
       - name: Must stay dependency-free
         run: |
           set -euo pipefail

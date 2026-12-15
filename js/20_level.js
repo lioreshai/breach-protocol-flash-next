@@ -6687,7 +6687,7 @@ function genLevel(li) {
        ways in one tree). It draws no RNG and guards nothing else, so with it true - the shipped case -
        the deal is the deal it was. */
     if (pierEnabled())
-    { let levelWall = 0;                             // one solid doorway-wall per generated sector (#631)
+    { let levelWall = 0, wakeWall = 0;               // one solid doorway-wall per generated sector (#631)
     doorWalls = [];                                  // #631: this sector runs the pass, so it has a census
     /* #631 WHY NOTHING WAS ACCEPTED. Every rejection below is counted by name, so a sector that deals no wall
        can SAY why instead of just being silent, which is what `fixtures` needs now that a short jamb is a
@@ -6975,6 +6975,101 @@ function genLevel(li) {
         }
         placed += put.length; gotWall++;
         if (doorWalls) doorWalls.push({ room: ri, x: r.x, y: r.y, w: r.w, h: r.h, alongX: alongX ? 1 : 0, pos: pos, gap: gap, cells: put.length, full: line.full });
+        return 1;
+      };
+      /* THE WALL YOU WALK UP TO AND THROUGH (#631, pm's decision of 2026-12-12).
+         The two members above break a room from the INSIDE: a rank of piers, or a one-quantum tread, or a
+         solid line with a gap in it, all standing within the room's own rect. In the room you wake IN the
+         solid member is refused - it measured past the spawn exposure band at every depth and cladding tried
+         (#644, #505) - and what the dealt frame shows instead is the room's own enclosing boundary with a
+         cell of open floor in it where a link was cut. That opening IS the way onward, and it carries no
+         edge: with nothing standing on either side of it the eye reads a wider room, not a doorway, and the
+         first thing a player learns about a sector is that it is one open plan (#631's opening paragraph).
+
+         So this member adds the edge and takes nothing away. Walk the dealt view out of the wake room: the
+         FIRST cell beyond `SPAWN_CLEAR` (js/20_level.js:337) that lies outside the room's own rect sits on
+         that rect's enclosing line, and if the view reaches it through air, that cell is the way out. Leave
+         it open, and stand wall along that same line until TWO cells of it carry on each side of the opening
+         - cells already solid count, air cells are spent only where the wall may spend them - then dress the
+         two jambs with the shipping `frameGap` mount geometry so the pair reads as a doorway and not as two
+         piers. Three things it refuses rather than does: a view that stops on a face BEFORE the boundary is
+         the room's own interior structure (ABATOIR CORE's 3.58 m) and that sector is out by the rule, not by
+         exception; an opening with no reachable air on the far side is a niche, not a way onward; and the
+         keep-out is read off EVERY cell it writes, not off the opening alone, because a jamb one cell along
+         the line can stand in the spawn disc while the opening itself does not. The stranding proof is the
+         one a solid member needs and a pier does not - `bfsReach` from the seat before and after, rewound
+         whole if any reachable open cell goes dark - because the enclosing line is where a LINK is cut, and
+         sealing one is a navigation defect, not a look.
+
+         It draws no RNG, so no roll, prop, lamp, light, enemy or seat moves. It runs in the wake room, once
+         per generated sector; every other room, and every sector whose crossing is already wall or already
+         carries wall past the opening, keeps main's grid cell for cell. */
+      const boundaryDoor = (r) => {
+        const vx = Math.cos(seatAng), vy = Math.sin(seatAng);
+        let bx = -1, by = -1;
+        for (let d = SPAWN_CLEAR; d <= SEAT_LOOK; d += 0.25) {
+          const cx = Math.floor(P.x + vx * d), cy = Math.floor(P.y + vy * d);
+          if (cx < 1 || cy < 1 || cx >= N - 1 || cy >= N - 1) break;
+          if (cell[cy * N + cx]) break;                     // interior structure owns this view: no crossing
+          if (cx >= r.x && cx < r.x + r.w && cy >= r.y && cy < r.y + r.h) continue;
+          bx = cx; by = cy; break;                          // the first cell outside the room: its own line
+        }
+        if (bx < 0) return deny('the dealt view meets no enclosing line beyond the spawn keep-out', 1);
+        const row = (by === r.y - 1 || by === r.y + r.h), col = (bx === r.x - 1 || bx === r.x + r.w);
+        if (row === col) return deny('the dealt view leaves the room at a corner', 1);   // no line to carry it
+        const alongX = col;                                 // the pass's convention: a constant-x line
+        const pos = alongX ? bx : by, k0 = alongX ? by - r.y : bx - r.x, span = alongX ? r.h : r.w;
+        const can = (x, y) => {
+          if (x < 1 || y < 1 || x >= N - 1 || y >= N - 1) return false;
+          const i = y * N + x;
+          if (cell[i] || fzTry[i] !== 0 || shotRun[i] || occupied[i] || wfixCell[i]) return false;
+          if (featTry[i] !== FEAT_NONE) return false;
+          for (let d = 0; d < 4; d++) {
+            const j = (y + DIRY[d]) * N + x + DIRX[d];
+            if (j < 0 || j >= N * N || featTry[j] !== FEAT_NONE) return false;
+          }
+          return dist2(x + 0.5, y + 0.5, seat[0], seat[1]) >= SPAWN_CLEAR * SPAWN_CLEAR;
+        };
+        const put = [];
+        for (let s = -1; s <= 1; s += 2) {
+          let carry = 0;
+          for (let step = 1; step <= 4 && carry < 2; step++) {
+            const k = k0 + s * step;
+            if (k < 0 || k >= span) return deny('the line stops before two cells past the opening', 3);
+            const x = alongX ? pos : r.x + k, y = alongX ? r.y + k : pos;
+            if (cell[y * N + x]) { carry++; continue; }     // the line already carries wall here
+            if (!can(x, y)) return deny('a cell the wall may not spend stands in the line', 2);
+            put.push(y * N + x); carry++;
+          }
+        }
+        const start = ((P.y | 0) * N) + (P.x | 0);
+        const was = bfsReach(cell, fzTry, N, start, vbTry, featTry);
+        for (const i of put) cell[i] = cfgL.wall2;
+        const now = bfsReach(cell, fzTry, N, start, vbTry, featTry);
+        const unwind = (why, st) => {
+          for (const i of put) cell[i] = 0;
+          return deny(why, st);
+        };
+        for (let i = 0; i < N * N; i++) {
+          if (was[i] < 0 || now[i] >= 0 || cell[i] !== 0) continue;
+          return unwind('the jambs would strand walkable floor', 6);
+        }
+        const nx = alongX ? bx + (bx < r.x ? -1 : 1) : bx, ny = alongX ? by : by + (by < r.y ? -1 : 1);
+        if (nx < 1 || ny < 1 || nx >= N - 1 || ny >= N - 1 || cell[ny * N + nx] || now[ny * N + nx] < 0)
+          return unwind('the opening leads nowhere walkable', 6);
+        placed += put.length;
+        if (doorWalls) doorWalls.push({ room: ri, x: r.x, y: r.y, w: r.w, h: r.h, alongX: alongX ? 1 : 0,
+          pos: pos, gap: k0, cells: put.length, full: 1 });
+        for (const d of (alongX ? [1, 3] : [0, 2])) {        // the shipping frameGap mount, on these two jambs
+          const wx = bx + DIRX[d], wy = by + DIRY[d];
+          if (wx < 1 || wy < 1 || wx >= N - 1 || wy >= N - 1) continue;
+          if ((DECOR_GRID[wy * N + wx] || []).length) continue;   // a face another fixture owns
+          const z0 = floorAt(bx + 0.5, by + 0.5), z1 = ceilAt(bx + 0.5, by + 0.5), sp = FIX_SPAN.DOOR;
+          const hh = (z1 - z0) * sp[1] * 0.5;
+          if (!(hh > 0.06)) continue;
+          addWFix(WFIX.DOOR, wx, wy, DIRX[d] !== 0 ? 0 : 1, DIRX[d] !== 0 ? by + 0.5 : bx + 0.5,
+            z0 + (z1 - z0) * sp[0], hh, 0.5, FIX_DEP.DOOR);
+        }
         return 1;
       };
       const tryLine = (alongX, pos, phase, low) => {
@@ -7306,6 +7401,30 @@ function genLevel(li) {
          new bright face in the first frame). Only CROSSING candidates are offered, same as the arrival
          pass: an along-view wall would be a long face beside the eye and would say nothing about where to
          go. Every other room keeps main's pier line exactly. */
+      /* THE OPENING IN THE WALL THE SEAT IS LOOKING AT (#631, pm's decision of 2026-12-12). The wall member
+         above stands a rank INSIDE a room the player is not in, because a rank in the wake room measured
+         past the spawn exposure band (#644, #505). That left the arrival room exactly as the issue describes
+         it: the way onward is THERE - the dealt sight line walks straight out of the room through a cell of
+         the room's own enclosing boundary - and because that cell carries no wall on either side of it, the
+         eye reads a wider room, not a doorway, and names no place to go. The gap is edgeless, so it is not
+         read as an opening.
+
+         This is the additive half of that shape and nothing else: take the FIRST crossing of the wake room's
+         own enclosing line that lies beyond `SPAWN_CLEAR` (js/20_level.js:337) and, if the view reaches it
+         through air, leave it open and stand wall along that same line until TWO cells carry past it on each
+         side, then dress the gap with the shipping `frameGap` mount so it reads as a jamb pair and not two
+         piers. Where the seat's ray stops on a face before it reaches the boundary - interior structure,
+         which is ABATOIR CORE at 3.58 m - there is no crossing to frame and the sector is out by the rule.
+         Everything else it must survive is a rejection, never a skip: the same reservations the wall member
+         honours (a shot-run lane, a feature's approach, a prop/lamp/body, a wall fitting, authored height),
+         plus two proofs. The first is the keep-out read of EVERY cell it writes, not of the opening alone -
+         a jamb one cell along the line can sit inside the disc while the opening itself does not. The second
+         is the one a solid member needs and a pier does not: `bfsReach` from the seat before and after, and
+         any reachable open cell that goes dark unwrites the whole line, because the boundary line is where a
+         LINK is cut and sealing one is a navigation defect, not a look. No RNG draw, so no prop, lamp, enemy
+         or seat moves; one opening per generated sector, in its wake room; and every room that is not the
+         wake room, and every sector whose crossing is already wall, keeps main's grid cell for cell. */
+      if (inRoom && !wakeWall) wakeWall = boundaryDoor(r);
       let gotHere = 0;
       if (!inRoom && !levelWall)
         for (const c of cands) if (tryWall(c[0], c[1])) { frameGap(r, c[0], c[1], inRoom, seatAng); gotWall = 1; levelWall = 1; gotHere = 1; break; }
