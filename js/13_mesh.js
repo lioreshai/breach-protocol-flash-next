@@ -1868,10 +1868,24 @@ const MESH = (function () {
       b.wg = 1;                                        // #587 the metal gets the surface; the sleeve above and the fists below do not
       if (hipR) { b.ns = 8; b.tube(0, 0.007, 0.004, 0, 0.007, 0.172, 0.0185, 0.018, VW.steel); b.ns = 0; }
       else b.box(0, 0.007, 0.088, 0.0185, 0.0135, 0.086, VW.steel);   // the slide
+      /* #780 TAKE TWO - the three parts that still PAINT OVER the housings #1000 rounded. The slide, frame,
+         magazine base and hammer became prisms and the pistol's `rounds` row came up 15 -> 620 px, still
+         199 px short of its 819 px bar: the sections were round but three flat boxes were left laid across
+         them, and a box that lies across a round part paints that part out at the hip's own near-top-down
+         yaw. The top rib (16 mm of flat black across the slide's top facet), the slide/frame parting line
+         (35 mm of flat black across its flank, wider than the slide's own 37 mm section is at that height)
+         and the muzzle face (a 25 mm square cap over the round crown) are each re-authored as the round bar
+         they are on the real gun - a rib is a round bar, a takedown rail is a round pin, a muzzle crown is
+         a ring - INSIDE their own envelopes and hip-only by the same `hipR` switch, so at `ads >= 0.5` the
+         builder emits main's boxes and the sight picture is the recorded geometry. The gain is not the three
+         prisms' own pixels (about 90 px between them) but the slide facets they stop covering: a round part
+         set BEHIND a flat box reaches the screen as soon as the box stops being wider than the part. */
       b.box(0, 0.0235, 0.088, 0.008, 0.0035, 0.070, VW.black);          // the serrated rib on top
       b.tube(0, 0.004, MU - 0.024, 0, 0.004, MU, 0.0115, 0.0105, VW.dark); // the barrel crown
-      b.box(0, 0.004, MU, 0.0125, 0.0125, 0.004, VW.black);             // the muzzle face
-      b.box(0, -0.0075, 0.086, 0.0175, 0.0022, 0.082, VW.seam);         // the slide/frame parting line
+      if (hipR) { b.ns = 8; b.tube(0, 0.004, MU - 0.006, 0, 0.004, MU + 0.004, 0.0125, 0.0115, VW.black); b.ns = 0; }
+      else b.box(0, 0.004, MU, 0.0125, 0.0125, 0.004, VW.black);             // the muzzle face
+      if (hipR) { b.ns = 8; b.tube(0, -0.0075, 0.008, 0, -0.0075, 0.164, 0.0038, 0.0034, VW.seam); b.ns = 0; }
+      else b.box(0, -0.0075, 0.086, 0.0175, 0.0022, 0.082, VW.seam);    // the slide/frame parting line
       if (hipR) { b.ns = 8; b.tube(0, -0.017, 0.002, 0, -0.017, 0.122, 0.0165, 0.016, VW.poly); b.ns = 0; }
       else b.box(0, -0.017, 0.062, 0.0165, 0.0105, 0.060, VW.poly);   // the frame under the slide
       b.tube(0, -0.022, 0.038, 0, -0.118, -0.012, 0.0205, 0.018, VW.poly);  // the grip, raked back
