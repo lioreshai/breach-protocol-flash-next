@@ -36,6 +36,21 @@ function matTex(w, h, paint, opt) {
   const specPow = opt.specPow || 26;
   const aoK = opt.ao === undefined ? 0.55 : opt.ao;
   const gr = opt.grain === undefined ? 9 : opt.grain;      // per-texel speckle amplitude
+  /* #19 TAKE TWENTY-ONE: A PREFILTER ON THE RELIEF GRADIENT ITSELF, IN THE BAKE.
+     `nx` has always been a RAW one-texel difference of the height field (the `Hm` tap below) while `ny`
+     reads `blurTile(Hm, 1)`, and the per-texel speckle is folded INTO that height field (`hsh * gr *
+     0.0035` in the paint loop above). So every texel of a ceiling carries an x-tilt computed against an
+     UNFILTERED neighbour, and anything finer than one texel - the speckle first of all - is written into
+     the sheet as a per-texel normal flip. That term is uncarriable by every level of the mip chain by
+     construction, and a ground pixel whose footprint is a long thin strip down the column sweeps it into
+     the fan of spokes this issue is named for: the BAKE states the alias and the fetch only reads it.
+     `hR` gives the relief tap a band-limited field of its own, on BOTH axes, so no feature finer than
+     `hR` texels reaches a normal at all and what the coarse mips inherit is structure, not alias. The
+     cavity term (`B2 - Hm`) is deliberately left on the raw field: it is an occlusion average, not a
+     gradient, and it carries no direction to alias along.
+     OPT-IN, DEFAULT 0: walls, decks and props keep the shipped taps byte for byte, which is the
+     level-scoped control on every frame this repaint re-keys. */
+  const hR = opt.hR || 0;
   const tint = opt.tint || [1, 1, 1];
   /* #416: one albedo scalar per material, applied to the PAINTED albedo and to nothing else - not the
      height field, not an emissive texel (an emissive texel is exempt from scene light and is a light
@@ -66,6 +81,8 @@ function matTex(w, h, paint, opt) {
     }
   }
   const B1 = blurTile(Hm, w, h, 1), B2 = blurTile(B1, w, h, 2);
+  // #19: with hR set, BOTH relief gradients read one band-limited field; unset, each keeps its own tap.
+  const HB = hR ? blurTile(Hm, w, h, hR) : null, HX = HB || Hm, HY = HB || B1;
   const out = new Uint32Array(N), S = 3.1 * bump;
   const dbg = { albedoR: 0, sh: 0, cav: 0, outR: 0, spec: 0, hMin: 9, hMax: -9 };
   // the baked term must average 1.0 - it carries relief contrast, not exposure
@@ -75,8 +92,8 @@ function matTex(w, h, paint, opt) {
     for (let x = 0; x < w; x++) {
       const i = y * w + x, xl = ((x - 1) + w) % w, xr = ((x + 1)) % w;
       let nx = -(Hm[i + 1 - (x === w - 1 ? w : 0)] - Hm[i - 1 + (x === 0 ? w : 0)]);
-      nx = -(Hm[y * w + xr] - Hm[y * w + xl]) * S;
-      const ny = -(B1[yd * w + x] - B1[yu * w + x]) * S;
+      nx = -(HX[y * w + xr] - HX[y * w + xl]) * S;
+      const ny = -(HY[yd * w + x] - HY[yu * w + x]) * S;
       const inv = 1 / Math.sqrt(nx * nx + ny * ny + 1);
       nx *= inv; const nzy = inv;
       const dif = Math.max(0, nx * LKEY[0] + ny * LKEY[1] + nzy * LKEY[2]);
@@ -241,9 +258,61 @@ function grain(p, amt, seed, base) {
    39 / 33 -> 37 / 88 / 34 / 27, so the fan is bought by painting and not by blurring), ARCHIVE SUBLEVEL's
    `<4 m` band 123 -> 69 against a textureless 38. The row stays `mip ok` exit 0 with CEIL_ACCEPT,
    CEIL_REG, MUSHMARGIN, the detail floor and every census clause UNMOVED. */
+/* #987 THE JOINT IS A LINE, NOT A PANEL.
+   The wave above gave the roof a SURFACE by giving every slab its OWN albedo: of the four blocks per tile
+   one sat at 0, two at +amt and one at -2*amt. That is mean-exact and the chain carries it, and it is also
+   exactly what a patched ceiling looks like - a grid of rectangles whose brightness disagrees with its
+   neighbour's, so the vault read as panels swapped in at different times rather than as one surface (#987).
+   Worse, #941's far-edge census takes a column's edge as the deepest row of the top band under luma 25, so
+   a dark slab next to a pale one writes a boundary with no geometry behind it: 58 of the 62 stepped columns
+   at ARCHIVE SUBLEVEL's spawn seat were this term and not a storey.
+   THE SAME LATTICE AND THE SAME THREE LEVELS, REARRANGED INTO A JOINT. Every slab is now IDENTICAL, which is
+   what makes it one surface: a slab carries a dark band straddling each of its joint lines - CEILJOINT of a
+   slab on each side, where the joint is recessed and catches no light - a lit chamfer outside that band,
+   where the slab's arris catches the lamp - and its untouched middle. The three levels are the same -2*amt,
+   +amt and 0 as the block term, in the same proportions (25 / 50 / 25 % of the sheet), so this is not a
+   relight: the term's VALUE DISTRIBUTION is unchanged and only WHERE each value sits has moved, off the slab
+   and onto the line between slabs. Mean-exact the same way and better placed: the dose per slab is
+   0.25 * (-2*amt) + 0.50 * (+amt) + 0.25 * 0 = 0 exactly, so it cancels inside EVERY SLAB rather than only
+   inside a tile, which is why no `matband` mean, no `exposure` median and no ceiling bias moves for it.
+   The band widths are chosen by that equation, not tuned: CEILSEAM = 3 * CEILJOINT is the only outer edge
+   that balances the joint against its chamfer, and CEILJOINT = 0.125 of a slab keeps both bands at a quarter
+   and a half of a slab, so at the far footprint - where a slab is eight pixels wide - a joint is still two
+   pixels of dark and four of lit chamfer, which is the structure #19's fan is masked by. A joint finer than
+   that is averaged away by the mip the pixel fetches, which is the mistake #495's first takes made.
+   The blue channel still carries a touch more of the offset than the red (#369: overhead is cooler than
+   anything under it), and `alb` still scales the term with the rest of the albedo (#416). */
+const CEILJOINT = 0.125;                          // joint half-width in SLABS (8 texels of a 64-texel slab)
+const CEILSEAM = 0.375;                           // outer edge of the lit chamfer: 3 * CEILJOINT balances it
+/* #987 THE EDGES ARE RAMPS NOW, NOT STEPS. Both band edges ramp over CEILSOFT = CEILJOINT, which is the
+   one half-width with two properties at once: the joint ramp spans [0, SEAM/2] and the chamfer ramp spans
+   [SEAM/2, 1/2 slab], so they meet at a quarter slab and tile the slab with no flat left between them, and
+   each ramp is SYMMETRIC about the step it replaces. A symmetric ramp has the same integral as the step it
+   replaces - the area above cancels the area below - so this keeps the per-slab dose at exactly zero and
+   changes no mean, while removing the DISCONTINUITY. That discontinuity is what the fan prices: a step
+   edge carries energy at every frequency, so the box taps of every mip level straddle it and the far fetch
+   lands half on the dark joint and half on its chamfer, which is a luma difference of 3*amt resolved over
+   less than a pixel. The band SPACING was already mip-carryable - #19 TAKE TWENTY-ONE put the joints at
+   0.45 m bays for that reason - and it is the edge's sharpness, not its period, that no chain can carry.
+   MEASURED with `mip`, one process per arm (`JSDIR=` trees): ceiling streak 35 / 63 / 34 / 24 -> 31 / 60 /
+   31 / 18 against the accepted-look floors 49 / 78 / 29 / 25 +4, so ABATOIR CORE comes back under its floor
+   (34 was 1 past it) and the other three levels come down with it - main's own four are 33 / 62 / 30 / 23,
+   so this is the shipped fan at or under main on every sector, bought by easing an edge and not by blurring
+   the surface: `mip`'s detail floor stays 31 on ABATOIR against a textureless 11, and its two-axis-beats-1-D
+   and not-mush clauses are unchanged. Narrowing the joint instead of easing it also comes under the floor
+   (0.125 -> 0.09 prints 31) but that removes the structure at the far footprint rather than the alias, which
+   is the mistake #495's first takes already paid for; a uniform dose cut (x0.75 -> 32) dims every slab to
+   buy the same count. Nothing here moves a threshold, a floor, a tolerance or a census clause. */
+const CEILSOFT = CEILJOINT;                       // ramp half-width: JOINT+SOFT = SEAM-SOFT = a quarter slab
 function ceilBlocks(p, amt) {
-  const k = ((p.u * 2) | 0) + ((p.v * 2) | 0);      // 0, 1, 1, 2 across the tile's four blocks
-  const t = k === 1 ? amt : k === 2 ? -2 * amt : 0; // 0 + amt + amt - 2*amt = 0 exactly
+  const bay = (t) => {                            // one per-axis term, zero-mean inside every slab
+    const s = (t * 2) % 1;                        // position inside the slab; 0 and 1 are joint lines
+    const d = s < 0.5 ? s : 1 - s;                // distance to the NEAREST joint, in slabs
+    const joint = smoothstep(CEILJOINT - CEILSOFT, CEILJOINT + CEILSOFT, d);     // dark joint -> chamfer
+    const chamfer = smoothstep(CEILSEAM - CEILSOFT, CEILSEAM + CEILSOFT, d);     // chamfer -> slab middle
+    return -2 * amt * (1 - joint) + amt * (1 - chamfer) * joint;
+  };
+  const t = bay(p.u) + bay(p.v);                  // two zero-mean terms, so the tile mean is exact
   p.r += t; p.g += t * 0.98; p.b += t * 1.06;
 }
 // Cracks are the near-flat centreline of the ridged field, and that field spends most of
@@ -859,7 +928,7 @@ CEILS.CONCRETE = matTex(T2, T2, p => {
   p.r -= soot * 20; p.g -= soot * 19; p.b -= soot * 15;
   cracks(p, 0.05, 0.08, 3, 27, [24, 24, 28]);
   ceilBlocks(p, 6);                                 // #495: slab joints at a mip-carryable scale (see ceilBlocks)
-}, { bump: 1.1, amb: 0.42, spec: 0.03, ao: 0.8, grain: 5, alb: 1.72 });   // #495 TAKE FOUR: albedo into the family band at each level's OWN exposure headroom + joint/speckle detail (see the CEILS note above CEILS.CONCRETE). 1.15 -> 1.78 carries ARCHIVE SUBLEVEL's roof from 0.49x to 0.68x of its own deck at the arrival seat (`surface` ORDER), which is the number this issue set out to move; the deck pays part of it (FLOORS.METAL, FLOORS.STONE below), so the frame is traded rather than brightened.
+}, { bump: 1.1, amb: 0.42, spec: 0.03, ao: 0.8, grain: 2, alb: 1.72, hR: 4 });   // #19 TAKE TWENTY-ONE: grain 5 -> 2 and hR 4 - see the CEILS.SOFFIT note and matTex's hR comment. ARCHIVE SUBLEVEL's roof.
 CEILS.PANEL = matTex(T2, T2, p => {
   const gx = (p.u * 4) % 1, gy = (p.v * 4) % 1;
   const d = Math.max(Math.abs(gx - 0.5) - 0.42, Math.abs(gy - 0.5) - 0.42);
@@ -873,7 +942,7 @@ CEILS.PANEL = matTex(T2, T2, p => {
   if (vent) { const s = Math.sin(gy * 24) * 0.5 + 0.5; p.h -= s * 0.2; p.r -= s * 20; p.g -= s * 20; p.b -= s * 18; }
   dust(p, 0.12, [62, 66, 74]);
   ceilBlocks(p, 6);                                 // #495: the 4x4 panels are grouped into slab bays
-}, { bump: 1.1, amb: 0.44, spec: 0.14, specPow: 26, ao: 0.75, grain: 5, mipCyc: 4, alb: 1.79 });   // #495 TAKE FOUR: albedo + joint/speckle detail, bounded by RING TRANSPORT's own arrival-frame headroom. 1.30 -> 1.97 takes that sector's ceiling/deck ratio 0.45 -> 0.70; RING TRANSPORT's seeded median stays inside the 60-100 window at 78.
+}, { bump: 1.1, amb: 0.44, spec: 0.14, specPow: 26, ao: 0.75, grain: 2, mipCyc: 4, alb: 1.79, hR: 4 });   // #19 TAKE TWENTY-ONE: grain 5 -> 2 and hR 4 on RING TRANSPORT's roof, the sector whose ceiling streak measures worst.
 /* #495: the ROCK paint is a NAMED function now, because THE STACK wears a second instance of it. Same
    rock, two scales of the same story: ARCHIVE SUBLEVEL's low ceiling and the finale's vault are one
    material family, and only the finale's roof is pale enough to carry its own amber fog. See CEILS.VAULT
@@ -917,7 +986,7 @@ const rockPaint = p => {
     p.h += dry * 0.03;
   }
 };
-CEILS.ROCK = matTex(T2, T2, rockPaint, { bump: 1.6, amb: 0.4, spec: 0.07, ao: 0.9, grain: 5, alb: 1.60 });   // #495 TAKE FOUR: albedo + grain; the mineral film above stays luma-neutral, alb scales it with everything else. 1.20 -> 1.60; the finale now wears its own instance (CEILS.VAULT) so this tile's number is sized to ARCHIVE SUBLEVEL's dark deck alone.
+CEILS.ROCK = matTex(T2, T2, rockPaint, { bump: 1.6, amb: 0.4, spec: 0.07, ao: 0.9, grain: 2, alb: 1.60, hR: 4 });   // #19 TAKE TWENTY-ONE: grain 5 -> 2 and hR 4 on ARCHIVE's rock roof.
 /* #495 THE ROOF WAS THE DARKEST THING IN THE FRAME. THE STACK's ceiling is the same rock as ARCHIVE's,
    over a deck the level itself lifts (`floorBias: 0.12`) and a room the level lights with `lamps: 0` - so
    the one tile that has to cover the largest overhead area in the campaign was delivering 0.33-0.41x the
@@ -928,7 +997,7 @@ CEILS.ROCK = matTex(T2, T2, rockPaint, { bump: 1.6, amb: 0.4, spec: 0.07, ao: 0.
    a storey-scale albedo, still below every wall and deck tile in the table (`matband`'s ceiling-below-
    every-face row, which bounds what overhead can be worth), and still under the level's own derived
    surface order, which is what keeps the roof from ever out-valuing the walkway it covers. */
-CEILS.VAULT = matTex(T2, T2, rockPaint, { bump: 1.5, amb: 0.42, spec: 0.06, ao: 0.95, grain: 5, alb: 1.61 });
+CEILS.VAULT = matTex(T2, T2, rockPaint, { bump: 1.5, amb: 0.42, spec: 0.06, ao: 0.95, grain: 2, alb: 1.61, hR: 4 });   // #19 TAKE TWENTY-ONE: the same prefilter on THE STACK's vault.
 CEILS.SINEW = matTex(64, 64, p => {
   /* #369: this used to be FLOORS.FLESH at a different scale - 104/40/50 albedo with EMISSIVE veins at
      180,96,60 - so ABATOIR CORE, the largest level in the campaign, put its floor, its walls and its
@@ -971,7 +1040,7 @@ CEILS.SINEW = matTex(64, 64, p => {
   p.r += (58 - p.r) * vk * 0.55; p.g += (34.4 - p.g) * vk * 0.55; p.b += (34 - p.b) * vk * 0.55;
   p.h -= vk * 0.1;
   ceilBlocks(p, 5);                                 // #495: the hide is stretched in bays; zero-mean, so #495 TAKE THREE's 0.94 albedo and ABATOIR's margin are untouched
-}, { bump: 1.3, amb: 0.42, spec: 0.16, specPow: 18, ao: 0.8, grain: 5, alb: 1.16 });   // #495 TAKE FIVE: 1.05 -> 1.16. TAKE FOUR sized this tile by what ABATOIR CORE's SPAWN frame could carry under the absolute top of the window tools/ci/assert.js gates (1.21 arrived with 0.7 luma under it, which is a coin-flip gate - #505), so it stopped at 1.05 and that sector stayed the one roof under the ~0.7x this issue sets: 0.59x at the arrival seat. The gap is paid for here out of the DECK instead of out of the frame: FLOORS.FLESH -0.05 alb below gives back about what this takes, so the composited spawn median moves by ONE luma (72 -> 73 against a top of 75) and the seeded median 65 -> 66, both inside every window. `surface` ORDER at L2 cam0 goes 0.59 -> 0.65 (53.9 against a deck of 82.9) and the three other ABATOIR seats go with it (0.68 -> 0.75, 0.35 -> 0.38, 0.48 -> 0.53); the tile mean is 78.1, still under the `ceil below every face` bar at 90.5 and under every other ceiling tile's own headroom. THE CAP AND THE ORDER ARE UNTOUCHED: no bias, no lift, no lamp, no height, no threshold moved - the roof's BASE is still `amb + ceilBias + lift` and still cannot out-light the deck under it. THE LAST 0.05x at that seat is not paint: at a ceiling base now at full parity with its deck's (0.30 = 0.30, measured by A/B'ing this level's authored ceilBias to -0.06, which buys +0.6 luma and stops there because #380's cap `lift <= max(0, FLOORB - CEILB)` binds), the remaining deficit is the additive half of the delivered pixel - the exposure lift and the bloom, which compress a ratio - plus the fact that L2's spawn frame is the one frame in the campaign that sits 3 lumas under a gate. That is #505's, not this tile's.
+}, { bump: 1.3, amb: 0.42, spec: 0.16, specPow: 18, ao: 0.8, grain: 2, alb: 1.16, hR: 4 });   // #19 TAKE TWENTY-ONE: grain 5 -> 2 and hR 4 on ABATOIR CORE's roof. A 64-texel sheet, so hR 4 is a wider fraction of the tile here than on the 128 sheets - still band-limited, still above the sheet's own limit-free zone.
 // The grain and the bays stay as TAKE THREE left them: the roof keeps its structure and gives back only its lead. sized by measurement to what ABATOIR CORE's own arrival frame can pay. This tile covers 47 % of that sector's arrival frame, and on the tree that synced main the composited first frame sat at 75.0 against an absolute window whose top is 75 (tools/ci/assert.js exposure) - zero margin, which is why CI's push and pull_request runs gave opposite verdicts on one tree (#505). 0.94 returns 0.9 luma of frame (spawn 75.0 -> 74.1, seeded median 69 -> 68.77) and buys that margin out of the roof's own value, not out of a band: no threshold, window or floor moved here. Hue untouched, so #466's family statement (ceiling h31 against wall h9) stands, and the grain raised in #495 is what keeps the roof a SURFACE at the lower value - the roof keeps its structure and gives back only its lead.
 
 /* #421 THE UNDERSIDE'S OWN SHEET. A slab's underside used to be the level's ceiling tile times SLAB_ALB
@@ -1002,7 +1071,7 @@ CEILS.SOFFIT = matTex(T2, T2, p => {
   const bay = p.avg ? 0.5 : fbm(p.u * 2, p.v * 2, 2, 2, 0.5, 37);   // service staining between joists
   p.h -= bay * 0.05; p.r -= bay * 7; p.g -= bay * 7; p.b -= bay * 5;
   dust(p, 0.12, [92, 94, 100]);
-}, { bump: 1.15, amb: 0.42, spec: 0.05, ao: 0.8, grain: 5, alb: 1.72, mipCyc: SOFFJOIST_CYC });
+}, { bump: 1.15, amb: 0.42, spec: 0.05, ao: 0.8, grain: 2, alb: 1.72, mipCyc: SOFFJOIST_CYC, hR: 4 });   // #19 TAKE TWENTY-ONE: grain 5 -> 2 and hR 4 on the slab underside too - the six ceiling sheets are one family and the fan reads on the underside as well as on the roof.
 
 /* ============================ decals ============================ */
 const DECAL = {};
