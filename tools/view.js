@@ -21201,14 +21201,20 @@ if (MODE === 'props') {
        the same question asked at two moments of one deal, and the delta is printed, not argued about: the
        pass's own seat argument is the cell the arrival pass named, the harness reads the delivered camera
        against the finished deal, and #959 seats bodies into their final cells after :6233. The row gates on
-       the latter because that is the world the frame is painted from. It can fail the way a census fails:
+       the latter because that is the world the frame is painted from. ONE ORDERING NOTE, true since main
+       a7def9b (#1077): inside `rankLoudProps` this tally sits AFTER the lamp walk-out, so the generator-side
+       figure is taken after any same-deck fixture in the centre band has already stepped off the sight line.
+       It cannot therefore differ from the finished-deal figure for a lamp-placement reason - the walk refuses
+       any fixture whose cell's floor is not the seat's own deck (`MAP.fz != fzSeat`), and this census counts
+       only cells strictly ABOVE it - so the body-seating pass remains the whole of the delta. It can fail the way a census fails:
        nothing above the dealt deck anywhere in the sweep is the same code as no census. */
     psRow('what stands on the storey above, at the seat the player is dealt',
       psUpState > 0 && psUpDeals > 0,
       psUpState + ' thing(s) stood on a deck ABOVE the dealt deck, inside the frame and drawn, read off the '
       + 'FINISHED deal over ' + psDeals + ' deals x ' + run('LEVELS.length') + ' sectors; ' + psUpDeals +
       ' of those ' + (psDeals * run('LEVELS.length')) + ' dealt arrival frames carry at least one. Counted '
-      + 'earlier, inside the corridor rule, the same predicate finds ' + (psUp + psUpFix) + ' (' + psUp +
+      + 'earlier in the same pass - after the #1077 lamp walk-out, so a same-deck fixture already stepped off '
+      + 'the line is not in it - the same predicate finds ' + (psUp + psUpFix) + ' (' + psUp +
       ' body, ' + psUpFix + ' fitting); the two figures are one question at two moments of a deal - the '
       + 'pass reads the cell the arrival pass named, this reads the delivered camera against the finished '
       + 'grid, and #959 seats bodies into their final cells after rankLoudProps returns. The dealt-deal '
