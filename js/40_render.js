@@ -5655,6 +5655,28 @@ function castWalls(flash, fcR, fcG, fcB) {
             px[idx] = 0xFF000000 | clampi(ral[2] * lb * rkk + fB) << 16 | clampi(ral[1] * lg * rkk + fG) << 8 | clampi(ral[0] * lr * rkk + fR);
             continue;
           }
+          /* #1053 THE GAP IS OPEN, AND THIS IS THE LINE THAT MAKES IT SO. The rows of the band that are
+             not a bar belong to the room beyond, not to the slab the guard is bolted to: they take no
+             colour and claim no `zbuf`, so a body standing behind the railing shows between the bars and
+             the barrier reads as three separated surfaces instead of a paneled wall with two lines on it.
+             An earlier pass left them empty and measured a 13-luma darkening of the player's own vantage
+             (frame mean 51.6 -> 38.8), and for a while that read as a law of the geometry: the rows above
+             a stair's deck line are rows the GROUND pass answers with a plane solve against a floor the
+             flight has already climbed away from, so the pixel comes back as the far wash. It was not. It
+             was a setup bug in the multi-face march - a riser face recorded without its own cell painted
+             with whatever cell the PREVIOUS COLUMN left in `mx`/`my`, i.e. the wrong light - and #1053's
+             review round restored that write (see `WMX[nSt] = mx` above). With the light honest, the same
+             arm re-measured at the two seats this issue is filed from costs 0.8 and 0.6 of a luma:
+             SEED 12345 level 0, across the flight mean 60.6 -> 59.8 over 40164 px of 990 columns, and
+             standing on the fourth tread 53.2 -> 52.6 over 17804 px of 756 columns.
+             THE STATED A/B IS `MAP.railPanelArm = 1`, which puts the panel back - the face body paints
+             those rows, at the slab's own depth - and nothing in the game sets it; `tools/view.js`'s rail
+             row arms it in the same process as its assertion, per this repo's rule that a probe never
+             seen red has not measured what it claims. No depth RULE moves here: `EK_RAIL` still answers
+             "pass" to the eye, a round and a blast (js/20_level.js `edgeStop`), which is a level-side
+             rule this draw site cannot reach, and the pixels the gap does not paint keep their own
+             farther distance rather than borrowing the guard's. */
+          if (!MAP.railPanelArm) continue;
         }
         zbuf[idx] = perp;
         if (SURF) SURF[idx] = 0;            // #546: this pixel is a FACE now, not the ground surface
