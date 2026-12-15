@@ -743,16 +743,9 @@ const MESH = (function () {
     const wr = FOGC[0] * fog, wg = FOGC[1] * fog, wb = FOGC[2] * fog;
     const wa = (LUMW[0] * FOGC[0] + LUMW[1] * FOGC[1] + LUMW[2] * FOGC[2]) * fog;
     const bl = rec.dk;                                  // its deck, measured at the draw, in luma
-    let dl = 0, own = 0;
-    for (let i = 0; i < K; i++) {
-      const o = rec.idx[i];
-      if (zbuf[o] < rec.d[i]) continue;                  // the frame kept something nearer: not its pixel
-      const p = px[o];
-      dl += LUMW[0] * (p & 255) + LUMW[1] * (p >> 8 & 255) + LUMW[2] * (p >> 16 & 255);
-      own++;
-    }
+    const dl = rec.own;                                 // its own value, measured at the draw
+    const own = rec.n;
     if (own < 24) return;                                // the vacuity floor, on the set actually fitted
-    dl /= own;
     if (bl - dl < PROP_DECK_FLOOR) return;               // it reads as a solid: inert
     const den = dl - wa;
     if (den <= 2) return;                                // a prop at the wash has no value to scale
@@ -3358,7 +3351,8 @@ const MESH = (function () {
     if (fgW) {
       const rec = fgTake();
       rec.busy = 1; rec.n = 0; rec.fog = fgFog;
-      rec.deck = fgDeckV > 0 ? 1 : 0; rec.dk = fgDeckV;
+      rec.deck = fgDeckV > 0 ? 1 : 0; rec.dk = fgDeckV; rec.own = 0;
+      let ownV = 0;                                     // #695: its own delivered luma, AT THE DRAW
       for (let y = 0; y < fgH; y++) {
         const row = (fgY0 + y) * BW + fgX0, base = y * fgW;
         for (let x = 0; x < fgW; x++) {
@@ -3367,8 +3361,13 @@ const MESH = (function () {
           if (rec.n >= FGMAXPX) break;
           if (rec.n === rec.idx.length) fgGrow(rec);
           rec.idx[rec.n] = off; rec.col[rec.n] = BGSAVE[base + x]; rec.d[rec.n] = zbuf[off]; rec.n++;
+          if (rec.deck) {
+            const q = px[off];
+            ownV += LUMW[0] * (q & 255) + LUMW[1] * (q >> 8 & 255) + LUMW[2] * (q >> 16 & 255);
+          }
         }
       }
+      if (rec.deck && rec.n) rec.own = ownV / rec.n;
       if (rec.n) FGPEND.push(rec); else rec.busy = 0;
     }
     if (ZSAVE) { zbuf = ZSAVE; ZSAVE = null; VMASK = false; }
