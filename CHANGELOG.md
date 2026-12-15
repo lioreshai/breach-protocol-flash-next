@@ -1,5 +1,75 @@
 # Changelog
 
+## [v1.4.50] - 2026-12-15
+
+### Changed
+
+- **You can see what is behind a railing, and the railing no longer steals the picture** (#1053 #1074,
+  PRs #1080, #1076). The barrier along a raised deck used to be drawn as a solid panel with two lines
+  painted on it, so it hid whatever stood on the far side and read as a waist-high wall. Its open rows now
+  belong to the room beyond, so a hostile or a lit doorway behind the rail is visible before you reach the
+  thing that stops you. At the same time the rail's paint was pulled down to the room's own brightness:
+  in ABATOIR CORE the mint-green trim along every deck edge was the loudest thing in the frame — 10.6% of
+  the picture green-dominant and brighter than the room it sits in — and it now reads as grey-green trim at
+  the floor's own value, so a hostile ten metres away is the brightest standing thing in the shot. The rail
+  still stands where it stood and the light band along the deck lip is untouched: this is a quieter cue,
+  not a removed one.
+- **Fewer rooms are dealt with bare walls** (#860, PR #1081). Some rooms are carved out of rock that later
+  passes open up again, so their recorded bounds own no wall face at all and the wall-lighting pass had
+  nothing to hang a fitting on. A room's own ceiling height is now carried out to the walls that actually
+  enclose it, and the ask is re-run against them; only the one cell whose fitting lands keeps that taller
+  air, so a room that mounts nothing is dealt exactly as it was. Wall-mounted fittings per deal go
+  3.25 / 3.08 / 4.92 / 4.00 to 3.92 / 3.92 / 5.67 / 4.00 on ARCHIVE SUBLEVEL / RING TRANSPORT / ABATOIR
+  CORE / THE STACK, and the number that matters to a player — the fewest wall fittings in any single deal —
+  goes from 0 / 0 / 2 / 4 to 1 / 1 / 2 / 4: ARCHIVE SUBLEVEL and RING TRANSPORT no longer deal a sector
+  whose walls carry no light at all, and that includes the room you wake in. THE STACK authors its plan and
+  runs none of this code, and holds at 4.00, which is the control that says bare rooms were furnished
+  rather than already-furnished rooms decorated.
+- **Nothing bright is standing in the middle of your first frame** (#1077, PRs #1082, #1084). A floor lamp
+  could be dealt smack on the corridor you wake facing, its lit shade the brightest small thing in the shot
+  and the first thing you read instead of the room. The rule that keeps crates and barrels off that line
+  never asked about lamps; it does now, and a fixture in the way steps one or two cells to the side — far
+  enough that its whole shade clears the line, not just its centre point. Nothing is relit: the light stays
+  at the cell the deal picked, so only the post and its shade move. A lamp against a wall is a detail on a
+  surface and is left alone, and a lamp the plan put there on purpose stands where the plan says.
+- **Crates and barrels read as objects standing on the floor, not as dark patches burnt into it** (#695,
+  PR #864). In the dim half of a room a prop with no visible sides read as a hole in the deck, and the
+  hostile in front of it arrived last. A prop that delivered pixels land well below the deck beside it is
+  now brightened toward that deck, with its own sides coming back into view; a prop that already reads
+  correctly is untouched, and lamps are exempt. Props that stay 25 or more levels under their own deck
+  inside their footprint go from 3 / 7 / 3 / 10 to 2 / 6 / 2 / 6 across the four sectors, and no prop
+  outshines the deck it stands on.
+- **The pistol at the hip now reads as a machined object rather than two flat plates** (#780, PR #1000).
+  Its four housings — slide, frame, magazine base, hammer — are authored round inside the space they already
+  took, so the metal the fist used to cover comes back into view behind the grip: round-part pixels reaching
+  the screen go from 15 to 620 of the pistol's ~10,200 pixels of hip paint (0.1% to 6.1%). The silhouette
+  sits in the same box as before and the aimed picture is identical to the last release, pixel for pixel.
+
+### Fixed
+
+- **A hostile standing behind a railing is drawn before you bump into the rail** (#1053, PR #1080). Same
+  root cause as the change above: the guard's band claimed every row between its top and the deck, so the
+  room behind it was never drawn.
+- **A crate a hostile walks in front of no longer re-prices itself** (#695, PR #864). The prop's brightness
+  was being averaged over "the pixels this frame kept", which is a different set the moment a body hides
+  part of the crate — so scenery re-lit itself as an enemy passed, and its animation row pinned. The prop's
+  own value is now read at its own draw, the way a surface behind a body already was.
+
+### Known limitations
+
+- The pistol is still 199 pixels short of its own 8% round-part bar; what stays flat are the sight ears,
+  front post, rib and parting line, which are thin plates by design, so closing that gap is a different
+  lever than the one used here.
+- Some props still read dark against their own deck. The tail is smaller, not gone (2 / 6 / 2 / 6 cases),
+  and THE STACK's three over-bright barrels are pre-existing and unrelated to this release.
+- Things standing on a storey above you are counted at the frame you are dealt — 15 of 64 arrival frames
+  carry a body or a lit fitting on a deck above your own, in 50-127 pixels of picture above the horizon —
+  but nothing yet marks that upper deck's edge, so the cue that would tell you to look up is still open
+  (#1083).
+- A handful of deals still reach a room whose walls carry one fitting at most, and the centre-line fallback
+  is refused where the enclosing wall is a 1 m partition; that is a ceiling-height limit on the ask, not a
+  budget, and it is printed by name in the probe rather than smoothed over.
+
 ## [v1.4.49] - 2026-12-14
 
 ### Changed
