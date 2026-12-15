@@ -735,8 +735,13 @@ const MESH = (function () {
            file. No billboard, view-model or body copy - the one-read-site rule BODYHUE states - and the
            same shipped-light-configuration guard `fgPay` needs, or a probe arm's own delta gets paid out.
        Props live inside flatparity's hashed frames, so the first run of this is a re-key, not a drift. */
+  /* PROP_DECK_NEAR / _FAR are the two read radii ADDED to the prop's own footprint half-width, and
+     PROP_DECK_REACH the range the deck read runs out to; all three are the #695 reach fix and are
+     explained at the read itself. The radii sit inside the 1.5 m band `view.js surface` charges a prop
+     against, so the read stays a sample OF the comparator rather than a different measurement. */
   const PROP_DECK_FLOOR = 25, PROP_DECK_KEEP = 18, PROP_DECK_RAIL = 45, PROP_DECK_MAXK = 3.2,
-        PROP_DECK_MIN = 55, PROP_DECK_MAXPX = 24576;
+        PROP_DECK_MIN = 55, PROP_DECK_MAXPX = 24576,
+        PROP_DECK_NEAR = 0.30, PROP_DECK_FAR = 1.05, PROP_DECK_REACH = 26;
   function propPay (rec) {
     const K = rec.n, fog = rec.fog;
     if (K < 24) return;
@@ -2931,6 +2936,7 @@ const MESH = (function () {
        pixel in that cell reads (`li = lm[cIdx]`, js/40_render.js:1037), which is what makes this a
        comparison against the floor the prop stands on rather than a second light of its own. */
     const poolK = pr && lm ? 1 + Math.min(PROP_POOL_MAX - 1, PROP_POOL_K * Math.max(0, lm[cc] - PROP_POOL_REF)) : 1;
+    const fr = pr ? (FOOT[o.kind] || 0.4) * sc : 0;   // #695 reach: the prop's own footprint half-width, m
     /* #611 WHERE the body's paint sits in hue, decided once per DRAW from the cast falling on it.
        A body's delivered colour is its palette x the room's lamp tint, so a fixed albedo separates in
        the rooms whose hue is far from the kind's and disappears in the ones whose hue is close - the
@@ -3036,19 +3042,47 @@ const MESH = (function () {
        the probe and the renderer are arguing about the same set of pixels. */
     let fgDeckV = 0;
     if (PROPDECK && pr && !MDL && !EMIS && o.kind !== 'lamp' && BODYPAINT && !FLASH && ALPHA >= 1 &&
-        tYc > 0.6 && tYc < 18 && BODYCFG && BODYDIST && !BODYHAZE) {
+        tYc > 0.6 && tYc < PROP_DECK_REACH && BODYCFG && BODYDIST && !BODYHAZE) {
       const fq = 1 / tYc;
       const fsx = (BW * 0.5) * (1 + (cam.invDet * (dirY * ex - dirX * ey)) * fq);
-      const fby = horizon + (BH * (eyeZ - o.z)) * fq;            // the prop's OWN contact line
-      const fhx = Math.max(3, (BW * 0.5) * Math.abs(cam.invDet * dirY / tYc) * (FOOT[o.kind] || 0.4) * sc * 2);
+      /* #695 THE REACH, and why the eight reads are placed in METRES and not in PIXELS. The pattern used
+       to be an offset off the prop's contact ROW: laterally 1.3x and 2.0x its own projected half-width,
+       and 0.7x it ABOVE and BELOW that row. Lateral is harmless - a metre of deck is a metre of deck at
+       any range, and the projected half-width already carries the 1/d - but a ROW offset on a floor seen
+       at a grazing angle is a DEPTH offset, and nothing scales it: the contact row sits `BH*(eyeZ-z)/d`
+       under the horizon, so at 18 m one pixel of row is 0.55 m of floor and the +-7 px the pattern asked
+       for spans 15 m to 23 m. The two reads that meant "beside the box" land eight metres of deck behind
+       it, walk off the slab the prop stands on, fail the depth window, and the read comes back with fewer
+       than four pixels - so `propPay` never runs and the box stays a hole in the floor. That is the
+       `crate@20.5,3.5` row of `view.js surface` at 18.03 m (prop 63 against its own deck 96), and it is
+       the same reason the read had to stop at `tYc < 18`: past that range the pattern was not sampling
+       the prop's deck at all, so widening it would only have added inert reads.
+         So each read is a point on the prop's OWN DECK PLANE at a fixed distance in metres - four
+       directions in the camera's frame (left, right, fore, aft: symmetric, so neither the near side's
+       lamp glare nor the far side's wash biases the mean) at two radii, the near one just clear of the
+       prop's own footprint (`FOOT`) and the far one at the edge of the 1.5 m band the census charges it
+       against. Projecting that point is the same two lines the contact row uses, with the sample's own
+       depth substituted, so a read reaches 0.7 and 1.4 m of deck whether the box is 3 m away or 24 m.
+       The depth key is the SAMPLE's depth too: `zbuf > ds - 0.6` drops a pixel something nearer owns
+       (including the prop's own face, which is what the row-offset reads used to hit by accident), and
+       `zbuf < ds + 2.2` drops the far wash, exactly as before. */
+      const rn = Math.hypot(planeX, planeY) || 1, dn = Math.hypot(dirX, dirY) || 1;
+      const fgRx = planeX / rn, fgRy = planeY / rn, fgFx = dirX / dn, fgFy = dirY / dn;
+      const fgRad = [fr + PROP_DECK_NEAR, fr + PROP_DECK_FAR];
       let dS = 0, dN = 0;
       for (let s = 0; s < 8; s++) {
-        const ox = (s & 1 ? 1 : -1) * fhx * (s < 4 ? 1.3 : 2.0);
-        const oy = (s & 2 ? 1 : -1) * (s < 4 ? 0 : fhx * 0.7);
-        const sx = Math.round(fsx + ox), sy = Math.round(fby + oy);
+        const u = s & 3, rad = fgRad[s >> 2];
+        const ux = (u === 0 ? fgRx : u === 1 ? -fgRx : u === 2 ? fgFx : -fgFx) * rad;
+        const uy = (u === 0 ? fgRy : u === 1 ? -fgRy : u === 2 ? fgFy : -fgFy) * rad;
+        const exs = ex + ux, eys = ey + uy;
+        const ds = cam.invDet * (-planeY * exs + planeX * eys);
+        if (ds < 0.3) continue;                                  // behind the eye: nothing to read
+        const iq = 1 / ds;
+        const sx = Math.round((BW * 0.5) * (1 + cam.invDet * (dirY * exs - dirX * eys) * iq));
+        const sy = Math.round(horizon + (BH * (eyeZ - o.z)) * iq);   // on the deck PLANE, at ds
         if (sx < 0 || sy < 0 || sx >= BW || sy >= BH || sy <= horizon) continue;   // not the floor
         const off = sy * BW + sx;
-        if (!(zbuf[off] > tYc * 0.55 && zbuf[off] < tYc + 2.2)) continue;          // occluded, or off the slab
+        if (!(zbuf[off] > ds - 0.6 && zbuf[off] < ds + 2.2)) continue;             // occluded, or off the slab
         const p = px[off];
         dS += LUMW[0] * (p & 255) + LUMW[1] * (p >> 8 & 255) + LUMW[2] * (p >> 16 & 255); dN++;
       }
