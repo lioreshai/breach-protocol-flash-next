@@ -1,22 +1,22 @@
 # Documentation
 
-Two files stay at the repository root, on purpose: [`README.md`](../README.md) (what the project is,
-how to run it, what the picture should look like) and [`AGENTS.md`](../AGENTS.md) (the working
-agreement for whoever — human or agent — is editing here). Everything else lives here.
+[`README.md`](../README.md) is what the project is and how to run it; [`AGENTS.md`](../AGENTS.md) is the working
+agreement for whoever edits here. Everything else is here.
 
-| File | What it is for |
+| | |
 |---|---|
-| [`DEVELOPMENT.md`](DEVELOPMENT.md) | The harnesses and the probe catalogue: what each one gates, what it cannot see, and how to read a number off this machine. |
-| [`ENGINEERING.md`](ENGINEERING.md) | Traps already paid for, each kept with the measurement that found it. |
-| [`VERTICALITY.md`](VERTICALITY.md) | The height-grid design, its milestones and its open risks. |
-| [`ROADMAP.md`](ROADMAP.md) | Direction, the priority rubric, and measured constraints. Not status: status is [issues](https://github.com/lioreshai/breach-protocol-flash-next/issues). |
-| [`RELEASE.md`](RELEASE.md) | When this ships a version, and the exact steps that make one. Enforced by the `release` check in `.github/workflows/release-guard.yml`. |
-| [`screens/`](screens/) | The README's screenshots, captured from the deployed build, plus [`provenance.json`](screens/provenance.json) — one row per shot naming its bytes (`sha256`), the route DEV was installed by (`origin` + `install` + `url`), and the deal it dealt (`seed`, `level`, `layout`, `sampleRate`, `build`). A capture is reproducible only if it names its seed **and** its route **and** its audio term: a seed read through the wrong instrument is not the same deal (#335), and one seed deals one level per sample rate (#404). `node tools/recap.js check` gates every row against the bytes it embeds; `node tools/recap.js --record` writes the fields it can derive. |
+| [`DEVELOPMENT.md`](DEVELOPMENT.md) | the harnesses and what each probe cannot see |
+| [`ENGINEERING.md`](ENGINEERING.md) | traps already paid for, one line each, with the issue that measured it |
+| [`VERTICALITY.md`](VERTICALITY.md) | the height-grid design, its kinds, what is open |
+| [`ROADMAP.md`](ROADMAP.md) | north star and priority rubric — not status, which is [issues](https://github.com/lioreshai/breach-protocol-flash-next/issues) |
+| [`RELEASE.md`](RELEASE.md) | when this ships a version, and the steps |
+| [`screens/`](screens/) | the README's screenshots and [`provenance.json`](screens/provenance.json), one row per shot: its bytes, the route DEV was installed by, the deal it dealt. `recap.js check` gates each row against the bytes it embeds |
 
-Three rules keep these honest, and they are the reason this set is short:
+`node tools/docs.js` budgets every markdown file in the repository — size, and two checks that stop the set
+growing back: no `path:line` citation (a line number rots; name the symbol), and no markdown status list,
+because that is the tracker restated and wrong within a day.
 
-- **Prose status tables are not to be reintroduced.** A document that lists what is done and what
-  is left duplicates the issue tracker and will be wrong within a day.
-- **If a tool prints a number, point at the tool.** A transcribed figure rots; the tool cannot.
-- **When an instrument is superseded, keep the lesson and drop the archaeology.** Git remembers
-  which probe used to measure what. These files are for whoever is working now.
+Three habits keep prose short, and they are why this set is now a tenth of what it was: **cite the tool that
+prints the number**, never transcribe it; **give every rule one home**, since a rule copied into three files is
+correct only by luck; and **when an instrument is superseded, keep the lesson and drop the archaeology** — git
+remembers the rest, and these files are for whoever is working now. PR evidence belongs in the PR.
