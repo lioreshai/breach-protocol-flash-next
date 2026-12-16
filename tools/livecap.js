@@ -1833,7 +1833,12 @@ async function sweep(o) {
     if (r0.noSeat) {
       console.log(line + ' NO CLEAR SEAT at ' + o.dist + ' m - cannot be measured, counted as unposed');
       if (!flag('keep')) for (const f of armFiles(out, s.name).concat(armFiles(out, s.clear))) fs.unlinkSync(f);
-      (byLevel[s.level] = byLevel[s.level] || { unposed: 0 }).unposed++;
+      /* The group must have the SAME shape as a posed group. A level whose first deal cannot pose
+         used to get `{ unposed: 0 }` here and then crash in the `rows.push` below the first time a
+         LATER deal did pose - `Cannot read properties of undefined (reading 'push')`, which is how
+         the deployed sweep died on ABATOIR's deal 3 having measured nothing at all. An unposed deal
+         is still a deal of that level: it counts, it just has no row. */
+      (byLevel[s.level] = byLevel[s.level] || { rows: [], unposed: 0 }).unposed++;
       continue;
     }
     const p = pairRead(out, s.name);
