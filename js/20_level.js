@@ -4511,10 +4511,10 @@ const AUTHORED = {
     "#..." + "L..." + ".###" + "#..." + "...#",   //  5   // #421 the fixture ON the storey: a band no lamp stands on is dark ground to the coverage census
     "#.A." + "...." + ".###" + "#..." + "...#",   //  6
     "#..." + ".L.." + ".###" + "#..." + "g..#",   //  7   // #421 the west hall's own fixture, SOUTH of the deck. Two things had to be true at once and only this side of the slab satisfies both: it must light the aisle the slab's underside stands over (so the slab stops being a dark sheet - the whole point of the increment), and it must not stand in a line of sight some other row is already measuring. At (7,3) it was 1.5 m in front of the east wall the `mip` wall-fetch row samples, and its disc raised that face's scene light from 0.06 to 0.59 - all-opaque mean 101 -> 143, emissive-vs-opaque gap 50 -> 8 against a floor of 20 - and it sat in the arrival row, which is how the same move took THE STACK's first frame to 77.9, outside the 35-75 band. Here it is 5.7 m off that face and 6.4 m from the seat, on the same datum band, still under the slab it is there to light.
-    "#..." + "...." + ".###" + "#..." + "...#",   //  8
+    "#..." + "...." + ".###" + "#..." + "...#",   //  8   // #631 THIS ROW WAS TRIAL AND WITHDRAWN: the jamb north of the row-9 crossing stood at (8,8), and it turned `mip` red on THE STACK twice over - the ceiling-fan figure went 16 -> 52 against an accepted 25+4 and the #952 grazing-deck negative control landed inside its own ceiling - because the fan census seats at 8.50,6.50 and looks INTO that face, so a wall standing there replaces most of the roof the census measures with a wall it does not. A look census going red is a picture change, not a re-record, so the authored doorway form stays with the generated sectors (PR #1058) and this row is main's. The hall's own break is the pier on row 11.
     "#.L." + "...." + "...." + ".L.." + "...#",   //  9   // #318: this lamp x12 -> x13, out of the doorway (see PROP COLLISION note in tools/view.js)
-    "#..." + "...." + ".###" + "#..." + "...#",   // 10
-    "#..." + "...." + ".###" + "#..." + "C..#",   // 11
+    "#..." + "...." + ".###" + "#..." + "...#",   // 10   // #631 the jamb south of the row-9 crossing, withdrawn with its twin above for the same measured reason.
+    "#..." + "ppp." + ".###" + "#..." + "C..#",   // 11   // #631 THE WEST HALL'S OWN BREAK: a three-cell pier run across the hall at x=4..6 on the datum band, three cells of passage west of it and two east. Until this line the hall was one open plan eight by eighteen and its first frame was a clear line from wall to wall with nothing in it but props; a pier is a few columns of wall, and it puts an edge in the middle of that line and a TURN on either side of it. It stands in no prop, lamp, seat or stair cell and leaves both aisles open. Written `p`, not `#`, so the break spends none of the generator's dice and wears the room's minority face on every deal - see the 'p' clause in `buildAuthored`.
     "#.L." + "...." + ".###" + "#..L" + "...#",   // 12
     "#..." + "...." + ".###" + "#..." + "...#",   // 13
     "#..." + "L.B." + ".###" + "#..." + "...#",   // 14
@@ -4645,6 +4645,19 @@ function buildAuthored(li) {
     // must reach the lowest band it bounds, or the face it shows spans to the air side's ceiling
     // plane and has zero height - the #120 generator-fault family, authored rather than dealt.
     if (g === '#') { cell[i] = pickWallTex(cfgL); fz[i] = q - 4; continue; }
+    /* 'p' = AN AUTHORED PIER: a solid column whose face the plan authors, not one it deals. It is a
+       distinct glyph from '#' for one measured reason: `pickWallTex` draws Math.random once per SOLID
+       cell, so an authored plan's WALL-CELL COUNT is a draw count, and standing three more cells of wall
+       here moved every sector dealt later in the same process down the stream. The game cannot see that
+       (THE STACK is dealt last and nothing is dealt after it), but `props`' sight-line census deals all
+       four sectors and then re-deals, and at this plan's cell count its 16 deals stopped containing a
+       single centre-band occluder - a census reading 0 is vacuous, not a pass. So the break column takes
+       the room's MINORITY family as a CONSTANT and draws nothing, exactly as the generated path's own
+       break pass does for the same two reasons: #369's family rule (a surface wearing the cladding of the
+       wall behind it does not read as a surface, and 78% of dealt faces ARE that wall), and the dice.
+       The column is still a wall column: same `fz` from the plan's altitude digit, same DDA, same faces
+       to the minimap. Only the family is authored and the draw is gone. */
+    if (g === 'p') { cell[i] = cfgL.wall2; fz[i] = q - 4; continue; }
     cell[i] = 0; openCells++; fz[i] = q - 4;
     if (f === 'T') cz[i] = CZ_AUTH_TALL;
     /* #421: 'U' = the OWN CLEARANCE of an authored upper storey. A deck stands on its own floor, so the
