@@ -4760,7 +4760,22 @@ if (MODE === 'vert') {
     /* Every config: a poke on the lane, then the same walk down it. The poke is a runtime height,
        not a generator change - step 4 owns the content - and linkBoundaries is what keeps
        ceilPlane and linkStamp honest about it (view.js planes is the gate for that). */
-    const CFG = (body, poke) => PRE(laneLi) + `(()=>{${poke}})();linkBoundaries();` +
+    /* #631 THE LANE CARRIES NO PROPS. `PRE` clears the enemies but not the cast, and every row below
+       pokes a HEIGHT into the lane and then walks it, so a dealt crate sitting in the band the poke
+       digs is a second, accidental floor the row never asked for. That is the whole of what turned
+       "walking off a 1-unit ledge falls over frames" red at this head: an authored plan stands wall
+       cells and `pickWallTex` draws one Math.random per solid cell, so five new cells moved the shared
+       stream five draws and this level was dealt from a different place in it - with a crate in the
+       pit. Measured on the trace the row itself prints: the fall runs frames 46-66 to P.z -0.59 with
+       the floor at -1.00, then frame 67 puts the player GROUNDED at P.z -0.37, 0.63 m above that
+       floor, and frames 95-97 finish the drop to -1.00. The row read that as a non-monotonic P.z, i.e.
+       as the landing snap regressing, when what it measured is a crate top. Clearing the cast is the
+       lesson this file already learned at #96 - "a body in the lane is not geometry", and the two
+       other lane sections' PRE already do exactly this - and it is done HERE rather than in `PRE`
+       because the deal and therefore the generator-stream position must not move for the rows that
+       follow, which is what the PICKUPS note beside the fall-damage rows is guarding. No threshold,
+       bound, seat, sample count or vacuity clause moves: the poke, the walk and the rule are unchanged. */
+    const CFG = (body, poke) => PRE(laneLi) + `(()=>{PROPS.length=0;${poke}})();linkBoundaries();` +
       PLACE(CX + 0.5, CY + 0.5) + body;
     console.log(`  lane level ${laneLi} cell ${CX},${CY} length ${N} - facing +x, the change 3 columns ahead`);
     /* Blocking, walkable and drawn must be ONE byte: a quantum of floor is a stair the player
