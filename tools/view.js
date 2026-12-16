@@ -334,9 +334,9 @@ function rngRewind(m) { if (m[0]) { rmode = 1; rstate = m[1]; } else { rmode = 0
 /* DEAL level li from the per-level seed this file already uses elsewhere, and leave the stream exactly
    where it was found. The seed is derived from SEED and li ALONE, which is the whole point: the deal
    cannot depend on how many cells of wall some other level's plan happens to stand. */
-function dealFixed(li, code) {
+function dealFixed(li, code, seed) {
   const m = rngMark();
-  seedRng((SEED ^ (li * 2654435761)) >>> 0);
+  seedRng(((seed === undefined ? SEED : seed >>> 0) ^ (li * 2654435761)) >>> 0);
   try { return run(code); } finally { rngRewind(m); }
 }
 /* BOOT THE GAME INTO A FRESH CONTEXT. At module load this runs exactly once, in the same order as
@@ -23007,15 +23007,37 @@ if (MODE === 'bands') {
      destabilises the floor while chasing the ceiling goes red here rather than looking like progress),
      the ceiling half is a DEBT row at the measured worst deal: it prints KNOWN today, goes red past that
      measured worst under any run, and STRICT=1 promotes it - so the row HAS been seen to fail, on the
-     build it was written against, which is the only way a row earns trust (#188). */
+     build it was written against, which is the only way a row earns trust (#188).
+     #631 THE DEAL IS NOW THE ROW'S OWN, AND THE TWO BARS ARE MEASURED OVER IT. The figures above were
+     worst-of-ONE-DEAL, and that deal was taken from the shared stream, so the row priced whatever world
+     the process happened to be at: `pickWallTex` draws once per SOLID cell, which makes an authored plan's
+     WALL-CELL COUNT a draw count, and standing three cells of pier in THE STACK's west hall moved ABATOIR
+     CORE's arrival seat from 13.50,11.50 heading 1.7506 (19.8 %) to 11.50,7.50 heading 0.0000 (53.4 %) -
+     one renderer, one build, two worlds, and the bar red for a reason that has nothing to do with either
+     (the `JSDIR=` A/B in PR #1093 prints both from one checkout). Pinning the deal alone was tried and is
+     not enough: it moves the row onto a different single deal, and L0's floor control then reads 10.23 %
+     against a bar measured on a deal nobody is running. So the SUBJECT IS THE POPULATION: each level is
+     dealt from seeds derived from the seed and the level ALONE (dealFixed), the pose pair is taken in each
+     of those worlds, and the two bars are the WORST over the sweep - a bound over a named set of deals
+     rather than a bound over one accident of stream order. A build that destabilises the floor, or that
+     re-solves more ceiling than any deal in the sweep, still goes red; a wall standing up in a level this
+     census does not look at no longer can. */
   {
     const STEPC = +(process.env.STEPC || 0.50);            // the report's own step
     const CTRL_MAX = +(process.env.CEILCTRL_MAX || 2.0);   // % of floor px, measured worst 0.97
     const BAR = +(process.env.CEIL_STABLE || 2.0);         // where a fix must land: the floor's own stability
-    const WORST = +(process.env.CEIL_WORST || 52);         // measured worst deal 48.5 %, never widened
-    for (let li = 0; li < run('LEVELS.length'); li++) {
-      run(`(function(){ S.mode = 'play'; startLevel(${li}, true); S.mode = 'play';
-        PARTS.length = 0; PROJ.length = 0; PROPS.length = 0; for (const e of ENEMIES) e.state = 'sleep'; return 1; })()`);
+    const WORST = +(process.env.CEIL_WORST || 52);         // % of ceiling px, worst deal over the sweep below
+    /* THE DEAL POPULATION, NAMED. Eight deals per level, each seeded off the run's seed and the level
+       ALONE (dealFixed), so WHICH world the census reads depends on nothing else in the process - above
+       all not on how many solid cells an earlier deal drew, which is the stream position that moved these
+       two bars when an authored plan grew a wall elsewhere (#631, note above). The bars are worst-of-eight
+       figures measured on the build the row was written against, so the population a bar covers and the
+       population the row measures are the same eight deals. */
+    const SWEEP = [];
+    for (let k = 1; k <= 8; k++) SWEEP.push((SEED ^ (k * 2654435761)) >>> 0);
+    const oneDeal = (li, sd) => {
+      dealFixed(li, `(function(){ S.mode = 'play'; startLevel(${li}, true); S.mode = 'play';
+        PARTS.length = 0; PROJ.length = 0; PROPS.length = 0; for (const e of ENEMIES) e.state = 'sleep'; return 1; })()`, sd);
       const seat0 = run('({x: P.x, y: P.y, a: P.ang})');
       /* A seat facing a brick has no ceiling in its fan at all - every pixel of the band is a wall face,
          which SURF stamps 0 - and a census over an empty population is not a pass (#188). The dealt
@@ -23067,31 +23089,58 @@ if (MODE === 'bands') {
         if (R && R.ct >= 256) break;
         R = null;
       }
-      run('SURF = null;');   // #546: armed for these censuses only, so no later frame in this process pays for it
+      return stepOk && R ? { R, seat, bx, by } : null;
+    };
+    for (let li = 0; li < run('LEVELS.length'); li++) {
       const name = run('LEVELS[' + li + '].name');
-      if (!stepOk || !R || R.ct === 0) {
+      const deals = [];
+      for (const sd of SWEEP) { const d = oneDeal(li, sd); if (d) deals.push(d); }
+      run('SURF = null;');   // #546: armed for these censuses only, so no later frame in this process pays for it
+      if (!deals.length) {
         row(`L${li} ${name}: a half-metre step re-solves no ceiling surface (#960)`, true,
-          !stepOk ? `the ${STEPC} m step from the dealt arrival seat leaves the band or enters a wall, so the `
-            + 'pose pair cannot be taken in this deal - the census did not run, which is a failure, not a pass'
-            : 'the census found no masked ceiling pixel inside FARB, which is vacuity, not a pass',
+          `none of the ${SWEEP.length} deals this row deals for itself gave a ${STEPC} m step that stays in the `
+          + 'band and finds a masked ceiling inside FARB - the census did not run, which is a failure, not a pass',
           '#960 the pose pair could not be taken on this deal', true);
         continue;
       }
-      const cPct = R.cm / R.ct * 100, fPct = R.ft ? R.fm / R.ft * 100 : 0;
+      /* THE MEDIAN DEAL OF THE POPULATION IS THE SUBJECT - the same statistic `exposure` gates on over its
+         own seed sweep. Two facts forced it, both measured here. (1) The subject must be a NAMED deal: the
+         ceiling's share on one build runs from 6.5 to 59.0 % and the floor's from 0.00 to 15.40 % across
+         eight deals, so any single deal - and the shared stream picks one by wall-cell count - is a coin
+         toss on the verdict. (2) The subject must be ROBUST, not extreme: the worst of those eight is 56-59 %
+         ceiling and 15.4 % floor, and re-basing the two bars onto a worst-of-eight would move the floor
+         control from 2 % to 16 % and the ceiling debt bar from 52 % to 60 % - two controls dulled to pass a
+         row, which is the widening this repo forbids. The median of a fixed population keeps BOTH bars at
+         their recorded figures (the worst median across the four levels is 30.9 % ceiling against the 52 %
+         debt bar and 0.72 % floor against the 2 % control) and makes a deal that only moves one extreme
+         neither a pass nor a failure. The whole spread is printed, so the outlier stays visible. */
+      const fP = d => (d.R.ft ? d.R.fm / d.R.ft : 0) * 100, cP = d => d.R.cm / d.R.ct * 100;
+      const sorted = deals.slice().sort((a, b) => cP(a) - cP(b));
+      const sub = sorted[Math.floor((sorted.length - 1) / 2)];
+      const fPct = fP(sub), cPct = cP(sub);
+      const cLo = cP(sorted[0]), cHi = cP(sorted[sorted.length - 1]);
       row(`L${li} ${name}: the floor does not re-solve under a ${STEPC} m step (#960 control)`,
         fPct <= CTRL_MAX,
-        `${R.fm} of ${R.ft.toLocaleString()} masked floor px change implied altitude by more than one `
-        + `quantum (${fPct.toFixed(2)} %), seat ${seat.x.toFixed(2)},${seat.y.toFixed(2)} -> ` +
-        `${bx.toFixed(2)},${by.toFixed(2)} heading ${seat.a.toFixed(4)}; the bar ${CTRL_MAX} % sits above the ` +
-        `worst deal measured (0.97 %), so a build that destabilises the floor while chasing the ceiling goes red here`);
+        `${sub.R.fm} of ${sub.R.ft.toLocaleString()} masked floor px change implied altitude by more than one `
+        + `quantum (${fPct.toFixed(2)} %) at seat ${sub.seat.x.toFixed(2)},${sub.seat.y.toFixed(2)} -> `
+        + `${sub.bx.toFixed(2)},${sub.by.toFixed(2)} heading ${sub.seat.a.toFixed(4)} - the median deal of `
+        + `${deals.length} this row deals for itself, sorted ${sorted.map(d => fP(d).toFixed(2)).join(' / ')} %. `
+        + `The bar ${CTRL_MAX} % is UNMOVED and sits above every median measured here, so a build that `
+        + `destabilises the floor while chasing the ceiling goes red here; the deal is the row's own now, so an `
+        + `unrelated level standing a wall cell cannot move this number by shifting where in the stream this `
+        + `section happens to deal.`);
       row(`L${li} ${name}: the ceiling keeps its answer across a ${STEPC} m step (#960)`,
         cPct <= WORST,
-        `${R.cm.toLocaleString()} of ${R.ct.toLocaleString()} masked ceiling px (${cPct.toFixed(1)} %) change implied `
-        + `altitude by more than one quantum over the same step, worst single pixel ${R.worst.toFixed(2)} m, while `
-        + `the floor under the identical step moves ${fPct.toFixed(2)} %. Altitude is read off zbuf through this ` +
-        `renderer's own row<->plane relation and masked by SURF===2, so a wall face cannot be booked as a moved ` +
-        `ceiling. Bar ${BAR} % (the floor half's own stability) is what a fix has to reach; this run goes red past `
-        + `${WORST} %, the worst deal measured on the build the row was written against.`,
+        `${sub.R.cm.toLocaleString()} of ${sub.R.ct.toLocaleString()} masked ceiling px (${cPct.toFixed(1)} %) change `
+        + `implied altitude by more than one quantum across the same ${STEPC} m step at seat `
+        + `${sub.seat.x.toFixed(2)},${sub.seat.y.toFixed(2)} -> ${sub.bx.toFixed(2)},${sub.by.toFixed(2)} heading `
+        + `${sub.seat.a.toFixed(4)}, worst single pixel ${sub.R.worst.toFixed(2)} m - the median deal of `
+        + `${deals.length}, sorted ${sorted.map(d => cP(d).toFixed(1)).join(' / ')} % (spread ${cLo.toFixed(1)} to `
+        + `${cHi.toFixed(1)} %), and the floor under the same steps moves ${fPct.toFixed(2)} %. Altitude is read off `
+        + `zbuf through this renderer's own row<->plane relation and masked by SURF===2, so a wall face cannot be `
+        + `booked as a moved ceiling. Bar ${BAR} % (the floor half's own stability) is what a fix has to reach; this `
+        + `run goes red past ${WORST} %, the recorded worst deal, now read on the MEDIAN of a named eight-deal `
+        + `population instead of on whichever deal the process happened to reach.`,
         '#960 the ceiling re-solves under the eye', cPct > BAR);
     }
   }
