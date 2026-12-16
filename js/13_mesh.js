@@ -830,6 +830,36 @@ const MESH = (function () {
   const PROP_DECK_FLOOR = 25, PROP_DECK_KEEP = 18, PROP_DECK_RAIL = 45, PROP_DECK_MAXK = 3.2,
         PROP_DECK_MIN = 55, PROP_DECK_MAXPX = 24576,
         PROP_DECK_NEAR = 0.30, PROP_DECK_FAR = 1.05, PROP_DECK_REACH = 26;
+  /* #695 THE CEILING - the same deck-relative law read at the other sign, and the half this issue is
+     about. The lift above is silent on a prop that reads BRIGHTER than the deck under it, and that sign
+     is what costs a player the fight: at THE STACK's arrival seat the barrel at 5.5,14.5 delivers mean
+     108 against the deck inside its own 1.5 m band at 62 - `node tools/view.js surface`, three seats at
+     +45.7/+33.5/+32.9, and the only props of 61 charged across the four sectors that clear the +25 bar.
+     The hazard chevron is the most saturated paint in the game BY DESIGN (WFIX.STRIPE, authored to read
+     as a service run from across a room) and nothing anywhere ranked it against anything: bodies are
+     ranked against the frame average by `fgPay`, and #611 and #407 both price a bigger FG_PUSH as buying
+     nothing. So the lever is the furniture's own rank, against the one comparator this term already reads.
+       THE LAW: a prop may sit PROP_RANK luma above the deck it stands on and no further; past that it is
+     paid back to bl + PROP_RANK_GIVE, capped by PROP_RANK_RAIL. Three things follow from the shape:
+       (a) NOTHING IS DIMMER FOR ITS OWN SAKE. The trigger is DELIVERED luma against that deck under the
+           same lamps, so a prop at or under the bar - every prop in the other three sectors, and the
+           whole under-tail the lift exists to pay - is byte-identical. It is a rank rule (what is loud
+           when), not a global dim, and not another FG_PUSH.
+       (b) THE PROP STILL READS AS AN OBJECT. The payment is the grey scale on (pixel - wash) the lift
+           pays with, so the band keeps its hue and its ordering inside the box - the chroma axis is
+           scale-invariant (#611), the wash is charged once (#458), no light term is touched (#407). It
+           stops being the loudest surface in the frame; it does not stop being a hazard band.
+       (c) IT CANNOT BUY THE BODY'S BAR. Paying a prop down only lowers the luma of a surface a body is
+           framed BY, so `contrast`'s body rows can hold or improve. The rail bounds one draw's move the
+           way PROP_DECK_RAIL bounds the lift, and PROP_RANK_MINK is `fgPay`'s own lower clamp.
+     What this does NOT yet reach, measured and named: the same barrel at 10.44 and 12.37 m out of seat
+     2,2 still reads +33.5/+45.7, because at those ranges the DRAW hands the prop to `fgPay` (the body
+     law) rather than to this one - the deck read the two laws share does not return four kept pixels
+     there - so the rank rule never sees it. That is the remaining slice, and it is a routing question,
+     not a constant: widening PROP_DECK_MIN to reach it dims props standing on genuinely dark decks into
+     the floor (measured: L3's per-prop median -10.6 -> -44.5, 8 props at or under -25), which is the
+     trade #695 has already refused twice. */
+  const PROP_RANK = 25, PROP_RANK_GIVE = 10, PROP_RANK_RAIL = 30, PROP_RANK_MINK = 0.45;
   function propPay (rec) {
     const K = rec.n, fog = rec.fog;
     if (K < 24) return;
@@ -839,11 +869,17 @@ const MESH = (function () {
     const dl = rec.own;                                 // its own value, measured at the draw
     const own = rec.n;
     if (own < 24) return;                                // the vacuity floor, on the set actually fitted
-    if (bl - dl < PROP_DECK_FLOOR) return;               // it reads as a solid: inert
     const den = dl - wa;
     if (den <= 2) return;                                // a prop at the wash has no value to scale
-    const want = Math.min(bl - PROP_DECK_KEEP, dl + PROP_DECK_RAIL);
-    const k = clamp((want - wa) / den, 1, PROP_DECK_MAXK);
+    let want, klo, khi;
+    if (bl - dl >= PROP_DECK_FLOOR) {                    // a hole in a bright floor: pay the lift UP
+      want = Math.min(bl - PROP_DECK_KEEP, dl + PROP_DECK_RAIL);
+      klo = 1; khi = PROP_DECK_MAXK;
+    } else if (dl - bl > PROP_RANK) {                    // louder than its own deck: pay the rank DOWN
+      want = Math.max(bl + PROP_RANK_GIVE, dl - PROP_RANK_RAIL);
+      klo = PROP_RANK_MINK; khi = 1;
+    } else return;                                       // within the bar either way: inert, one read
+    const k = clamp((want - wa) / den, klo, khi);
     if (k === 1) return;
     for (let i = 0; i < K; i++) {
       const o = rec.idx[i];
