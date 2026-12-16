@@ -65,7 +65,12 @@ function matTex(w, h, paint, opt) {
      texture - it is the AC-free reference the mip blend below mixes toward, so "fade the term" never
      means "relight the tile": the mean is preserved by construction. #19 take thirteen. */
   const N = w * h;
-  const bake = (avg) => {
+  /* #952 TAKE TWENTY-FOUR: THE SAME TRICK, TOLD THE SPECKLE. `bake(avg)` pins the material's PERIODIC
+     terms at their means; `bake(avg, 1)` pins the PER-TAXEL SPECKLE at its own mean (zero) and nothing
+     else, which is the second AC-free reference this bake can produce without relighting anything - the
+     speckle is `hash2(x, y) - 0.5` times a constant, exactly zero-mean by construction, so its mean-only
+     variant is the same sheet with the term averaging out. See `mipSpk` below for why a deck wants it. */
+  const bake = (avg, noSpk) => {
   const Hm = new Float32Array(N), AL = new Uint8Array(N * 3), EM = new Uint8Array(N);
   const p = { u: 0, v: 0, h: 0.62, r: 128, g: 128, b: 128, e: 0, avg: avg ? 1 : 0 };
   for (let y = 0; y < h; y++) {
@@ -75,7 +80,7 @@ function matTex(w, h, paint, opt) {
       paint(p);
       if (alb !== 1 && p.e <= 0.5) { p.r *= alb; p.g *= alb; p.b *= alb; }
       // per-texel speckle: real surfaces are noisy at the sampling scale, and fbm cannot say so
-      const hsh = hash2(x, y + (gr > 0 ? 0 : 0)) - 0.5;
+      const hsh = noSpk ? 0 : hash2(x, y + (gr > 0 ? 0 : 0)) - 0.5;
       p.r += hsh * gr * 2; p.g += hsh * gr * 1.9; p.b += hsh * gr * 1.7;
       Hm[i] = p.h + hsh * gr * 0.0035; AL[i * 3] = p.r; AL[i * 3 + 1] = p.g; AL[i * 3 + 2] = p.b; EM[i] = p.e > 0.5 ? 1 : 0;
     }
@@ -142,13 +147,77 @@ function matTex(w, h, paint, opt) {
      diamond, which is the clause "the deck reads as diamond plate under your feet". And the fade mixes
      toward the SAME material baked with that term pinned at its own mean, so a level that loses the
      pattern keeps the pattern's light - a term leaving is a term averaging out, never a relight. */
-  if (opt.mipCyc && MATBAND) {
-    const avgOut = bake(true).out;
-    const mAvg = buildMips(w, h, avgOut);
-    for (let k = 1; k < t.mips.length; k++) {
-      const g = matCarry(opt.mipCyc, t.mips[k].w);
+  // one mip-carry fade: mix every level >= 1 of `chain` toward the same sheet's mean-only chain
+  const fadeCyc = (chain, cyc, avgChain) => {
+    for (let k = 1; k < chain.length; k++) {
+      const g = matCarry(cyc, chain[k].w);
       if (g >= 1) continue;
-      const A = t.mips[k].data, B = mAvg[k].data;
+      const A = chain[k].data, B = avgChain[k] && avgChain[k].data;
+      if (!A || !B) continue;
+      const m = Math.min(A.length, B.length), w1 = 1 - g;
+      for (let i = 0; i < m; i++) {
+        const a = A[i], b = B[i];
+        A[i] = pk((a & 255) * g + (b & 255) * w1, ((a >> 8) & 255) * g + ((b >> 8) & 255) * w1,
+          ((a >> 16) & 255) * g + ((b >> 16) & 255) * w1, a >>> 24);
+      }
+    }
+  };
+  if (opt.mipCyc && MATBAND) fadeCyc(t.mips, opt.mipCyc, buildMips(w, h, bake(true).out));
+  /* #952 TAKE TWENTY-FOUR - THE SPECKLE KNOWS WHICH MIP IT IS PAINTED INTO, TOO.
+     Take thirteen gave a PERIODIC term a per-level carry because a beat against the selected level is a
+     family of curves through the vanishing point. The deck's dark strings (#952) are the same geometry
+     with a different term: the per-texel hash speckle. Its period is ONE TEXEL, so at level k one cycle
+     spans 2^-k texels of that level - below `MATB_LO` at every k >= 1, i.e. `matCarry` says a coarse
+     level carries NONE of it, while the chain has actually left a fraction of it in every texel (the
+     chain's box is 2x2 a step, so level k still holds 1/2^k of the sheet's speckle). A grazing deck
+     pixel reads a thin strip: the share this term cannot carry arrives as one texel of that coarse level
+     per pixel, and the texels step phase ACROSS the row while the ray holds them DOWN the column - a
+     comb of 1-2 px strings. The fetch has already been falsified as the owner (#952 takes 21-23: depth,
+     tap count and box phase each move the floor streak by <= 2 points of the +-3 this metric carries);
+     what the fetch reads is the sheet, and the sheet is where a term the chain cannot carry belongs.
+
+     So each level >= 1 of a `mipSpk` sheet mixes toward the SAME sheet baked with the speckle pinned at
+     its own mean, by `1 - matCarry(w, levelWidth)`, which is 1 at every coarse level and is exactly 0 at
+     level 0 because the loop never runs there: the deck under the player's feet keeps every speckle it
+     ships with, byte for byte, and only what the chain could not carry anyway leaves. Mean is preserved
+     by construction - the term is zero-mean - so this is a frequency move, not a relight, and
+     `matband`'s floor band cannot move by arithmetic.
+     MEASURED AT THE FOUR GRAZING SEATS, AND IT IS A NULL TAKE - so it ships at 0.
+     One harness, two `JSDIR=` trees, SEED 12345, `node tools/view.js mip`:
+       arm ON  grazing floor streak 31 / 26 / 43 / 41   detail 17 / 21 / 26 / 19   mush 19 / 15 / 16 / 18
+       arm OFF grazing floor streak 31 / 26 / 43 / 41   detail 17 / 21 / 26 / 19   mush 19 / 15 / 15 / 18
+     The two columns agree to the digit on the streak and on the detail, i.e. the term pays nothing and
+     costs nothing by that instrument - and it is NOT a take that never ran: the frame it writes differs
+     on 103,312 px, mean 1.23 luma, max 8.5, and THE DARK-RUN CENSUS THAT WAS WRITTEN TO COUNT THE
+     STRINGS comes back 169 with the speckle gone and 169 with it in. The strings are still in the frame.
+     So the comb is not the chain's leftover speckle either. That closes the third source-side shape on
+     this arithmetic (the coarse box's PHASE, take twenty-one; its TAP COUNT, take twenty-three; and now
+     the term the chain cannot carry at all), and it is the answer Product's stop rule asked for: the
+     shipped frame is the answer, the strings stand as an accepted limit, and the deck's anti-aliasing is
+     not spent buying them back.
+     `MIPSPK` therefore ships at 0 = the pre-change sheet byte for byte (one bake, the shipped chain), and
+     `DEV.set('deckspk', 1)` is the falsifier in the running page - the arm, not the look. Walls, props
+     and the ceiling family pass no `mipSpk` and are the untouched control. */
+  if (opt.mipSpk) {
+    if (!opt.__rebuilt) SPECKT.push(t);
+    t.__spk = { w, h, paint, opt };
+  }
+  if (opt.mipSpk && MIPSPK) {
+    /* The quiet chain is the SAME sheet with one term pinned at its mean, so it must carry the SAME
+       periodic-term fade as the shipped one: FLOORS.METAL's diamond is faded by take thirteen's rule on
+       the way to the fetch, and mixing toward a chain that skipped that fade would PUT THE DIAMOND'S AC
+       BACK into every coarse level - measured on the first cut, RING TRANSPORT's grazing floor streak
+       went 26 -> 39, i.e. the arm paid for quiet speckle with the fan take thirteen already paid for. So
+       the quiet chain gets its own mean-only bake (speckle off on BOTH sides of its fade) and is faded
+       with the same `matCarry` curve before anything mixes toward it. */
+    const q = buildMips(w, h, bake(false, 1).out);
+    if (opt.mipCyc && MATBAND) fadeCyc(q, opt.mipCyc, buildMips(w, h, bake(true, 1).out));
+    for (let k = 1; k < t.mips.length; k++) {
+      /* cyc = w is the declaration: w CYCLES of the term across one tile is one cycle per texel, so
+         `w_k / cyc` is 2^-k texels per cycle at level k and the carry is zero at every k >= 1. */
+      const g = matCarry(w, t.mips[k].w);
+      if (g >= 1) continue;
+      const A = t.mips[k].data, B = q[k] && q[k].data;
       if (!A || !B) continue;
       const m = Math.min(A.length, B.length), w1 = 1 - g;
       for (let i = 0; i < m; i++) {
@@ -160,6 +229,24 @@ function matTex(w, h, paint, opt) {
   }
   t.tiles = true;
   return t;
+}
+
+/* #952's source-side speckle arm: the switch and the sheets it owns. The term is a BAKE term - it moves
+   what the mip chain holds, not what the fetch reads - so switching it means re-baking the sheets that
+   opt in, in place: the tile object identity is what MAP.floorTex holds, so data/dbg/mips are copied back
+   onto the same object rather than returning a new one. `matSpeckle(0)` re-bakes with the term exactly as
+   it shipped, so the A/B is one call in the running page and reproduces the shipped bytes. It ships at 0:
+   the take is null on the deck (the note above), and an arm that changes no figure stays an A/B rather
+   than becoming a look - the same disposition `CGW` and `GNDMD` carry. */
+let MIPSPK = 0;
+const SPECKT = [];
+function matSpeckle(on) {
+  MIPSPK = on ? 1 : 0;
+  for (const t of SPECKT) {
+    const s = matTex(t.__spk.w, t.__spk.h, t.__spk.paint, Object.assign({}, t.__spk.opt, { __rebuilt: 1 }));
+    t.data = s.data; t.dbg = s.dbg; t.mips = s.mips;
+  }
+  return MIPSPK;
 }
 
 /* #19: how much of a periodic term a mip level can still carry. `cyc` is cycles of the term across one
@@ -768,7 +855,7 @@ FLOORS.CONCRETE = matTex(T2, T2, p => {
   p.h += (ag - 0.5) * 0.05; p.r += (ag - 0.5) * 26; p.g += (ag - 0.5) * 24; p.b += (ag - 0.5) * 20;
   dust(p, 0.22, [120, 116, 108]);
   cracks(p, 0.05, 0.08, 4, 51, [56, 56, 60]);
-}, { bump: 0.9, amb: 0.5, spec: 0.14, specPow: 18, ao: 0.5, grain: 5 });
+}, { bump: 0.9, amb: 0.5, spec: 0.14, specPow: 18, ao: 0.5, grain: 5, mipSpk: 1 });
 FLOORS.TILE = matTex(T2, T2, p => {
   const gx = (p.u * 4) % 1, gy = (p.v * 4) % 1;
   const d = Math.max(Math.abs(gx - 0.5) - 0.46, Math.abs(gy - 0.5) - 0.46);
@@ -785,7 +872,7 @@ FLOORS.TILE = matTex(T2, T2, p => {
   const chip = smoothstep(0.5, 0.9, Math.hypot(Math.max(cx, 0), Math.max(cy, 0)) * 3.6 + hash2(id, 9) * 0.4);
   p.h -= chip * 0.12; p.r -= chip * 30; p.g -= chip * 28; p.b -= chip * 22;
   dust(p, 0.26, [104, 100, 92]);
-}, { bump: 0.85, amb: 0.48, spec: 0.34, specPow: 44, ao: 0.7, grain: 5, alb: 0.81 });   // #416: the glaring near-white tile of the issue's first sentence - brightest tile in the game at 166.7 mean luma
+}, { bump: 0.85, amb: 0.48, spec: 0.34, specPow: 44, ao: 0.7, grain: 5, alb: 0.81, mipSpk: 1 });   // #416: the glaring near-white tile of the issue's first sentence - brightest tile in the game at 166.7 mean luma
 FLOORS.METAL = matTex(T2, T2, p => {
   const n = fbm(p.u * 7, p.v * 0.7, 2, 3, 0.55, 23);
   let v = 0.82 + n * 0.4;
@@ -808,7 +895,7 @@ FLOORS.METAL = matTex(T2, T2, p => {
   }
   rust(p, 0.42, 73);
   dust(p, 0.14, [110, 112, 116]);
-}, { bump: 1.2, amb: 0.46, spec: 0.30, specPow: 46, ao: 0.55, grain: 5, alb: 0.86, mipCyc: MATDIA_CYC });   // #495 TAKE FOUR: 0.95 -> 0.86 - the deck pays part of the roof's lift, so the frame is traded and not brightened; `exposure`'s medians move up by at most 4 lumas across the four sectors and stay in window.   // #416: spec 0.44 -> 0.30 - this deck's own 1%-clipping highlight measured 249 luma, i.e. 1% of the floor read as a mirror
+}, { bump: 1.2, amb: 0.46, spec: 0.30, specPow: 46, ao: 0.55, grain: 5, alb: 0.86, mipCyc: MATDIA_CYC, mipSpk: 1 });   // #495 TAKE FOUR: 0.95 -> 0.86 - the deck pays part of the roof's lift, so the frame is traded and not brightened; `exposure`'s medians move up by at most 4 lumas across the four sectors and stay in window.   // #416: spec 0.44 -> 0.30 - this deck's own 1%-clipping highlight measured 249 luma, i.e. 1% of the floor read as a mirror
 FLOORS.STONE = matTex(T2, T2, p => {
   // irregular flagstones from a jittered grid
   const s = 3, gx = p.u * s, gy = p.v * s;
@@ -854,7 +941,7 @@ FLOORS.STONE = matTex(T2, T2, p => {
      ABATOIR CORE, which wear METAL and FLESH decks - are the level-scoped control on flatparity/cull. */
   moss(p, 0.4, 15, [84, 73, 51]);
   dust(p, 0.2, [92, 90, 84]);
-}, { bump: 1.1, amb: 0.5, spec: 0.08, specPow: 20, ao: 0.8, grain: 5, alb: 0.97 });   // #495 TAKE FOUR: 1.05 -> 0.97, the same trade on the deck ARCHIVE SUBLEVEL walks on.
+}, { bump: 1.1, amb: 0.5, spec: 0.08, specPow: 20, ao: 0.8, grain: 5, alb: 0.97, mipSpk: 1 });   // #495 TAKE FOUR: 1.05 -> 0.97, the same trade on the deck ARCHIVE SUBLEVEL walks on.
 FLOORS.FLESH = matTex(T2, T2, p => {
   const n = fbm(p.u, p.v, 5, 4, 0.55, 3);
   let v = 0.66 + n * 0.6;
@@ -912,7 +999,7 @@ FLOORS.FLESH = matTex(T2, T2, p => {
   if (vk > 0.9) { p.r += (126 - p.r) * 0.5; p.g += (78 - p.g) * 0.5; p.b += (74 - p.b) * 0.5; p.h += 0.05; }
   const pool = smoothstep(0.62, 0.86, fbm(p.u, p.v, 3, 3, 0.6, 92));
   p.r -= pool * 26; p.g -= pool * 12; p.b -= pool * 6; p.h -= pool * 0.05;
-}, { bump: 1.3, amb: 0.42, spec: 0.55, specPow: 20, ao: 0.7, grain: 5, alb: 1.12 });   // #495 TAKE FIVE: 1.17 -> 1.12. This deck is worn by ABATOIR CORE alone (js/20_level.js:96), which is what makes it the level-scoped half of the trade: its roof tile came up and this came down, so that sector's frame is traded and not brightened. Bounded by #416's family bar, not by taste - `matband`'s floor spread is 136.0 / 91.7 = 1.48x against MAXFAM 1.5, so this is within four hundredths of the darkest the floor family permits; going further would have widened a threshold, which is not this issue's currency. The deck band at `surface` L2 cam0 comes down 84.7 -> 82.9 (a 2.1% move on a surface the player reads enemies against), and the SEAM/WALL/PROP rows on this level are green beside it.
+}, { bump: 1.3, amb: 0.42, spec: 0.55, specPow: 20, ao: 0.7, grain: 5, alb: 1.12, mipSpk: 1 });   // #495 TAKE FIVE: 1.17 -> 1.12. This deck is worn by ABATOIR CORE alone (js/20_level.js:96), which is what makes it the level-scoped half of the trade: its roof tile came up and this came down, so that sector's frame is traded and not brightened. Bounded by #416's family bar, not by taste - `matband`'s floor spread is 136.0 / 91.7 = 1.48x against MAXFAM 1.5, so this is within four hundredths of the darkest the floor family permits; going further would have widened a threshold, which is not this issue's currency. The deck band at `surface` L2 cam0 comes down 84.7 -> 82.9 (a 2.1% move on a surface the player reads enemies against), and the SEAM/WALL/PROP rows on this level are green beside it.
 
 CEILS.CONCRETE = matTex(T2, T2, p => {
   const sx = (p.u * 2) % 1, sy = (p.v * 2) % 1;

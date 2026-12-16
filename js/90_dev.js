@@ -350,6 +350,19 @@
       GNDMM = value > 0 ? 1 : 0;
       return { gndmean: GNDMM };
     }
+    /* #952 take twenty-four's SOURCE-side A/B, and it ships at 0 = the shipped sheet byte for byte. The
+       term is in the BAKE, not the fetch: 1 rebuilds the five FLOORS sheets with their per-texel speckle
+       pinned at its own mean in every mip level coarser than level 0 (js/10_assets.js, `mipSpk`), which is
+       the one shape of the deck's dark strings that no fetch knob touches. It is INDEPENDENT of
+       `DEV.set('gndfade')`: that switch moves the blend's coarse share, this one moves what the share
+       would read. MEASURED NULL on the comb - grazing floor streak 31/26/43/41 with the speckle gone and
+       31/26/43/41 with it in, the string census 169 both ways, on 103,312 px that differ - so the strings
+       are not the chain's leftover speckle and the shipped frame stands (js/10_assets.js). NO-ARGUMENT
+       READS, it does not switch - the rule #969 set for `gndwalk`; switching re-bakes, so it is slow. */
+    if (name === 'deckspk') {
+      if (value === undefined) return { deckspk: MIPSPK, sheets: SPECKT.length };
+      return { deckspk: matSpeckle(value ? 1 : 0), sheets: SPECKT.length };
+    }
     /* #353's `slabgrain` A/B is GONE with the term it switched: the soffit's joist is baked into
        CEILS.SOFFIT now (js/10_assets.js, and the note at SLABUND in js/40_render.js), so a switch here
        would gate a term that is no longer in the build and hand a probe a green row that cannot fail. The

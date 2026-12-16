@@ -10278,7 +10278,8 @@ if (MODE === 'mip') {
       + `\n         ${cbD.floor} px of the DECK differ, max ${cbD.mx.toFixed(1)} luma  frame ${cbShip.ck === cbOff.ck ? 'UNCHANGED' : 'MOVED'}  off-on-off ${cbClean ? 'restores the shipped byte' : 'FAIL arm leaks state'}`
       + `  ${cbReach ? 'ok the coarse share reaches this seat (the strings are the share\'s, not the walk\'s: GWALK ships at 1)'
         : `FAIL vacuous: switching the coarse share off moved ${cbD.floor} deck pixel(s) on a seat pitched to ${CB_PITCH} - the term is gone from both copies of the ground pixel body`}
-         #952 debt: the comb at this seat is UNWATCHED - the gated figure above prices the share's anti-aliasing, whose sign against the strings is INVERTED (share off = fewer strings, higher figure), so this row going green says nothing about the strings at all`);
+         #952 debt: the comb at this seat is UNWATCHED - the gated figure above prices the share's anti-aliasing, whose sign against the strings is INVERTED (share off = fewer strings, higher figure), so this row going green says nothing about the strings at all.`
+      + `  SOURCE arm falsified too - DEV.set('deckspk', 1) (js/10_assets.js mipSpk) takes the per-texel speckle out of every coarse level of this deck and the streak above comes back UNMOVED on all four seats, so the comb is not the chain's leftover speckle either; that arm ships at 0 and the strings stand as an accepted picture debt`);
   }
   /* CAMPAIGN-WIDE VACUITY. The per-level clause above can legitimately find a seat with no magnified
      ceiling pixel in frame; what no seat in the campaign can do is move NO pixel anywhere. 0 across all
