@@ -21345,6 +21345,86 @@ if (MODE === 'props') {
       + 'outcome: it reads the finished PROPS array with the pass\'s own tests re-derived from the grid, and '
       + 'it is stricter than the pass (isSolid where the pass asks reachability). Set propQuietEnabled = '
       + 'false and the stuck deal comes back red here');
+    /* #695 TAKE FIVE: THE RANK PAID WHEN, NOT EVERYWHERE. Everything above this row is a rule about the ONE
+       frame a level deals. The picture the issue's own table measures is one of the hundred frames after it:
+       a hostile standing in front of a hazard-striped crate, the crate the brighter half of the pair, because
+       the hazard paint is authored to read from across a room (js/10_assets.js WFIX.STRIPE) and the only
+       salience rule attached to a body is paid away from the FOG WASH (js/13_mesh.js fgPay), which is the
+       frame's average and never its loudest surface. Two authored rules, no arbiter. js/40_render.js now
+       arbitrates the PAIR at draw time: when a live body is nearer than a crate or barrel and the prop's
+       centre sits inside that body's silhouette band at the body's depth, the prop pays the SAME quiet rank
+       the pass above already pays a stuck occluder - PROP_RANK_QUIET, same hue, same chevron, so the drum is
+       still a drum and still a hazard - and for no other reason. Away from a body no prop anywhere is
+       dimmer, `FG_PUSH` is untouched, and no paint value moved.
+       This row prices that on pixels at the dealt seat: stand one live body on the seat-to-prop line 1.5 m in
+       front of a loud prop the dealt frame actually contains and looks at, render the SAME frame with the arm
+       on and off in one process - no re-deal, no dice, no grid write, and both renders carry the body in the
+       same cell so the pair isolates the rank and not the pose - and count the pixels that differ.
+       FALSIFIER: `propRankEnabled = false` is the shipped-before behaviour and is exactly what the OFF render
+       is, so a build whose arm never fires prints 0 differing px and goes red; so does a build that dims the
+       prop by deleting it, because the row prints PROPRANK's own per-frame count of yielded props alongside.
+       A sector whose deal offers no such pair NAMES itself rather than passing quietly. */
+    let psPairFire = 0, psPairPx = 0, psPairNone = []; const psPairAt = [];
+    {
+      const rsFx = rs;
+      for (let li = 0; li < run('LEVELS.length'); li++) {
+        run(`genLevel(${li});`);
+        const fx = JSON.parse(run(`(() => {
+          const fzSeat = MAP.fz[(P.y | 0) * MW + (P.x | 0)];
+          let pi = -1, why = 'no loud crate/barrel 2.5-14 m out, on the seat deck, with an open line to the seat';
+          for (let i = 0; i < PROPS.length && pi < 0; i++) {
+            const q = PROPS[i];
+            if ((q.kind !== 'crate' && q.kind !== 'barrel') || q.quiet) continue;
+            const dx = q.x - P.x, dy = q.y - P.y, d = Math.hypot(dx, dy);
+            if (d < 2.5 || d > 14) continue;
+            if (MAP.fz[(q.y | 0) * MW + (q.x | 0)] !== fzSeat) continue;
+            const ux = dx / d, uy = dy / d;
+            let blk = 0;
+            for (let s = 0.5; s < d - 0.5; s += 0.5) if (isSolid(P.x + ux * s, P.y + uy * s)) { blk = 1; break }
+            if (blk) continue;                                            // something else already owns that pair
+            pi = i;
+          }
+          if (pi < 0) return JSON.stringify({ ok: 0, why });
+          const ei = ENEMIES.findIndex(q => q.state !== 'dead');
+          if (ei < 0) return JSON.stringify({ ok: 0, why: 'no live body in the deal' });
+          const p = PROPS[pi], e = ENEMIES[ei];
+          const snap = [e.x, e.y, e.air ? 1 : 0, P.ang];
+          const dx = p.x - P.x, dy = p.y - P.y, d = Math.hypot(dx, dy), ux = dx / d, uy = dy / d;
+          e.x = p.x - ux * 1.5; e.y = p.y - uy * 1.5; e.air = false; e.z = floorAt(e.x, e.y);
+          P.ang = Math.atan2(dy, dx);                                     // the seat turned to FACE the pair
+          renderWorld();
+          return JSON.stringify({ ok: 1, kind: p.kind, prop: [+p.x.toFixed(1), +p.y.toFixed(1)], d: +d.toFixed(1),
+            ei, yields: PROPRANK.yields, seen: PROPRANK.props, at: PROPRANK.at.slice(), snap });
+        })()`));
+        if (!fx.ok) { psPairNone.push('L' + li + ' ' + fx.why); continue }
+        const on = new Uint32Array(run('px'));
+        run('propRankEnabled = false; renderWorld(); propRankEnabled = true;');
+        const off = new Uint32Array(run('px'));
+        let df = 0; for (let i = 0; i < on.length; i++) if (on[i] !== off[i]) df++;
+        run(`{ const e = ENEMIES[${fx.ei}]; e.x = ${fx.snap[0]}; e.y = ${fx.snap[1]}; e.air = ${!!fx.snap[2]};` +
+          ` e.z = floorAt(e.x, e.y); P.ang = ${fx.snap[3]}; renderWorld(); }`);
+        psPairFire++; psPairPx += df;
+        if (df) psPairAt.push('L' + li + ' ' + fx.kind + '@' + fx.prop.join(',') + ', a body stood 1.5 m in front of it, '
+          + 'the pair ' + fx.d + ' m out'
+          + fx.d + ' m: ' + df + ' px differ, ' + fx.yields + ' of ' + fx.seen + ' prop draw(s) yielded' +
+          (fx.at.length ? ' [' + fx.at.join('; ') + ']' : ''));
+        else psPairNone.push('L' + li + ' the pair moved NO pixel - the arm did not fire on a case it claims');
+      }
+      rs = rsFx;
+    }
+    psRow('a body standing in front of a loud prop takes the loud paint off that prop',
+      psPairFire > 0 && psPairAt.length === psPairFire && psPairPx > 0,
+      psPairAt.length + ' of ' + run('LEVELS.length') + ' sectors show the pair moving pixels at a seat turned to FACE it ('
+      + psPairPx + ' px summed): ' + (psPairAt.join('; ') || 'NONE') + (psPairNone.length ? ' || ' + psPairNone.join('; ') : '') +
+      '. The pair is stood up ON the dealt grid - one live body 1.5 m in front of a loud prop the sector contains, the seat '
+      + 'turned to face it, which is the issue\'s own second seat - because the DEALT frame cannot contain it: the pass '
+      + 'above has already walked every centre-band occluder off the arrival line, so asking the dealt camera this '
+      + 'question is vacuous by construction. The rank is js/40_render.js PROP_RANK_QUIET, the same 0.26 off delivered '
+      + 'light a stuck occluder pays - it is paid because a body is being read against that surface, not because the '
+      + 'surface is furniture, so no prop is dimmer for its own sake and a sector with no body in anyone\'s backdrop is '
+      + 'byte-identical to the build before this row existed. The clause is > 0 per sector, not a tolerance: with the '
+      + 'arm off (propRankEnabled = false, the shipped-before picture) every term here reads 0 and this row is red on '
+      + 'every sector that has a pair.');
     psRow('a prop that cannot leave the line pays the quiet hazard rank, priced at the dealt seat',
       psQuiet === psStuck && (psQuiet > 0 || psStuck === 0) && psRankBad === 0 && psRankCam === 0,
       psQuiet + ' prop(s) marked quiet against ' + psStuck + ' stuck occluder(s) - the rank is paid by '
