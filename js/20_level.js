@@ -3322,7 +3322,7 @@ function placeWallLamps(cfgL) {
    asks for is only honest if it names the bar, not the outcome); `dry` asks the question without
    claiming the face or writing a DECOR entry, which is what lets the fan test sight lines BEFORE the
    face is committed. The shipped `placeWallLamps` path passes neither and gets byte-identical behaviour. */
-function mountSconceFace(cfgL, ax, ay, d, why, dry) {
+function mountSconceFace(cfgL, ax, ay, d, why, dry, shoulder) {
   const N = MAP.w, cell = MAP.cell;
   const wx = ax + DIRX[d], wy = ay + DIRY[d];
   if (!(wx >= 0 && wy >= 0 && wx < N && wy < N && cell[wy * N + wx] !== 0)) {
@@ -3337,7 +3337,25 @@ function mountSconceFace(cfgL, ax, ay, d, why, dry) {
   const fl = floorAt(ax + 0.5, ay + 0.5), cz = ceilAt(ax + 0.5, ay + 0.5);
   const z0 = faceZ0(ax, ay, d), span = cz - z0;
   if (!(span > WF_MIN_SPAN)) { if (why) why.refuse = 'span under ' + WF_MIN_SPAN.toFixed(1) + ' m'; return false; }
-  const z = Math.min(z0 + span * FIX_SPAN.SCONCE[0], cz - 0.3);
+  /* THE LENS SITS AT ITS RELIEF HEIGHT, OR AT THE SHOULDER LINE, WHICHEVER IS HIGHER (#860 take twelve).
+     `z0 + span * 0.74` is where the sconce's own bracket relief puts the bulb on a tall face; `cz - 0.3` is
+     the ceiling clamp. Between them sat an arithmetic accident with a refusal attached to it, and it is
+     ARITHMETIC, not a bar: a face with exactly 2.00 m of air - a real room wall - answers 0.74 x 2.00 =
+     1.48 m, which is 0.02 m UNDER the shoulder-height bar, so every face in the span band 1.60-2.03 m was
+     refused by a term that wanted to pass it, while the same face comfortably holds a lens at 1.70 m under
+     its own ceiling. Measured over the deals `exposure` deals, `lens under 1.5 m up` refused 8 / 23 / 17
+     faces across a sector's twelve deals in the centre march while `span under 1.6 m` refused 1659-2422:
+     the bar is right about the short faces and this class is not short, it is mis-measured by its bracket.
+     The lift is applied when the caller asks for it - the arrival FAN does, the room-level ask does not
+     this take, so the population pass stays byte-for-byte main's and only the arrival arc changes.
+     PROOF IT MOVES NO FITTING THAT STANDS: the lift is `max(old, min(cz - 0.3, fl + WF_MIN_ABOVE))`, and
+     the second term beats the shipped height only when the shipped height is UNDER fl + 1.5, which is
+     exactly the case the shipped code refused at the unchanged bar. A face that mounted before mounts at
+     the same z; a face whose ceiling clamp is the shipped answer takes `min`'s ceiling term, which is the
+     shipped figure. The bar itself does not move: the refusal below still fires, at 1.5 m, on any face
+     whose ceiling cannot hold a lens at shoulder height. */
+  const zShoulder = shoulder ? Math.min(cz - 0.3, fl + WF_MIN_ABOVE) : 0;
+  const z = Math.max(Math.min(z0 + span * FIX_SPAN.SCONCE[0], cz - 0.3), zShoulder);
   if (z - fl < WF_MIN_ABOVE) {                        // it would sit IN the floor lamp's pool, not above it
     if (why) why.refuse = 'lens under ' + WF_MIN_ABOVE.toFixed(1) + ' m up'; return false;
   }
@@ -3384,17 +3402,29 @@ function placeSeatFan(cfgL, seat) {
      forgot to run", and those are different sentences about a room (#860, and AGENTS' vacuity rule).
      The two fields are census only: they write no cell, no height and no source. */
   const cens = { rays: 0, got: 0, already: 0, reason: '', at: null,
-    bars: { wall: 0, lip: 0, far: 0, near: 0, sconce: 0 }, declined: '' };
+    bars: { wall: 0, lip: 0, far: 0, near: 0, sconce: 0, lipCross: 0 }, declined: '' };
   MAP.seatFan = cens;
   if (!seatFanEnabled || !wallFixEnabled() || !ceilFixEnabled() || !WFIX_USED || !seat) return 0;
   const sx = seat[0] | 0, sy = seat[1] | 0;
   const a0 = seatFacing(seat[0], seat[1], cfgL.seatAng);
   const half = Math.atan(cfg.plane);
   const eyeZ = floorAt(seat[0], seat[1]) + cfg.eye;
-  /* The march of pass 4 with its own stops returned: where the eye stops, on what, and how far out. */
+  /* The march of pass 4 with its own stops returned: where the eye stops, on what, and how far out.
+     TAKE TWELVE - A LIP IS A STEP IN THE FLOOR, NOT AN END OF SIGHT (#860). Pass 4's stop was copied in
+     whole, and on three of the four sectors that is where the fan died: 96 / 88 / 82 of its 132 rays a
+     sector stopped on a blocked uphill crossing and never asked anything behind it, while the slab side
+     it stopped on is one band of face and the wall the player can SEE above that band was standing in the
+     same picture unasked. The stop is right for the eye that WALKS (you cannot stand on a deck the deal
+     did not make climbable) and wrong for the eye that LOOKS: the lens it would hide is above the riser,
+     not behind it. So the march now records the crossing and keeps going; the face reached is still asked
+     by the unchanged bars, and the unchanged `losZ` below is what decides whether the riser's own slab
+     hides the lens at that bearing - which is the geometry the stop was imitating, answered per sight line
+     instead of per grid cell. Nothing is widened: `FIX_VIS_MAX`, `FIX_SEAT_MIN`, `WF_MIN_SPAN`,
+     `WF_MIN_ABOVE`, the face claim and the lip CLIMB test all keep their shipped values, and a ray that
+     still ends at a lip is still censused as ending at a lip. */
   const marchFan = (a1) => {
     const ex = sx + 0.5, ey = sy + 0.5, dx = Math.cos(a1), dy = Math.sin(a1);
-    let cx = sx, cy = sy;
+    let cx = sx, cy = sy, lipAt = 0;
     const ux = Math.abs(dx) < 1e-9 ? Infinity : Math.abs(1 / dx);
     const uy = Math.abs(dy) < 1e-9 ? Infinity : Math.abs(1 / dy);
     let tx = dx > 0 ? (cx + 1 - ex) / dx : dx < 0 ? (cx - ex) / dx : Infinity;
@@ -3404,17 +3434,20 @@ function placeSeatFan(cfgL, seat) {
       if (tx < ty) { d = dx > 0 ? 0 : 2; ax = cx; ay = cy; nx = cx + DIRX[d]; ny = cy; tx += ux; cx = nx; }
       else { d = dy > 0 ? 1 : 3; ax = cx; ay = cy; nx = cx; ny = cy + DIRY[d]; ty += uy; cy = ny; }
       const rad = Math.max(Math.abs(nx - sx), Math.abs(ny - sy));
-      if (rad > FIX_VIS_MAX) return { kind: 'far', ax, ay, d, rad };
-      if (isWall(nx, ny)) return { kind: 'wall', ax, ay, d, rad };
-      if (!isOpen(nx, ny)) return { kind: 'off', ax, ay, d, rad };
+      if (rad > FIX_VIS_MAX) return lipAt ? { kind: 'lip', ax, ay, d, rad: lipAt } : { kind: 'far', ax, ay, d, rad };
+      if (isWall(nx, ny)) return { kind: 'wall', ax, ay, d, rad, lip: lipAt };
+      if (!isOpen(nx, ny)) return { kind: 'off', ax, ay, d, rad, lip: lipAt };
       const kf = (ny * N + nx) * 4 + d, kn = (ay * N + ax) * 4 + (d ^ 2);
-      if (WFIX_USED[kf] || WFIX_USED[kn]) return { kind: 'sconce', ax, ay, d, rad };
+      if (WFIX_USED[kf] || WFIX_USED[kn]) return { kind: 'sconce', ax, ay, d, rad, lip: lipAt };
       const wx = ax + DIRX[d], wy = ay + DIRY[d];
       if (isOpen(ax, ay) && isOpen(wx, wy) && MAP.fz[wy * N + wx] - MAP.fz[ay * N + ax] > 1 &&
-          !linkedClimb(MAP.vb, MAP.feat, ay * N + ax, wy * N + wx, d))
-        return { kind: 'lip', ax, ay, d, rad };
+          !linkedClimb(MAP.vb, MAP.feat, ay * N + ax, wy * N + wx, d)) {
+        if (!lipAt) lipAt = rad;                 // crossed: keep marching, and remember where it was crossed
+      }
     }
-    return { kind: 'far', ax: sx, ay: sy, d: 0, rad: FIX_VIS_MAX };
+    // A ray that crossed a lip and found no face within reach IS a frame that is a deck lip, so it keeps
+    // the shipped census answer and reports the radius the slab was crossed at.
+    return lipAt ? { kind: 'lip', ax: sx, ay: sy, d: 0, rad: lipAt } : { kind: 'far', ax: sx, ay: sy, d: 0, rad: FIX_VIS_MAX };
   };
   const offs = [0];
   for (let k = 1; k * WF_FAN_STRIDE < half; k++) { offs.push(k * WF_FAN_STRIDE); offs.push(-k * WF_FAN_STRIDE); }
@@ -3424,7 +3457,10 @@ function placeSeatFan(cfgL, seat) {
     const st = marchFan(a0 + o);
     st.off = o; cens.rays++;
     if (st.kind === 'sconce') { cens.already = 1; cens.bars.sconce++; continue; }  // arc furnished: leave it alone
-    if (st.kind === 'wall' && st.rad >= FIX_SEAT_MIN) { stops.push(st); cens.bars.wall++; }
+    if (st.kind === 'wall' && st.rad >= FIX_SEAT_MIN) {
+      stops.push(st); cens.bars.wall++;
+      if (st.lip) { cens.bars.lipCross++; cens.lipCrossed = 1; }   // asked PAST a deck lip: the census this take is about
+    }
     else if (st.rad < FIX_SEAT_MIN) { cens.reason += (cens.reason ? ', ' : '') + 'wall nearer than ' + FIX_SEAT_MIN + ' m'; cens.bars.near++; }
     else if (st.kind === 'lip') { cens.reason += (cens.reason ? ', ' : '') + 'a deck lip at ' + st.rad.toFixed(0) + ' m'; cens.bars.lip++; }
     else { cens.reason += (cens.reason ? ', ' : '') + 'nothing solid within ' + FIX_VIS_MAX + ' m'; cens.bars.far++; }
@@ -3433,7 +3469,7 @@ function placeSeatFan(cfgL, seat) {
   stops.sort((p, q) => p.rad - q.rad || Math.abs(p.off) - Math.abs(q.off));
   for (const st of stops) {
     const why = {};
-    const z = mountSconceFace(cfgL, st.ax, st.ay, st.d, why, true);
+    const z = mountSconceFace(cfgL, st.ax, st.ay, st.d, why, true, true);
     if (z === false) {
       cens.reason += (cens.reason ? ', ' : '') + why.refuse + ' at ' + st.rad.toFixed(0) + ' m';
       if (!cens.declined) cens.declined = why.refuse;
@@ -3445,7 +3481,7 @@ function placeSeatFan(cfgL, seat) {
       if (!cens.declined) cens.declined = 'out of sight';
       continue;
     }
-    if (mountSconceFace(cfgL, st.ax, st.ay, st.d) !== false) {
+    if (mountSconceFace(cfgL, st.ax, st.ay, st.d, null, false, true) !== false) {
       cens.got = 1; cens.reason = '';
       cens.at = { x: st.ax + 0.5 + DIRX[st.d] * 0.32, y: st.ay + 0.5 + DIRY[st.d] * 0.32, z: z,
         band: floorAt(st.ax + 0.5, st.ay + 0.5), rad: st.rad };
