@@ -1799,14 +1799,29 @@ const MESH = (function () {
       const kx2 = fx - (back ? 0.0115 : 0.0225) * fs;   // and its far end, 2 mm back toward the hand's axis
       for (let k = 0; k < 4; k++) {
         const fy = (k - 1.5) * 0.0128 * fs;             // the pitch: 12.8 mm, wider than a finger
+        /* #780 TAKE FOUR THE ROW IS AN ARC, NOT A RANK. Four identical prisms on one pitch project as one
+           ribbed slab: every head has the same silhouette and catches the same face ramp, so the eye reads
+           a repeated pattern on ONE mass rather than four masses. A real wrapped hand breaks that three
+           ways at once - the middle pair stands furthest around the part it holds, the pinky and index less,
+           and the middle pair is thicker than the outer two - so `ka` is that arc (1.0 at the middle pair,
+           0 at the outer two, a parabola so nothing hinges on which end is the index) and `kg` is the girth
+           that goes with it. The arc moves the head ALONG THE ROW'S OWN AXIS (x), not along the bore, so it
+           cannot cover a round part that was not already covered: the head's projected width is unchanged
+           and only its position across the row moves, which is what the `rounds` row prices. The girth term
+           is centred (0.90 at the outer two, 1.06 at the middle pair) so the row's own surface is about what
+           it was: this is the same hand modelled, not a bigger or smaller one. Hip-only by `fs` like every
+           other term in this block - at `ads = 1` the row is not emitted at all. */
+        const ka = 1 - (k - 1.5) * (k - 1.5) / 2.25, kg = 0.90 + 0.16 * ka;
         /* The knuckle head, on the eye side of the back-of-hand barrel and 4.6 mm proud of its old surface.
            Same pitch as the finger it belongs to, so the four heads and the four fingers are one row of
            masses and not two; 9.2 mm of head against a 12.8 mm pitch leaves a 3.6 mm gap between knuckles,
            which at the hip's own ~5.7 mm / 8 px is about 5 device px of the part showing between them. */
-        b.tube(kx, fy0 + fy + 0.0035 * fs, fz - 0.0225 * fs,
-          kx2, fy0 + fy + 0.0030 * fs, fz - 0.0155 * fs, 0.0048 * fs, 0.0042 * fs, VW.skin);
+        b.tube(kx - 0.0045 * ka * fs, fy0 + fy + 0.0035 * fs, fz - 0.0225 * fs,
+          kx2 - 0.0035 * ka * fs, fy0 + fy + 0.0030 * fs, fz - 0.0155 * fs,
+          0.0048 * kg * fs, 0.0042 * kg * fs, VW.skin);
         b.tube(fx - w * 0.0205 * fs, fy0 + fy + 0.0035 * fs, fz - 0.0205 * fs,
-          fx + w * 0.0060 * fs, fy0 + fy - 0.0025 * fs, fz - 0.0155 * fs, 0.0038 * fs, 0.0030 * fs, VW.skin);
+          fx + w * 0.0060 * fs, fy0 + fy - 0.0025 * fs, fz - 0.0155 * fs,
+          0.0038 * kg * fs, 0.0030 * kg * fs, VW.skin);
       }
     }
     b.box(x - w * 0.025 * s, y - 0.013 * s, z, 0.0035 * s, 0.0035 * s, 0.022 * s, VW.skinD);
