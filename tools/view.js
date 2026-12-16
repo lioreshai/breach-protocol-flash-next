@@ -11066,7 +11066,7 @@ being turned up, and it is the direction this issue asks for. THE SAME RUN'S CON
       lamps: 0, fixes: 0, deck: 0, wall: 0, wallMin: Infinity, wallBury: 0, wallOffAt: undefined, wallOff: 0,
       fanGot: 0, fanAlready: 0, fanRays: 0, fanQuiet: 0, fanUnnamed: 0, fanLit: 0, fanDark: 0,
       fanBars: {}, fanDeclines: 0, fanGain: 0,
-      cmRays: 0, cmGot: 0, cmBare: 0, cmQuiet: 0, cmLit: 0, cmDark: 0, cmGain: 0, cmBars: {},
+      cmRays: 0, cmGot: 0, cmBare: 0, cmQuiet: 0, cmLit: 0, cmDark: 0, cmGain: 0, cmBars: {}, cmPool: 0, cmPoolGain: 0,
       cmBareDeals: 0, cmCells: 0, cmTall: 0,
       deckOff: 0, deckPopMax: 0, deckMaxDeal: 0, deckOffAt: undefined,
       gap: Infinity, gapReserve: Infinity, bands: 0, worstBand: '', darkBands: [], standBands: [], allDarkBands: [] };
@@ -11312,7 +11312,29 @@ being turned up, and it is the direction this issue asks for. THE SAME RUN'S CON
       /* The switch-off arm for the centre march, in ONE tree: the same seed dealt with the shipped
          `centreMarchEnabled = false`, and the light delivered into the band under the fitting's own lens
          compared against the arm that asked. A room the march furnished but that adds no light is the
-         #199/#204 invisible source, and a march that placed nothing cannot get here at all. */
+         #199/#204 invisible source, and a march that placed nothing cannot get here at all.
+
+         TAKE FOURTEEN - WHAT THIS ARM CAN ACTUALLY SEE, AND THE CASE IT USED TO MISREAD (#860). The
+         delivered lightmap is NOT a sum the fitting's own source always raises: after the splat and the
+         blur, `floorLampField` (js/20_level.js) writes each floor cell as `if (lm[i] < f) lm[i] = f`, a
+         MAX against the floor lamp's own field. A wall washer whose disc lands under that field therefore
+         moves NO floor cell at all - measured on L1 roll 6 with the room-level lift on, the disc sum was
+         IDENTICAL in both arms (3.7219 against 3.7219, 8 open cells, the brightest 0.660) while the
+         sconce's own source stood present, on band, in an open cell, at r 4.6 / str 0.5. The old arm
+         called that an invisible source and it was not one: the floor under the lens was ALREADY lit, by
+         the lamp this pass is forbidden to move (#96). The claim the row makes is "a fitting that lights
+         NOTHING is furniture", so the arm now asks the second question directly and through the SHIPPED
+         kernel: splat THIS source alone into a scratch lightmap (the deck pass's own five-array device,
+         js/20_level.js `litHere`, so the predicate cannot drift from the renderer's) and count the light
+         it puts into open cells of its own band within the disc.
+           * brighter than the switch-off arm      -> `cmLit`, the band was furnished;
+           * equal, but its own light lands in a cell whose OFF-arm light is no brighter -> `cmPool`, the
+             band was already lit by a lamp and the fitting is a real, visible source, not a ghost;
+           * its own light lands in no open cell, or lands only under light that already beats it ->
+             `cmDark`, the #199/#204 invisible source, and the row is RED.
+         So the arm kept its teeth and gained a distinction: a source that lights nothing is still named,
+         and `cmPool` is printed with its measured own-light figure so a reader can see which of the two
+         a deal was rather than taking the row's word for it. */
       if (c.cmar && c.cmar.got && c.cmar.at) {
         const cat = c.cmar.at;
         const sumBand = () => run(`(()=>{ const N = MAP.w; let s = 0;
@@ -11322,14 +11344,50 @@ being turned up, and it is the direction this issue asks for. THE SAME RUN'S CON
             if (Math.hypot(x + 0.5 - ${cat.x}, y + 0.5 - ${cat.y}) > 3.0) continue;
             s += MAP.light[i]; }
           return s; })()`);
-        const sumOn = sumBand();
+        /* The brightest single OFF-arm cell arrives below; the ON arm's source answers for itself here. */
+        const ownLight = run(`(()=>{ const N = MAP.w,
+            SC = [new Float32Array(N*N), new Float32Array(N*N), new Float32Array(N*N),
+                  new Float32Array(N*N), new Float32Array(N*N)];
+          let src = null, best = 1e9;
+          for (const L of LIGHTS) if (L.wfix) {
+            const d = Math.hypot(L.x - ${cat.x}, L.y - ${cat.y});
+            if (d < best) { best = d; src = L; } }
+          if (!src || best > 0.6) return -1;                 // no source under the lens: nothing to ask
+          const keep = [MAP.light, MAP.lR, MAP.lG, MAP.lB, MAP.lw, MAP.tintDirty];
+          MAP.light = SC[0]; MAP.lR = SC[1]; MAP.lG = SC[2]; MAP.lB = SC[3]; MAP.lw = SC[4];
+          splatLight(src, src.str);
+          let s = 0;
+          for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) {
+            const i = y * N + x; if (MAP.cell[i]) continue;
+            if (Math.abs(MAP.fz[i] * ZQ - ${cat.band}) > ZQ + 1e-9) continue;
+            if (Math.hypot(x + 0.5 - ${cat.x}, y + 0.5 - ${cat.y}) > 3.0) continue;
+            s += MAP.light[i]; }
+          MAP.tintDirty = keep[5];
+          MAP.light = keep[0]; MAP.lR = keep[1]; MAP.lG = keep[2]; MAP.lB = keep[3]; MAP.lw = keep[4];
+          return s; })()`);
+        const maxBand = () => run(`(()=>{ const N = MAP.w; let m = 0;
+          for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) {
+            const i = y * N + x; if (MAP.cell[i]) continue;
+            if (Math.abs(MAP.fz[i] * ZQ - ${cat.band}) > ZQ + 1e-9) continue;
+            if (Math.hypot(x + 0.5 - ${cat.x}, y + 0.5 - ${cat.y}) > 3.0) continue;
+            if (MAP.light[i] > m) m = MAP.light[i]; }
+          return m; })()`);
+        const sumOn = sumBand(), ownOn = ownLight;
         seedRng(1000 + lv * 97 + r * 13);
         run('centreMarchEnabled = false;');
         run(`startLevel(${lv}, true);`);
-        const sumOff = sumBand();
+        const sumOff = sumBand(), mxOff = maxBand();
         run('centreMarchEnabled = true;');
         S.cmGain += sumOn - sumOff;
-        if (sumOn > sumOff + 0.02) S.cmLit++; else S.cmDark++;
+        if (sumOn > sumOff + 0.02) S.cmLit++;
+        else if (ownOn >= 0.02) { S.cmPool++; S.cmPoolGain += ownOn; }
+        else S.cmDark++;
+        if (process.env.CMDIAG && sumOn <= sumOff + 0.02) {
+          console.log('  CMDIAG L' + lv + ' roll ' + r + ' at ' + cat.x.toFixed(2) + ',' + cat.y.toFixed(2) +
+            ' band ' + cat.band.toFixed(2) + '  sumOn ' + sumOn.toFixed(4) + ' sumOff ' + sumOff.toFixed(4) +
+            '  ownLight ' + ownOn.toFixed(4) + ' maxOffCell ' + mxOff.toFixed(3) +
+            (ownOn >= 0.02 && ownOn > mxOff ? '  -> POOL (band already lit)' : '  -> DARK'));
+        }
       }
       for (const b of c.bands) {
         S.bands++; S.cells += b.n; S.dark += b.dark;
@@ -11507,7 +11565,8 @@ being turned up, and it is the direction this issue asks for. THE SAME RUN'S CON
     const cmTxt = Object.keys(A.cmBars).sort((x, y) => A.cmBars[y] - A.cmBars[x])
       .map(k => k + ' ' + A.cmBars[k]).join(', ') || 'nothing refused';
     row('L' + lv + ' a room with no wall of its own is asked its centre line',
-      A.cmQuiet === 0 && A.cmRays === cmBarTot + A.cmGot && A.cmDark === 0 && A.cmLit >= CM_LIT_MIN[lv],
+      A.cmQuiet === 0 && A.cmRays === cmBarTot + A.cmGot && A.cmDark === 0 &&
+      A.cmLit + A.cmPool >= CM_LIT_MIN[lv],
       A.cmGot + ' fitting(s) stood by the centre march over ' + deals + ' deals, in ' + A.cmBareDeals +
       ' deal(s) that carried at least one room owning NO face inside its own rect (' + (A.cmBare / deals).toFixed(1) +
       ' such rooms a deal); ' + A.cmRays + ' centre faces asked, refused by ' + cmTxt + '. The rooms that reached the '
@@ -11516,7 +11575,13 @@ being turned up, and it is the direction this issue asks for. THE SAME RUN'S CON
       + 'is a CZ_DEF wall of 1.00 m and the refusal is the ceiling, not the reach. The switch-off arm ran on ' + (A.cmLit + A.cmDark) +
       ' fitting(s) and delivered ' + A.cmGain.toFixed(2) + ' more light into the band under the lens with the ask on '
       + 'than with centreMarchEnabled = false (' + A.cmLit + ' lit it, ' + A.cmDark + ' did not, floor '
-      + CM_LIT_MIN[lv] + ' measured here).' + (A.cmQuiet ? ' (' + A.cmQuiet + ' deal(s) with bare rooms marched NO ray '
+      + CM_LIT_MIN[lv] + ' measured here). Of the fittings that did NOT move that sum, ' + A.cmPool +
+      ' delivered light of their own into an open cell of their own band (' + A.cmPoolGain.toFixed(2) +
+      ' over the deals, read through the shipped splat kernel on a scratch map) while the floor under the\n'
+      + '       lens already sat at or above it - `floorLampField` writes a floor cell as a MAX against the\n'
+      + '       floor lamp field, so a wall washer under that floor cannot move it and CANNOT be an invisible\n'
+      + '       source; ' + (A.cmLit + A.cmPool) + ' of ' + (A.cmLit + A.cmPool + A.cmDark) +
+      ' were real sources and the ' + A.cmDark + ' that were not are named by this row being red.' + (A.cmQuiet ? ' (' + A.cmQuiet + ' deal(s) with bare rooms marched NO ray '
       + '- the pass did not run)' : '') + (A.cmBareDeals ? '' : ' no deal here has a bare-rect room, so clause one is '
       + 'vacuous on this sector and clauses two and three carry it'));
   }
