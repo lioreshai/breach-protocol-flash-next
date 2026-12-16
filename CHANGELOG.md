@@ -4,14 +4,27 @@
 
 ### Changed
 
+- **The wall you wake facing now has a doorway in it** (#631, PR #1058). In ARCHIVE SUBLEVEL, RING TRANSPORT
+  and ABATOIR CORE the way out of the arrival room used to be a hole in an otherwise featureless far side, so
+  the frame you spend your first seconds in said nothing about where to go. Two cells of wall now carry past
+  the opening on each side, dressed with the same door-frame mount every other doorway in the game uses, so
+  the exit reads as an opening in a wall that continues rather than a gap at the edge of the map. The pass
+  draws no dice — no roll, prop, lamp, light or seat moves — and it rewinds the whole line if it would strand
+  any walkable floor. The census counts the walls it actually stands: 1 / 3 / 2 on the three generated
+  sectors, while THE STACK authors its plan, runs no line of the pass and prints that instead of a zero that
+  could read as a win. ABATOIR CORE pays for it in its own records: its arrival-frame exposure median goes
+  69 → 71 and its spawn pair 77/68 → 80/74, and ARCHIVE SUBLEVEL's ceiling-light lane re-keys
+  (`0xd89ad684 → 0xe04ec970`). The earlier releases in this file that list the missing jambs as still owed —
+  v1.4.48 among them — are describing the room as it was before this change.
 - **Enemies no longer arrive wearing the colour of the room they are in** (#611, PR #1088). In some rooms a
   hostile had the right brightness and the wrong hue, so he resolved out of the wall behind him a beat late —
   a bump in the surface rather than the thing about to shoot you. Where the frame's own colour left him that
   close to the background, his pixels now step sideways in hue away from it at unchanged brightness, so he
   keeps his own colour in dim and warm rooms alike. RING TRANSPORT's worst room of twelve goes from 19.5 to
   32.9 on the colour axis against a bar of 20, at the same depth under the same lamps. Rooms where he already
-  separated are byte-identical, and ARCHIVE SUBLEVEL, ABATOIR CORE and THE STACK's arrival frames move not at
-  all — this term moves bodies, not rooms.
+  separated are byte-identical, and this term on its own leaves ARCHIVE SUBLEVEL, ABATOIR CORE and THE STACK's
+  arrival frames exactly where they were: it moves bodies, not rooms. ABATOIR CORE's first frame does change
+  in this release, but by the wake-room doorway above and not by his colour.
 - **A crate at the far end of a room reads as a box with sides, not a dark footprint burnt into the floor**
   (#695, PR #1089). The renderer decides how bright a prop should be by reading the deck around it, and those
   reads were placed a fixed number of *pixels* out — at a grazing angle a pixel row is a depth offset, so past
@@ -70,7 +83,10 @@
   owed (#631). Ordinary authored wall cells still spend one texture draw each — this release cut the draw for
   the break, not for the class.
 - The ceiling still re-solves 21-50% of its masked pixels across a half-metre step at the median deal; those
-  rows are priced by name rather than smoothed over (#960).
+  rows are priced by name rather than smoothed over. Nothing open owns the fix: #960 closed as the diagnosis
+  that the raw count is scoring parallax across the roof's own steps, and the part a player can still see —
+  how sharply a real slab's underside edge reads as it quantizes — is unclaimed work rather than a known
+  regression.
 
 ## [v1.4.50] - 2026-12-15
 
