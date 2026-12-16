@@ -83,10 +83,9 @@
   owed (#631). Ordinary authored wall cells still spend one texture draw each — this release cut the draw for
   the break, not for the class.
 - The ceiling still re-solves 21-50% of its masked pixels across a half-metre step at the median deal; those
-  rows are priced by name rather than smoothed over. Nothing open owns the fix: #960 closed as the diagnosis
-  that the raw count is scoring parallax across the roof's own steps, and the part a player can still see —
-  how sharply a real slab's underside edge reads as it quantizes — is unclaimed work rather than a known
-  regression.
+  rows are priced by name rather than smoothed over, and this release made them score the median of eight deals
+  per sector rather than a single deal. The rows still carry the name of #960, which closed on the diagnosis
+  rather than the fix, so the roof's remaining wobble is open work with no issue of its own.
 
 ## [v1.4.50] - 2026-12-15
 
