@@ -1,5 +1,77 @@
 # Changelog
 
+## [v1.4.51] - 2026-12-16
+
+### Changed
+
+- **Enemies no longer arrive wearing the colour of the room they are in** (#611, PR #1088). In some rooms a
+  hostile had the right brightness and the wrong hue, so he resolved out of the wall behind him a beat late —
+  a bump in the surface rather than the thing about to shoot you. Where the frame's own colour left him that
+  close to the background, his pixels now step sideways in hue away from it at unchanged brightness, so he
+  keeps his own colour in dim and warm rooms alike. RING TRANSPORT's worst room of twelve goes from 19.5 to
+  32.9 on the colour axis against a bar of 20, at the same depth under the same lamps. Rooms where he already
+  separated are byte-identical, and ARCHIVE SUBLEVEL, ABATOIR CORE and THE STACK's arrival frames move not at
+  all — this term moves bodies, not rooms.
+- **A crate at the far end of a room reads as a box with sides, not a dark footprint burnt into the floor**
+  (#695, PR #1089). The renderer decides how bright a prop should be by reading the deck around it, and those
+  reads were placed a fixed number of *pixels* out — at a grazing angle a pixel row is a depth offset, so past
+  about 12 m they walked off the slab the prop stands on, failed their own depth test and the correction never
+  ran. They are now placed in metres on the prop's own floor plane, so the same 0.7 m and 1.4 m of deck are
+  read whether the box is 3 m or 24 m away, and the range the fix works at goes from 18 m to 26 m. Props still
+  sitting 25 or more levels under their own deck go 6 → 4 in RING TRANSPORT and 2 → 0 in ABATOIR CORE, 2 → 1 in
+  ARCHIVE SUBLEVEL, while THE STACK holds at 6 — every one of them an exempt lamp post, which is the control
+  saying far props were fixed rather than everything brightened.
+- **THE STACK's west hall stops opening on a clear line from one wall to the other** (#631, PR #1093). The
+  sector's first frame used to run the length of an empty hall with nothing in it but props, so there was
+  nothing to walk toward. A three-cell pier now stands across the hall with passage on both sides, ending the
+  long sight line on an edge with a turn either side of it. Its face wears the room's minority cladding rather
+  than the cladding of the wall behind it, so it reads as a surface and not as more wall, and both aisles stay
+  open — no height, light or route changed.
+
+### Fixed
+
+- **The pistol you hold is drawn** (#780, PR #1090). Three of its own flat parts — the top rib, the
+  slide-to-frame line and the muzzle face — were laid across the round pieces the gun is built from and erased
+  them at the hip's own angle, which is the pose almost every frame is in. A rib is a round bar, a takedown
+  rail is a round pin and a muzzle crown is a ring, and they are now authored that way inside their own
+  envelopes: the outline and the barrel length are unchanged, but the top of the pistol now reads as a rounded
+  bar carrying a highlight down its length instead of a flat matte stripe. Round-surface pixels on the pistol
+  go from 6.1% to 15.2% of the gun against an unchanged 8% bar, and the sighted picture is byte-for-byte what
+  it was.
+- **The hand on the gun reads as four fingers** (#780, PR #1096). The finger and knuckle row was four identical
+  prisms on one even pitch, so every finger had the same silhouette and caught the same shading ramp — the eye
+  got a repeating pattern on one flat plate. A real wrapped hand is not regular: the middle pair stands
+  furthest around the part being held and is the thicker pair, the index and the pinky stand less proud. The
+  row now carries that arc, so at the hip the gaps between fingers show the gun behind them instead of a
+  groove in a slab. Sighted aim is untouched.
+- **Project documentation says one thing in one place** (#1091). The same rules had been copied into as many as
+  four files and each copy drifted on its own — four of them were measurably wrong at the same time, and the
+  front page carried about 400 lines of one screenshot pass's archaeology. Living documentation goes from
+  roughly 23,700 words to about 6,200, every screenshot and the numbers the capture check gates are kept with
+  a one-line caption describing what is visible, and a new tool fails a stale code citation or a status
+  checklist so the set stays this size.
+
+### Known limitations
+
+- An enemy's own **colour** now separates him from his room, but his **brightness** still does not in the worst
+  dealt room of every sector: the deployed-page sweep run after these fixes landed reads the worst room in each
+  of the four sectors under the value bar, and two of them under both (#611 stays open). Part of that is the
+  instrument — only 4 / 3 / 2 / 12 of twelve deals per sector can be posed at the 10 m seat at all, so a
+  sector's "worst room" is sometimes a worst-of-two, and the tool's two value masks still disagree on the same
+  seats (#1094).
+- Some props still read a band under their own deck in RING TRANSPORT, several of them exempt lamp posts, and
+  THE STACK's `barrel@5.5,14.5` still out-shines the deck it stands on — that is the ceiling half of the same
+  issue and nothing in this release touches it (#695).
+- The support hand's fingers are now four masses rather than one slab, but nobody has judged by eye that the
+  pose reads as a hand; if it does not, the next lever is the back of the hand, still the widest single surface
+  in the fist (#780).
+- THE STACK's west hall now has its pier but not its door: standing the two jambs that belong with it moves the
+  ceiling census that seats three cells away, so the jambs stayed withdrawn and the authored doorway is still
+  owed (#631). Ordinary authored wall cells still spend one texture draw each — this release cut the draw for
+  the break, not for the class.
+- The ceiling still re-solves 21-50% of its masked pixels across a half-metre step at the median deal; those
+  rows are priced by name rather than smoothed over (#960).
+
 ## [v1.4.50] - 2026-12-15
 
 ### Changed
