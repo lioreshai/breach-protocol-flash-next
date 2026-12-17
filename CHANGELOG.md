@@ -38,8 +38,11 @@
 - Ranking a body over **wall fixtures** — reading a hostile against a lit sconce or a lamp post whose glow he
   sits in — is still owed on #695. The rule added here covers crates and barrels only, so a bright fixture
   behind a target can still be the first thing you look at.
-- THE STACK authors its own plan and runs none of the arrival-line passes above, so its first frame keeps
-  dealing no wall-mounted light (0 / 12 deals) and stays the sector where the arrival frame is bare.
+- THE STACK is still the sector where you wake facing a bare wall. Its arrival fan does run there — 132 rays
+  over the twelve seeded deals, 60 of them now crossing a deck lip and asking the wall behind it — but the ask
+  comes back empty on every deal: 0 of 12 first frames gained a wall sconce, against 3 / 1 / 1 on the other
+  three sectors. Nothing was widened to buy that: the bars refusing those faces are the pass's own, unchanged
+  by this release, so THE STACK's authored wall is what #860 still owes (#860).
 
 ## [v1.4.51] - 2026-12-16
 
