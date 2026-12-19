@@ -1,5 +1,49 @@
 # Changelog
 
+## [v1.4.52] - 2026-12-17
+
+### Changed
+
+- **A crate or barrel behind an enemy stops out-shining him** (#695, PR #1099). Hazard-striped props are
+  painted to be read from across a room, and that paint made them the brightest standing thing in the frame
+  even when a hostile was standing directly in front of one, so your eye found the box before the threat. A
+  prop now drops to the hazard paint's quieter rank — the same one a prop that blocks your arrival sight
+  line already pays — for as long as a live body is nearer to you and the prop sits inside his silhouette.
+  The pair is judged at the camera every frame rather than once at load, with a wider release band than the
+  entry band so a grunt walking across your view cannot strobe the crate behind him. Nothing anywhere is
+  dimmer when no body stands in front of it: a loud prop in an empty room is still the loudest thing in it,
+  because nothing there is competing with a threat.
+- **The wall above a deck step in the room you wake in can now carry a lit fitting** (#860, PR #1100). The
+  pass that dresses the arrival frame marched its rays the way a walking eye travels and stopped at any
+  blocked uphill crossing, so on three of the four sectors most of its sight lines died on a deck lip while
+  the wall standing visibly above that lip went unasked. A lip is a step in the floor, not an end of sight:
+  the march now crosses it and asks the wall behind, and the visibility test that was already there decides
+  per sight line whether the riser really hides a lens at that bearing. Second, a wall face with 2.00 m of
+  air put its lens at 1.48 m, two centimetres under the shoulder-height bar, so a whole band of ordinary
+  room wall was being refused by arithmetic rather than by the rule; the lens now rises to the shoulder line
+  when the ceiling can hold it. Across the twelve seeded deals per sector, deals whose first frame holds a
+  wall-mounted source go 2 / 0 / 1 / 0 to 3 / 1 / 1 / 0 on ARCHIVE SUBLEVEL / RING TRANSPORT / ABATOIR CORE
+  / THE STACK, and no fitting that already stood moved.
+
+### Still open
+
+- **The deck's dark strings survive another ruled-out cause** (#952, PR #1101). Looking along a dark floor at
+  a shallow angle still combs it into 1-2 px dark strings. This take mixed the per-texel speckle out of every
+  coarse level of the five floor sheets — the one term the mip chain provably cannot carry — and the grazing
+  streak figure came back identical with the term gone and with it in (31 / 26 / 43 / 41 both ways) across
+  about 103,000 pixels that do differ between the two arms, so the strings are not the chain's leftover
+  speckle. **No shipped pixel changed**: the arm ships off, and `DEV.set('deckspk', 1)` in the dev console is
+  the falsifier if you want to see the two arms in the running page. That falsifies the third and last
+  source-side shape on this arithmetic; the comb itself is still an open picture debt, not a fix.
+- Ranking a body over **wall fixtures** — reading a hostile against a lit sconce or a lamp post whose glow he
+  sits in — is still owed on #695. The rule added here covers crates and barrels only, so a bright fixture
+  behind a target can still be the first thing you look at.
+- THE STACK is still the sector where you wake facing a bare wall. Its arrival fan does run there — 132 rays
+  over the twelve seeded deals, 60 of them now crossing a deck lip and asking the wall behind it — but the ask
+  comes back empty on every deal: 0 of 12 first frames gained a wall sconce, against 3 / 1 / 1 on the other
+  three sectors. Nothing was widened to buy that: the bars refusing those faces are the pass's own, unchanged
+  by this release, so THE STACK's authored wall is what #860 still owes (#860).
+
 ## [v1.4.51] - 2026-12-16
 
 ### Changed
