@@ -629,7 +629,7 @@ WTEX.CONCRETE = matTex(T2, T2, p => {
 }, { bump: 1.0, amb: 0.44, spec: 0.05, ao: 0.6, grain: 4, alb: 0.95 });   // #416 TAKE SIX: speckle 12 -> 4, the same cut as WTEX.BRICK above and for the same reason — this is ARCHIVE SUBLEVEL's MINORITY face (js/20_level.js:24, `wall2`), so a body ten metres out is read against BRICK or CONCRETE and quieting one of the two would leave the other free to be the sharpest thing in the region. Streaks, mottle, `bump` and the 0.95 albedo are untouched; speckle is zero-mean so `matband`'s wall spread cannot move.
 
 WTEX.TECH = matTex(T2, T2, p => {
-  // 2x2 inset panels with bevels + a glowing conduit lane
+  // 2x2 inset panels with bevels + a painted conduit lane
   const gx = (p.u * 2) % 1, gy = (p.v * 2) % 1;
   const d = sdRoundBox(gx - 0.5, gy - 0.5, 0.46, 0.42, 0.06);
   const bevel = smoothstep(0.06, -0.02, d);
@@ -651,7 +651,8 @@ WTEX.TECH = matTex(T2, T2, p => {
   const lane = Math.abs(gy - 0.80);
   if (lane < 0.035) {
     const k = 1 - lane / 0.035;
-    p.r = 90 + k * 120; p.g = 210 + k * 45; p.b = 235 + k * 20; p.h = 0.5; p.e = k > 0.35 ? 1 : 0;
+    // #1103: this is painted metal, not a light source; keep it below the lamp cores.
+    p.r = (90 + k * 120) * 0.65; p.g = (210 + k * 45) * 0.65; p.b = (235 + k * 20) * 0.65; p.h = 0.5;
   }
   dust(p, 0.14, [110, 120, 130]);
   if (fbm(p.u, p.v, 3, 3, 0.5, 131) > 0.72) rust(p, 0.35, 108);
