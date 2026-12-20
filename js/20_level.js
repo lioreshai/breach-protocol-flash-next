@@ -3322,6 +3322,7 @@ function placeWallLamps(cfgL) {
    asks for is only honest if it names the bar, not the outcome); `dry` asks the question without
    claiming the face or writing a DECOR entry, which is what lets the fan test sight lines BEFORE the
    face is committed. The shipped `placeWallLamps` path passes neither and gets byte-identical behaviour. */
+let sconceLiftEnabled = true;             // `false` is main's deal byte for byte: the A/B switch
 function mountSconceFace(cfgL, ax, ay, d, why, dry, shoulder) {
   const N = MAP.w, cell = MAP.cell;
   const wx = ax + DIRX[d], wy = ay + DIRY[d];
@@ -3354,7 +3355,7 @@ function mountSconceFace(cfgL, ax, ay, d, why, dry, shoulder) {
      the same z; a face whose ceiling clamp is the shipped answer takes `min`'s ceiling term, which is the
      shipped figure. The bar itself does not move: the refusal below still fires, at 1.5 m, on any face
      whose ceiling cannot hold a lens at shoulder height. */
-  const zShoulder = shoulder ? Math.min(cz - 0.3, fl + WF_MIN_ABOVE) : 0;
+  const zShoulder = (shoulder || sconceLiftEnabled) ? Math.min(cz - 0.3, fl + WF_MIN_ABOVE) : 0;
   const z = Math.max(Math.min(z0 + span * FIX_SPAN.SCONCE[0], cz - 0.3), zShoulder);
   if (z - fl < WF_MIN_ABOVE) {                        // it would sit IN the floor lamp's pool, not above it
     if (why) why.refuse = 'lens under ' + WF_MIN_ABOVE.toFixed(1) + ' m up'; return false;
