@@ -1119,7 +1119,7 @@ function renderWorld() {
           const cross = Math.abs(px_ * by - py_ * bx);
           // Measure the miss where the NEAR object is drawn. For the old body-near case this is bd;
           // for a crate in front of a body it is pd, so a distant body cannot hide a lateral miss.
-          if (cross / Math.min(pd, bd) <= band) { under = 1; near = propNear ? 1 : 0; nearBodyDist = bd; break }
+          if (cross / (propNear ? pd : bd) <= band) { under = 1; near = propNear ? 1 : 0; nearBodyDist = bd; break }
         }
       }
       p.yield = under;
