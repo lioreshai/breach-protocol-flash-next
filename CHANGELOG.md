@@ -1,5 +1,15 @@
 # Changelog
 
+## [v1.4.53] - 2026-12-20
+
+### Changed
+
+- **Wall-mounted lights can now sit at shoulder height** (#860, PR #1102). In rooms with enough wall space, a fitting's lens rises to the shoulder line instead of being left below it, bringing visible light to wall bands above deck steps. Existing seats, props, bodies, and the 1.5 m placement threshold stay unchanged.
+
+### Still open
+
+- **Some arrival views still lack a wall light** (#860). The separate arrival-frame placement pass can still refuse thin wall faces, including in THE STACK; this release improves room placement but does not promise that every starting view is lit.
+
 ## [v1.4.52] - 2026-12-17
 
 ### Changed
