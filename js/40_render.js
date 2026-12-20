@@ -997,11 +997,12 @@ function eyeAltitude() {
    nothing anywhere arbitrated between the two. #695's earlier takes arbitrated at DEAL time only - walk an
    occluder off the arrival sight line, or pay the quiet rank when the prop cannot be walked anywhere - which
    is a rule about one frame per level. This is the same rank paid at the moment it is earned: a crate or
-   barrel that a live body is being READ AGAINST - the body is nearer than the prop and the prop's centre
-   sits inside the body's silhouette band at the body's own depth - drops to the hazard paint's quieter of
-   two ranks for as long as that holds, the identical 0.26 light multiply and the identical chevron that
-   `p.quiet` already pays, so the prop still reads as manufactured, still reads as a hazard, and stops being
-   the brightest thing standing behind your target. Away from a body nothing anywhere is dimmer, and the
+   barrel in either depth order of a live body pair - the nearer object is being read against the farther
+   one, and the pair occupies the same camera ray. A prop behind the body keeps the hazard paint's quieter
+   rank, including its 0.26 light multiply and chevron. A prop that is the NEARER half instead gives up
+   60% of its chroma about its own Rec.709 luma and keeps its light: the orange is what outranks the body,
+   while the manufactured silhouette, hazard chevron and value remain. Away from a body nothing anywhere
+   is dimmer, and the
    rank is a per-frame verdict about a PAIR, not a per-prop attribute: it is `propRankEnabled = false` that
    is the shipped-before behaviour, and that knob is the A/B the census row prices.
    The band is the body's silhouette half-width plus a body's worth of slack, and the EXIT band is wider
@@ -1079,6 +1080,7 @@ function renderWorld() {
      by that one pass and by nothing else, props are rebuilt every deal, and an entry from an older save
      reads undefined, which is 0. */
   const PROP_RANK_QUIET = 0.26;
+  const PROP_RANK_CHROMA = 0.60;             // near-pair only: hold luma, take the orange out of the rank
   PROPRANK.props = 0; PROPRANK.yields = 0; PROPRANK.at.length = 0;
   PROPRANK.bodies = 0;
   for (const p of PROPS) {
@@ -1099,11 +1101,11 @@ function renderWorld() {
        world's stream (js/20_level.js), which is why adding it moved no other prop, lamp or enemy. */
     /* The rank this frame pays, and why. `p.quiet` is the generator's word (the dealt sight line); the
        second arm is the pair the eye is actually looking at, so it is decided here, where the camera is. */
-    let rank = p.quiet ? PROP_RANK_QUIET : 0;
+    let rank = p.quiet ? PROP_RANK_QUIET : 0, rankChroma = 0;
     PROPRANK.props++;
     if (propRankEnabled && !rank && (p.kind === 'crate' || p.kind === 'barrel')) {
       const pd = Math.hypot(p.x - camX, p.y - camY);
-      let under = 0;
+      let under = 0, near = 0, nearBodyDist = 0;
       if (pd > 0.5 && pd <= RANK_YIELD_FAR) {
         const band = p.yield ? RANK_YIELD_OUT : RANK_YIELD_IN;
         const px_ = p.x - camX, py_ = p.y - camY;
@@ -1111,20 +1113,26 @@ function renderWorld() {
           if (e.state === 'dead') continue;
           PROPRANK.bodies++;
           const bx = e.x - camX, by = e.y - camY, bd = Math.hypot(bx, by);
-          // the body must be the NEAR thing: a prop in front of him occludes him, which is placement (#695
-          // take two), not rank, and demoting it would dim furniture for a pixel the body already covers
-          if (bd > pd + 0.3 || bd > RANK_YIELD_FAR || bd < 0.25) continue;
-          if (Math.abs(px_ * by - py_ * bx) / bd <= band) { under = 1; break }
+          if (bd > RANK_YIELD_FAR || bd < 0.25) continue;
+          const propNear = bd > pd + 0.3;
+          if (propNear && px_ * bx + py_ * by <= 0) continue; // opposite rays are not a pair in this frame
+          const cross = Math.abs(px_ * by - py_ * bx);
+          // Measure the miss where the NEAR object is drawn. For the old body-near case this is bd;
+          // for a crate in front of a body it is pd, so a distant body cannot hide a lateral miss.
+          if (cross / Math.min(pd, bd) <= band) { under = 1; near = propNear ? 1 : 0; nearBodyDist = bd; break }
         }
       }
       p.yield = under;
       if (under) {
-        rank = PROP_RANK_QUIET; PROPRANK.yields++;
+        PROPRANK.yields++;
+        if (near) rankChroma = PROP_RANK_CHROMA;
+        else rank = PROP_RANK_QUIET;
         if (PROPRANK.at.length < 4) PROPRANK.at.push(p.kind + '@' + p.x.toFixed(1) + ',' + p.y.toFixed(1) +
-          ' behind a body at ' + pd.toFixed(1) + ' m');
+          (near ? ' in front of a body at ' : ' behind a body at ') +
+          (near ? nearBodyDist : pd).toFixed(1) + ' m');
       }
     }
-    list.push({ mesh: true, kind: p.kind, x: p.x, y: p.y, z: floorAt(p.x, p.y), scale: p.scale, alpha: p.dead ? 0.35 : 1, yaw: p.yaw || 0, dim: rank });
+    list.push({ mesh: true, kind: p.kind, x: p.x, y: p.y, z: floorAt(p.x, p.y), scale: p.scale, alpha: p.dead ? 0.35 : 1, yaw: p.yaw || 0, dim: rank, rankChroma });
   }
   for (const k of PICKUPS) {
     if (k.dead) continue;
