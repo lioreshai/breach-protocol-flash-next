@@ -1,5 +1,15 @@
 # Changelog
 
+## [v1.4.54] - 2026-12-21
+
+### Changed
+
+- **A crate or barrel directly in front of a hostile no longer steals the frame's attention** (#695, PR #1110). When a live enemy and a crate or barrel share your sight line, the nearer object takes visual priority. A prop behind the enemy keeps its existing quiet rank; a prop in front now keeps its brightness, silhouette and hazard markings but sheds 60% of its colour saturation, making the hostile easier to pick out. A pair with no live enemy is unchanged.
+
+### Still open
+
+- **A nearer crate can still partly hide a hostile, and other bright fixtures can still compete with a target** (#695). This release changes colour priority only; it does not remove occlusion or guarantee equal readability in every room and lighting arrangement.
+
 ## [v1.4.53] - 2026-12-20
 
 ### Changed
