@@ -89,7 +89,7 @@ function lockPointer() {
 $('start').onclick = startGame;
 $('d0').onclick = () => setDiff(0); $('d1').onclick = () => setDiff(1); $('d2').onclick = () => setDiff(2);
 $('resume').onclick = resume;
-$('retry').onclick = () => { startLevel(S.level, false); resume(); };
+$('retry').onclick = () => { P.reloadT = 0; startLevel(S.level, false); resume(); };
 $('quit').onclick = toMenu; $('quit2').onclick = toMenu;
 $('again').onclick = () => { resetRun(); startLevel(S.level, false); resume(); };
 $('again2').onclick = () => { resetRun(); startLevel(0, false); resume(); };
