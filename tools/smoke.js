@@ -1969,8 +1969,10 @@ const release = () => fire('mouseup', { button: 0 });
           const rotations = [], oldRotate = ctx.rotate;
           ctx.rotate = (a) => { rotations.push(a); };
           try { drawDamageDirs(1); } finally { ctx.rotate = oldRotate; }
+          const arc = rotations.length ? rotations[0] : null;
           return { side: side, expected: expected, stored: S.dmgDir, damage: 100 - P.hp,
-                   rotations: rotations.length, arc: rotations.length ? rotations[0] : null };
+                   rotations: rotations.length, arc: arc,
+                   screenSide: arc === null ? null : Math.cos(arc) < 0 ? 'left' : 'right' };
         };
         const west = strike(-1), east = strike(1);
         ENEMIES.length = 0; PROJ.length = 0; PARTS.length = 0;
@@ -1992,12 +1994,15 @@ const release = () => fire('mouseup', { button: 0 });
       const w = melee.west, e = melee.east, t = melee.turn;
       const detail = w && e && t ? `west bearing ${w.stored.toFixed(6)} (want ${w.expected.toFixed(6)}), east ${e.stored.toFixed(6)} (want ${e.expected.toFixed(6)}); `
         + `damage ${w.damage}/${e.damage} (want 8/8); arc rotations ${w.arc}/${e.arc} (want opposite); `
+        + `screen sides ${w.screenSide}/${e.screenSide} (want left/right); `
         + `mouse heading ${t.beforeHeading.toFixed(6)} -> ${t.afterHeading.toFixed(6)}, stored ${t.beforeStored} -> ${t.afterStored}`
         : JSON.stringify(melee);
       expect('melee damage direction follows the attacker and survives a mouse turn (#1118)',
         !!(w && e && t && !melee.skip && near(w.damage, 8) && near(e.damage, 8) &&
            near(w.stored, w.expected) && near(e.stored, e.expected) &&
            w.rotations === 1 && e.rotations === 1 && Math.abs(delta(w.arc, e.arc) - Math.PI) < 1e-9 &&
+           near(w.arc, w.expected) && near(e.arc, e.expected) &&
+           w.screenSide === 'left' && e.screenSide === 'right' &&
            Math.abs(t.afterHeading - t.beforeHeading) > 1e-6 && near(t.afterStored, t.beforeStored) && t.mouseDx === 0),
         detail);
     }

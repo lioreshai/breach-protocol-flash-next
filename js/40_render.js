@@ -6688,7 +6688,7 @@ function drawCrosshair(U, cx, cy) {
 }
 function drawDamageDirs(U) {
   if (!S.dmgDirT || S.dmgDirT <= 0) return;
-  const a = S.dmgDir - P.ang + Math.PI, k = clamp(S.dmgDirT / 0.9, 0, 1);
+  const a = S.dmgDir - P.ang, k = clamp(S.dmgDirT / 0.9, 0, 1);
   ctx.save(); ctx.translate(DW / 2, DH / 2 + shakeY * 0.3); ctx.rotate(a);
   ctx.globalAlpha = k * 0.9; ctx.strokeStyle = '#ff3b2a'; ctx.lineWidth = 5 * U; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.arc(0, 0, DH * 0.22, -0.32, 0.32); ctx.stroke();
