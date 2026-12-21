@@ -356,6 +356,7 @@ const MESH = (function () {
   const newRdc = () => ({ seen: 0, del: 0, bad: 0, badCentre: 0, maxF: 1 });
   const newCen = () => ({ tris: [0, 0], proj: [0, 0], del: [0, 0], lostBody: [0, 0], lostWorld: [0, 0], culled: [0, 0] });
   let ALPHA = 1, FLASH = 0, TINT = null;               // per-draw terms the enemy list carries
+  let RANKC = 0;                                       // #695: pair-conditional chroma rank, never a global paint change
   let EMIS = false, DIM = 0, EM = null;                // the light-exempt registers: entry-wide, per-vertex
   let PKN = 0;                                         // #371: is THIS triangle a lit prop face? see pkneeling
   /* Two terms only a view model needs, and both are A/B-able from tools/view.js because they are
@@ -2864,6 +2865,7 @@ const MESH = (function () {
     ALPHA = o.alpha === undefined ? 1 : o.alpha;
     FLASH = o.flash ? 1 : 0;
     TINT = o.tint || null;
+    RANKC = o.rankChroma || 0;                          // zero for every draw except a near prop/body pair
     /* #983 TAKE TWO: THE SLOPE LAW, ASKED OF THE FACE RATHER THAN OF THE DRAW.
        What a player saw: a hostile off to one side arrived as a torn sheet of his own paint, often
        wider than he was. The cause is a PRICE read at the wrong place. `TAMP` is set from `TPR`, the
@@ -3475,6 +3477,13 @@ const MESH = (function () {
       } else TK = 0;
       if (PKN) { r = pkneeling(r); g = pkneeling(g); b = pkneeling(b); }
       CR = r > 255 ? 255 : r | 0; CG = g > 255 ? 255 : g | 0; CB = b > 255 ? 255 : b | 0;
+      if (RANKC) {
+        /* #695: the near prop loses its attention-grabbing orange, not its value. Move each channel
+           toward this pixel's Rec.709 luma, holding that luma fixed; the rank is paid only by the
+           prop-near draw that set RANKC, so an empty backdrop takes the original bytes. */
+        const y = LUMW[0] * CR + LUMW[1] * CG + LUMW[2] * CB, keep = 1 - RANKC;
+        CR = clampi(y + (CR - y) * keep); CG = clampi(y + (CG - y) * keep); CB = clampi(y + (CB - y) * keep);
+      }
       // the hit flash the billboard applied per pixel is per triangle here: a flat-shaded face has
       // one colour, so the same 0.72 pull toward white after fog lands in the three registers
       if (FLASH) { CR = (CR + (250 - CR) * 0.72) | 0; CG = (CG + (242 - CG) * 0.72) | 0; CB = (CB + (236 - CB) * 0.72) | 0; }
