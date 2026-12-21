@@ -5607,7 +5607,10 @@ function castWalls(flash, fcR, fcG, fcB) {
          shorter than the band is all nosing, which is what a near edge seen from under the slab is. */
       let lipY = -1, lipInv = 0;
       if (SLABLIP && riser && !stepFace && rz1 > rzn + 1e-9) {
-        const ly = y0 + LIP_H * hpx;
+        /* A guarded face's y0 is the top of the rail, not the deck.  Anchor the nosing to the deck floor on
+           rail faces; otherwise it lands in the rail band, where the rail rows are painted or skipped before
+           this term can reach a pixel.  Unguarded faces keep the original y0 anchor byte for byte. */
+        const ly = (railFace ? horizon + (eyeZ - rz1) * hpx : y0) + LIP_H * hpx;
         if (ly > ds) { lipY = ly < de ? ly : de; lipInv = 1 / (LIP_H * hpx * LIP_F); }
       }
       let railZs = 0, railDeckY = 1e9, railMidT = 0, railMidB = 0, railPost = 0;
