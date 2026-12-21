@@ -979,7 +979,7 @@ function updateEnemies(dt) {
              first test, so a wall in front of the body still costs one call, not a plane march. */
           const ezM = bodyAlt(e) + e.scale * 0.5, pzM = floorAt(P.x, P.y) + 0.55;
           if (dd < t.reach * 1.25 && los(e.x, e.y, P.x, P.y) && losZ(e.x, e.y, ezM, P.x, P.y, pzM))
-            damagePlayer(t.melee * (1 + S.level * LVL_RAMP), Math.atan2(e.y - P.y, e.x - e.x));
+            damagePlayer(t.melee * (1 + S.level * LVL_RAMP), Math.atan2(e.y - P.y, e.x - P.x));
         }
         e.cd = t.cd * (0.75 + Math.random() * 0.6) / (1 + S.level * LVL_RAMP);   // #358: harder to trade with, not just faster
       }
