@@ -1075,6 +1075,26 @@ function updateProjectiles(dt) {
     p.t -= dt;
     p.vz -= (p.kind === 'gren' ? 6.4 : 0.9) * dt;
     const nx = p.x + p.vx * dt, ny = p.y + p.vy * dt, nz = p.z + p.vz * dt;
+    /* #1125: an enemy round is a ray too. Ask the same live prop box as hitscan and losZ before
+       moving it, so a live crate or barrel stops the orb at its near face. Grenades keep their own
+       bounce rules, and a burnt barrel is no longer solid through propSolid. */
+    if (p.kind === 'orb') {
+      const hs = Math.hypot(p.vx, p.vy);
+      if (hs > 1e-9) {
+        const dx = p.vx / hs, dy = p.vy / hs, tanP = p.vz / hs;
+        const step = hs * dt;
+        let hitT = Infinity;
+        for (const prop of PROPS) {
+          if (!propSolid(prop)) continue;
+          const th = propRayT(prop, p.x, p.y, dx, dy, p.z, tanP);
+          if (th > 0 && th <= step && th < hitT) hitT = th;
+        }
+        if (hitT < Infinity) {
+          p.x += dx * hitT; p.y += dy * hitT; p.z += tanP * hitT;
+          popOrb(p); PROJ.splice(i, 1); continue;
+        }
+      }
+    }
     /* #953 THE ARC OBEYS THE EDGE. This test was `isSolid(nx, ny)` - two dimensions, and a raised band is
        not solid - so a grenade crossed the boundary the frame paints as a face, the eye and the round and
        the feet all refuse, and its z then snapped to the deck column's floor plane (measured on the
