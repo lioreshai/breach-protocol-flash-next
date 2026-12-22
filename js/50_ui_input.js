@@ -45,6 +45,7 @@ function nextLevel() {
     $('winStat').textContent = statsText();
     show('win'); SND.fanfare(true); return;
   }
+  P.reloadT = 0;
   startLevel(S.level + 1, false);
   P.hp = Math.min(100, P.hp + 15);
   SND.portal(); S.flash = 0.6; S.flashCol = [140, 230, 255];
@@ -89,7 +90,7 @@ function lockPointer() {
 $('start').onclick = startGame;
 $('d0').onclick = () => setDiff(0); $('d1').onclick = () => setDiff(1); $('d2').onclick = () => setDiff(2);
 $('resume').onclick = resume;
-$('retry').onclick = () => { startLevel(S.level, false); resume(); };
+$('retry').onclick = () => { P.reloadT = 0; startLevel(S.level, false); resume(); };
 $('quit').onclick = toMenu; $('quit2').onclick = toMenu;
 $('again').onclick = () => { resetRun(); startLevel(S.level, false); resume(); };
 $('again2').onclick = () => { resetRun(); startLevel(0, false); resume(); };
@@ -225,6 +226,74 @@ function drawFeatCues(U) {
   ctx.restore();
 }
 
+/* #181: the minimap can be switched off, so its stair marks cannot be the only wayfinding cue.
+   Solve a walkable route to the next upward stair or ladder and draw that route as HUD ink after the
+   world render. The BFS uses the same quantum/climb rule as bfsReach; a route is recomputed only when
+   the player changes cell or the level relinks, never in the raster hot loop. Upward targets exclude
+   the stairs down into pits and the way back down from a deck already reached. */
+let climbRouteKey = '', climbRouteCache = null;
+function climbRoute() {
+  const sx = clamp(P.x | 0, 0, MW - 1), sy = clamp(P.y | 0, 0, MH - 1), start = sy * MW + sx;
+  if (S.mode !== 'play' || P.deadT > 0 || !MAP.feat) return null;
+  const key = S.level + ':' + MAP.linkStamp + ':' + MW + 'x' + MH + ':' + start;
+  if (key === climbRouteKey) return climbRouteCache;
+  climbRouteKey = key; climbRouteCache = null;
+  if (onLadder(P.x, P.y) && MAP.cz[start] > MAP.fz[start] + 2) {
+    return climbRouteCache = { steps: 0, next: start, target: start, kind: 'LADDER' };
+  }
+  const prev = new Int32Array(MW * MH).fill(-1), queue = new Int32Array(MW * MH);
+  let head = 0, tail = 0; queue[tail++] = start; prev[start] = start;
+  let found = -1;
+  while (head < tail && found < 0) {
+    const i = queue[head++], x = i % MW, y = (i / MW) | 0;
+    for (let k = 0; k < 4; k++) {
+      const nx = x + DIRX[k], ny = y + DIRY[k];
+      if (nx < 1 || ny < 1 || nx >= MW - 1 || ny >= MH - 1) continue;
+      const n = ny * MW + nx;
+      if (MAP.cell[n] || prev[n] >= 0) continue;
+      if (Math.abs(MAP.fz[n] - MAP.fz[i]) > STEP_Q && !linkedClimb(MAP.vb, MAP.feat, i, n, k)) continue;
+      prev[n] = i; queue[tail++] = n;
+      const upwardStair = MAP.feat[n] === FEAT_STAIR && MAP.fz[n] > MAP.fz[start];
+      let upwardLadder = false;
+      if (MAP.feat[n] === FEAT_LADDER) {
+        // A ladder can join a deck above the player or a pit below it. Its tall ceiling
+        // alone does not say which way it goes; an adjacent linked floor does.
+        for (let d2 = 0; d2 < 4; d2++) {
+          const lx = nx + DIRX[d2], ly = ny + DIRY[d2];
+          if (lx < 1 || ly < 1 || lx >= MW - 1 || ly >= MH - 1) continue;
+          const m = ly * MW + lx;
+          if (!MAP.cell[m] && MAP.fz[m] > MAP.fz[start] && linkedClimb(MAP.vb, MAP.feat, n, m, d2)) {
+            upwardLadder = true; break;
+          }
+        }
+      }
+      if (upwardStair || upwardLadder) { found = n; break; }
+    }
+  }
+  if (found < 0) return null;
+  let at = found, steps = 0;
+  while (at !== start && prev[at] >= 0 && steps < MW * MH) { at = prev[at]; steps++; }
+  if (at !== start) return null;
+  at = found;
+  while (prev[at] !== start) at = prev[at];
+  return climbRouteCache = { steps, next: at, target: found, kind: MAP.feat[found] === FEAT_LADDER ? 'LADDER' : 'STAIRS' };
+}
+function drawClimbCue(U) {
+  const r = climbRoute(); if (!r) return;
+  const x = r.next % MW, y = (r.next / MW) | 0;
+  const a = r.steps ? Math.atan2(y + 0.5 - P.y, x + 0.5 - P.x) - P.ang : -Math.PI / 2;
+  const metres = r.steps ? Math.max(1, Math.hypot(x + 0.5 - P.x, y + 0.5 - P.y) + r.steps - 1) : 0;
+  const bx = DW / 2 - 104 * U, by = DH - 112 * U;
+  ctx.save(); ctx.globalAlpha = 0.88;
+  ctx.fillStyle = 'rgba(5,10,16,.78)'; ctx.fillRect(bx, by, 208 * U, 48 * U);
+  ctx.translate(DW / 2 - 72 * U, by + 24 * U); ctx.rotate(a);
+  ctx.fillStyle = '#ffe3a8'; ctx.beginPath(); ctx.moveTo(13 * U, 0); ctx.lineTo(-7 * U, -9 * U); ctx.lineTo(-3 * U, 0); ctx.lineTo(-7 * U, 9 * U); ctx.closePath(); ctx.fill();
+  ctx.rotate(-a); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.font = `700 ${12 * U}px ui-monospace,monospace`; ctx.fillStyle = '#ffe3a8';
+  const label = r.kind === 'LADDER' && !r.steps ? 'LADDER · E/Q' : r.kind + ' · ' + metres.toFixed(0) + 'm';
+  ctx.fillText(label, 24 * U, 0); ctx.restore();
+}
+
 function frameInner(ts) {
   const dt = Math.min(0.05, Math.max(0.001, (ts - last) / 1000 || 0.016));
   last = ts;
@@ -247,6 +316,7 @@ function frameInner(ts) {
   renderOverlay();
   // same gate drawMinimap carries in js/40_render.js: title mode returns before its HUD
   if (S.mode !== 'title' && S.showMap) drawFeatCues(DH / 900);
+  if (S.mode === 'play') drawClimbCue(DH / 900);
 }
 
 /* ---------------- boot ---------------- */
