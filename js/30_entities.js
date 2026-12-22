@@ -278,7 +278,7 @@ function switchWeapon(i) {
 }
 function throwGrenade() {
   if (P.gren <= 0 || P.swapT > 0 || P.deadT > 0) return;
-  P.gren--; P.swapT = 0.35; SND.reload(0);
+  P.gren--; P.swapT = 0.35; P.reloadT = 0; SND.reload(0);
   const dx = Math.cos(P.ang), dy = Math.sin(P.ang);
   PROJ.push({
     kind: 'gren', x: P.x + dx * 0.4, y: P.y + dy * 0.4, z: eyeH() - 0.1,
