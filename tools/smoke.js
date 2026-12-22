@@ -2011,6 +2011,89 @@ const release = () => fire('mouseup', { button: 0 });
     console.log('update per level: ' + ucN + ' row(s), ' + ucGate + ' gating row(s), ' + (ucN - ucGate) + ' reported');
   }
 
+  /* #1118: a melee hit must tell the player which way to turn. Drive the real enemy swing
+     from both sides of an open lane, record the canvas rotation used by drawDamageDirs, and
+     then turn through the real mousemove listener. The row lives after the timing probes:
+     startLevel and the fixture below must not change any world or cost measured earlier. */
+  {
+    sandbox.__fireMouse = (dx, dy) => fire('mousemove', { movementX: dx, movementY: dy });
+    let melee;
+    try {
+      melee = vm.runInContext(`(function(){
+        startLevel(0, true);
+        S.mode = 'play'; S.locked = false; S.level = 0; S.diff = 1;
+        ENEMIES.length = 0; PROJ.length = 0; PICKUPS.length = 0; PROPS.length = 0; PARTS.length = 0;
+        for (const k in keys) delete keys[k];
+        mouse.dx = mouse.dy = 0; mouse.down = false; mouse.rdown = false;
+        let lane = null;
+        for (let y = 2; y < MH - 2 && !lane; y++) for (let x = 2; x < MW - 8 && !lane; x++) {
+          let open = true;
+          for (let k = 0; k < 7; k++) {
+            const i = y * MW + x + k;
+            if (MAP.cell[i] || MAP.fz[i] !== MAP.fz[y * MW + x]) { open = false; break; }
+          }
+          if (open) lane = { x: x, y: y };
+        }
+        if (!lane) return { skip: 'no flat seven-cell lane for the melee bearing row' };
+        const px = lane.x + 3.5, py = lane.y + 0.5;
+        const hound = makeEnemy('hound', px, py);
+        ENEMIES.push(hound);
+        const strike = (side) => {
+          P.x = px; P.y = py; P.z = floorAt(px, py); P.ang = 0; P.pitch = 0;
+          P.hp = 100; P.armor = 0; P.deadT = 0; P.crouch = 0; P.air = false;
+          P.vx = P.vy = P.vz = 0; P.ads = 0; P.recoil = 0; P.kick = 0;
+          S.mode = 'play'; S.locked = false; S.dmgDir = 0; S.dmgDirT = 0;
+          mouse.dx = mouse.dy = 0; mouse.down = false;
+          hound.x = px + side * 0.8; hound.y = py; hound.z = floorAt(hound.x, hound.y);
+          hound.air = false; hound.vz = 0; hound.vx = hound.vy = hound.svx = hound.svy = 0;
+          hound.state = 'chase'; hound.alert = true; hound.loseT = 9; hound.search = 0;
+          hound.hp = hound.type.hp; hound.dead = false; hound.dieT = 0; hound.stagger = 0;
+          hound.atkT = 1 / 60; hound.atkMode = 'melee'; hound.cd = 999;
+          hound.stgx = hound.stgy = 0; hound.sideT = 0; hound.stuck = 0;
+          const expected = Math.atan2(hound.y - P.y, hound.x - P.x);
+          updateEnemies(1 / 60);
+          const rotations = [], oldRotate = ctx.rotate;
+          ctx.rotate = (a) => { rotations.push(a); };
+          try { drawDamageDirs(1); } finally { ctx.rotate = oldRotate; }
+          const arc = rotations.length ? rotations[0] : null;
+          return { side: side, expected: expected, stored: S.dmgDir, damage: 100 - P.hp,
+                   rotations: rotations.length, arc: arc,
+                   screenSide: arc === null ? null : Math.cos(arc) < 0 ? 'left' : 'right' };
+        };
+        const west = strike(-1), east = strike(1);
+        ENEMIES.length = 0; PROJ.length = 0; PARTS.length = 0;
+        S.locked = true; P.ang = 0; P.hp = 100; P.deadT = 0; mouse.dx = mouse.dy = 0;
+        const beforeHeading = P.ang, beforeStored = S.dmgDir;
+        window.__fireMouse(40, 0);
+        updatePlayer(1 / 60);
+        return { west: west, east: east, turn: { beforeHeading: beforeHeading, afterHeading: P.ang,
+                 beforeStored: beforeStored, afterStored: S.dmgDir, mouseDx: mouse.dx } };
+      })()`, ctxVm);
+    } catch (e) {
+      expect('melee damage-direction regression setup (#1118)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      delete sandbox.__fireMouse;
+    }
+    if (melee) {
+      const near = (a, b) => Math.abs(a - b) < 1e-9;
+      const delta = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+      const w = melee.west, e = melee.east, t = melee.turn;
+      const detail = w && e && t ? `west bearing ${w.stored.toFixed(6)} (want ${w.expected.toFixed(6)}), east ${e.stored.toFixed(6)} (want ${e.expected.toFixed(6)}); `
+        + `damage ${w.damage}/${e.damage} (want 8/8); arc rotations ${w.arc}/${e.arc} (want opposite); `
+        + `screen sides ${w.screenSide}/${e.screenSide} (want left/right); `
+        + `mouse heading ${t.beforeHeading.toFixed(6)} -> ${t.afterHeading.toFixed(6)}, stored ${t.beforeStored} -> ${t.afterStored}`
+        : JSON.stringify(melee);
+      expect('melee damage direction follows the attacker and survives a mouse turn (#1118)',
+        !!(w && e && t && !melee.skip && near(w.damage, 8) && near(e.damage, 8) &&
+           near(w.stored, w.expected) && near(e.stored, e.expected) &&
+           w.rotations === 1 && e.rotations === 1 && Math.abs(delta(w.arc, e.arc) - Math.PI) < 1e-9 &&
+           near(w.arc, w.expected) && near(e.arc, e.expected) &&
+           w.screenSide === 'left' && e.screenSide === 'right' &&
+           Math.abs(t.afterHeading - t.beforeHeading) > 1e-6 && near(t.afterStored, t.beforeStored) && t.mouseDx === 0),
+        detail);
+    }
+  }
+
   if (RASTER_SUMMARY) console.log(RASTER_SUMMARY);
   console.log(`${failed} assertion(s) failed`);
   console.log(process.exitCode ? 'SMOKE FAILED' : 'SMOKE PASSED');
