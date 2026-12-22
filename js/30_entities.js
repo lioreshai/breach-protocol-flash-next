@@ -276,7 +276,7 @@ function switchWeapon(i) {
 }
 function throwGrenade() {
   if (P.gren <= 0 || P.swapT > 0 || P.deadT > 0) return;
-  P.gren--; P.swapT = 0.35; SND.reload(0);
+  P.gren--; P.swapT = 0.35; P.reloadT = 0; SND.reload(0);
   const dx = Math.cos(P.ang), dy = Math.sin(P.ang);
   PROJ.push({
     kind: 'gren', x: P.x + dx * 0.4, y: P.y + dy * 0.4, z: eyeH() - 0.1,
@@ -850,14 +850,12 @@ function takePickup(k) {
     const gadd = Math.min(GREN_RESTOCK, GREN_CAP - P.gren); P.gren += gadd;
     killfeed('+' + gadd + ' GRENADES', '#c8e05a');
   } else {
-    let got = false;
-    for (let i = 0; i < WEAPONS.length; i++) {
-      const w = WEAPONS[i], room = w.cap - P.reserve[i];
-      const add = Math.ceil(w.cap * 0.16);
-      if (room > 0) { P.reserve[i] += Math.min(room, add); got = true; }
-    }
-    if (!got) { k.dead = false; return; }          // full reserves: not consumed, no false report
-    killfeed('AMMO RESUPPLY', '#ffd27a');
+    // #1127: a box is for the weapon in hand, not a campaign-wide reserve refill.
+    const i = P.weapon, w = WEAPONS[i], room = w.cap - P.reserve[i];
+    if (room <= 0) { k.dead = false; return; }     // full equipped weapon: leave the box for later
+    const add = Math.min(room, Math.ceil(w.cap * 0.16));
+    P.reserve[i] += add;
+    killfeed('+' + add + ' ' + w.name + ' AMMO', '#ffd27a');
   }
   SND.pickup(k.type);
   burstParts(k.x, k.y, 0.5, 8, 1.4, k.type === 'armor' ? '#7ad0ff' : '#ffe0a0', 0.4, 0.06, true, 1);
