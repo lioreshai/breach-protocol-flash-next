@@ -45,6 +45,7 @@ function nextLevel() {
     $('winStat').textContent = statsText();
     show('win'); SND.fanfare(true); return;
   }
+  P.reloadT = 0;
   startLevel(S.level + 1, false);
   P.hp = Math.min(100, P.hp + 15);
   SND.portal(); S.flash = 0.6; S.flashCol = [140, 230, 255];
