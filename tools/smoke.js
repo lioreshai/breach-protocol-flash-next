@@ -581,6 +581,49 @@ const release = () => fire('mouseup', { button: 0 });
     const left = vm.runInContext('PICKUPS.filter(k => k.type === "gren" && !k.dead).length', ctxVm);
     expect('a full grenade pouch leaves the box on the floor (#361)', gCap === 6 && left >= 1,
       `P.gren ${gCap} against cap 6, ${left} uneaten gren box left (the ammo arm eats any box it can top up)`);
+    /* #1127: the equipped weapon is the box's only reservoir. Keep this fixture isolated from the
+       ambient deal: pin particle randomness and restore the player, feed and particle list afterwards. */
+    const ammo = vm.runInContext(`(() => {
+      const saved = { reserve: P.reserve, weapon: P.weapon, swapT: P.swapT,
+        random: Math.random, feed: feed.slice(), parts: PARTS.length };
+      const out = {};
+      try {
+        Math.random = () => 0.5;
+        const box = () => ({ type: 'ammo', x: P.x, y: P.y, bob: 0, dead: false });
+        const collect = (weapon, reserves) => {
+          P.weapon = weapon; P.swapT = 0; P.reserve = reserves.slice();
+          const k = box(); takePickup(k);
+          return { reserve: P.reserve.slice(), dead: k.dead, text: feed[0] && feed[0].text };
+        };
+        out.pistol = collect(0, [0, 0, 0]);
+        out.shotgun = collect(1, [0, 0, 0]);
+        P.weapon = 0; P.swapT = 0;
+        P.reserve = [WEAPONS[0].cap, 0, WEAPONS[2].cap];
+        const fullBox = box(); takePickup(fullBox);
+        out.full = { reserve: P.reserve.slice(), dead: fullBox.dead };
+        if (!fullBox.dead) {
+          P.swapT = 0; switchWeapon(1); takePickup(fullBox);
+        }
+        out.switched = { weapon: P.weapon, reserve: P.reserve.slice(), dead: fullBox.dead,
+          text: feed[0] && feed[0].text };
+        return out;
+      } finally {
+        P.reserve = saved.reserve; P.weapon = saved.weapon; P.swapT = saved.swapT;
+        Math.random = saved.random; feed.splice(0, feed.length, ...saved.feed); PARTS.length = saved.parts;
+      }
+    })()`, ctxVm);
+    expect('ammo box replenishes only the equipped pistol (#1127)',
+      JSON.stringify(ammo.pistol.reserve) === JSON.stringify([24, 0, 0]) && ammo.pistol.dead &&
+      ammo.pistol.text === '+24 M9 SIDEARM AMMO', JSON.stringify(ammo.pistol));
+    expect('ammo box replenishes only the equipped shotgun (#1127)',
+      JSON.stringify(ammo.shotgun.reserve) === JSON.stringify([0, 11, 0]) && ammo.shotgun.dead &&
+      ammo.shotgun.text === '+11 M870 BREACHER AMMO', JSON.stringify(ammo.shotgun));
+    expect('a full equipped weapon leaves the ammo box for another weapon (#1127)',
+      JSON.stringify(ammo.full.reserve) === JSON.stringify([150, 0, 280]) && !ammo.full.dead,
+      JSON.stringify(ammo.full));
+    expect('switching to a weapon with room collects the same ammo box (#1127)',
+      ammo.switched.weapon === 1 && JSON.stringify(ammo.switched.reserve) === JSON.stringify([150, 11, 280]) &&
+      ammo.switched.dead && ammo.switched.text === '+11 M870 BREACHER AMMO', JSON.stringify(ammo.switched));
     const nGen = vm.runInContext('LEVELS.length', ctxVm), drops = [];
     // Kills are the only source this branch ships, deliberately: placing grenade boxes in LEVELS[].pick
     // changes every generated level's pickup census and therefore the pixels and mean luminance that
