@@ -1,5 +1,21 @@
 # Changelog
 
+## [v1.4.55] - 2026-12-22
+
+### Added
+
+- **The HUD points toward the next upward route** (#181, PR #1117). An arrow and distance to the next staircase or ladder stay visible with the minimap off and update as you move or climb. This is wayfinding guidance, not a full objective map; the broader upper-storey work remains open.
+
+### Changed
+
+- **Raised decks keep a readable edge beneath their guards** (#1083, PR #1113). The deck nosing stays anchored to the floor, so a hostile on an upper deck reads as standing behind a visible edge rather than attached to the ceiling line.
+- **TECH conduit walls read as painted metal, not light sources** (#1103, PR #1114). Their paint now takes the room's light and dims with distance instead of remaining a near-white strip that competes with lamps and hostiles. Other bright ceiling-fitting work remains open under #1108.
+
+### Fixed
+
+- **The melee damage arc points toward the attacker** (#1118, PR #1119). A hit from your left now warns you on the left, and a hit from your right on the right; damage and knockback are unchanged.
+- **Restarting a sector or entering the next one cancels the old reload** (#1120, #1122; PRs #1121 and #1123). The previous reload can no longer refill your pistol or leave the HUD saying **RELOADING**. Press **Reload** again in the fresh sector; resuming a pause and ordinary in-sector reloads still behave normally.
+
 ## [v1.4.54] - 2026-12-21
 
 ### Changed
