@@ -812,11 +812,21 @@ function updatePlayer(dt) {
   // exit: the portal stands ON a band, so being in its column is not enough. It used to be an xy
   // test alone, which changed level from a cell whose floor was a unit below (#105).
   if (S.exitOpen && floorAt(P.x, P.y) === floorAt(exitX, exitY) && dist2(P.x, P.y, exitX, exitY) < 0.55) nextLevel();
-  // explored map
+  // explored map: a nearby open cell is not visible through a solid column. Aim at the centre of
+  // open floor, but at the near edge of a wall so its face can still be drawn when it is seen.
   const px0 = P.x | 0, py0 = P.y | 0;
   for (let y = py0 - 7; y <= py0 + 7; y++) for (let x = px0 - 7; x <= px0 + 7; x++) {
     if (x < 0 || y < 0 || x >= MW || y >= MH) continue;
-    if ((x - px0) * (x - px0) + (y - py0) * (y - py0) <= 52) { const i = y * MW + x; if (!explored[i]) { explored[i] = 1; S.revealed++; } }
+    if ((x - px0) * (x - px0) + (y - py0) * (y - py0) > 52) continue;
+    const i = y * MW + x;
+    if (explored[i]) continue;
+    const solid = MAP.cell[i] !== 0;
+    const tx = solid ? clamp(P.x, x, x + 1) : x + 0.5;
+    const ty = solid ? clamp(P.y, y, y + 1) : y + 0.5;
+    const dx = tx - P.x, dy = ty - P.y, d = Math.hypot(dx, dy);
+    const hit = d < 1e-6 ? null : castRayDist(P.x, P.y, dx / d, dy / d, d);
+    if (hit && hit.wall && hit.dist < d - 1e-6) continue;
+    explored[i] = 1; S.revealed++;
   }
 }
 function takePickup(k) {

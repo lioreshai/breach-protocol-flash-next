@@ -2094,6 +2094,85 @@ const release = () => fire('mouseup', { button: 0 });
     }
   }
 
+  /* #1133: exploration is visibility, not distance. Use a generated open lane with a solid
+     column behind the arrival seat and an open cell beyond it. The player walks forward along
+     the lane, turns and returns; the cell beyond the wall must stay hidden while the clear-lane
+     cell is revealed. The render arm reads the minimap layer's own fills after M is toggled. */
+  {
+    const setup = vm.runInContext(`(() => {
+      startLevel(0, true); S.mode = 'play'; S.locked = true; S.exitOpen = false;
+      ENEMIES.length = 0; PROPS.length = 0; PICKUPS.length = 0; PROJ.length = 0; PARTS.length = 0; DECALS.length = 0;
+      for (const k in keys) delete keys[k]; mouse.dx = mouse.dy = 0; mouse.down = mouse.rdown = false;
+      updatePlayer(0);
+      const arrivalBlocked = [];
+      for (let y = Math.max(0, (P.y | 0) - 7); y <= Math.min(MH - 1, (P.y | 0) + 7); y++)
+        for (let x = Math.max(0, (P.x | 0) - 7); x <= Math.min(MW - 1, (P.x | 0) + 7); x++) {
+          const i = y * MW + x, dx = x + 0.5 - P.x, dy = y + 0.5 - P.y, d = Math.hypot(dx, dy);
+          if (MAP.cell[i] || !explored[i] || d * d > 52 || d < 1e-6) continue;
+          const hit = castRayDist(P.x, P.y, dx / d, dy / d, d);
+          if (hit.wall && hit.dist < d - 1e-6) arrivalBlocked.push([x, y]);
+        }
+      explored.fill(0); S.revealed = 0;
+      const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+      let f = null;
+      for (let y = 4; y < MH - 4 && !f; y++) for (let x = 4; x < MW - 4 && !f; x++) {
+        const at = (xx, yy) => yy * MW + xx;
+        const open = (xx, yy) => !MAP.cell[at(xx, yy)] && MAP.fz[at(xx, yy)] === MAP.fz[at(x, y)];
+        if (!open(x, y)) continue;
+        for (const d of dirs) {
+          let lane = true;
+          for (let k = 1; k <= 4; k++) if (!open(x + d[0] * k, y + d[1] * k)) { lane = false; break; }
+          if (!lane || !MAP.cell[at(x - d[0], y - d[1])] || !open(x - d[0] * 4, y - d[1] * 4)) continue;
+          f = { x, y, dx: d[0], dy: d[1], wallX: x - d[0] * 4, wallY: y - d[1] * 4,
+                clearX: x + d[0] * 4, clearY: y + d[1] * 4 };
+          break;
+        }
+      }
+      if (!f) return { setup: false };
+      P.x = f.x + 0.5; P.y = f.y + 0.5; P.z = floorAt(P.x, P.y); P.ang = Math.atan2(f.dy, f.dx);
+      P.vx = P.vy = P.vz = 0; P.air = false; P.crouch = 0; P.hp = 100; P.deadT = 0;
+      updatePlayer(0);
+      return { setup: true, ...f, mw: MW, mh: MH, arrivalBlocked,
+               wallExplored: !!explored[f.wallY * MW + f.wallX],
+               clearExplored: !!explored[f.clearY * MW + f.clearX] };
+    })()`, ctxVm);
+    expect('minimap reveal fixture finds wall and clear-lane arms (#1133)', setup.setup, JSON.stringify(setup));
+    expect('arrival seat does not explore open floor through walls (#1133)',
+      setup.setup && setup.arrivalBlocked.length === 0, JSON.stringify(setup.arrivalBlocked));
+    if (setup.setup) {
+      vm.runInContext(`keys.KeyW = true; for (let i = 0; i < 24; i++) updatePlayer(1 / 60);
+        mouse.dx = Math.PI / cfg.sens; updatePlayer(1 / 60);
+        for (let i = 0; i < 36; i++) updatePlayer(1 / 60);
+        mouse.dx = Math.PI / cfg.sens; updatePlayer(1 / 60); keys.KeyW = false;`, ctxVm);
+      const beforeToggle = vm.runInContext('JSON.stringify(Array.from(explored))', ctxVm);
+      press('KeyM'); press('KeyM');
+      const afterToggle = vm.runInContext('JSON.stringify(Array.from(explored))', ctxVm);
+      const rendered = vm.runInContext(`(() => {
+        const rec = [], size = Math.min(DW * 0.2, DH * 0.24), s = size / Math.max(MW, MH);
+        const ctxo = { globalAlpha: 1, font: '', lineWidth: 1, textAlign: 'left', imageSmoothingEnabled: true };
+        let cur = '';
+        Object.defineProperty(ctxo, 'fillStyle', { get: () => cur, set: v => { cur = v; } });
+        for (const k of ['save','restore','setTransform','drawImage','strokeRect','beginPath','arc','fill','translate','rotate','fillText','stroke','clearRect']) ctxo[k] = () => {};
+        ctxo.fillRect = (x, y, w, h) => { rec.push([cur, x, y, w, h]); };
+        const fake = { width: 0, height: 0, style: {}, getContext: () => ctxo }, old = document.createElement;
+        document.createElement = () => fake; mmLayer = null; mmKey = ''; mmRevealed = -1;
+        drawMinimap(1); document.createElement = old;
+        return { rec, size, s, mw: MW, mh: MH, showMap: S.showMap,
+                 wall: !!explored[${setup.wallY} * MW + ${setup.wallX}],
+                 clear: !!explored[${setup.clearY} * MW + ${setup.clearX}] };
+      })()`, ctxVm);
+      const painted = (x, y) => rendered.rec.some(r => r[3] < rendered.size * 0.5 &&
+        Math.floor(r[1] / rendered.s) === x && Math.floor(r[2] / rendered.s) === y);
+      const wallPainted = painted(setup.wallX, setup.wallY), clearPainted = painted(setup.clearX, setup.clearY);
+      expect('minimap keeps a wall-blocked cell hidden through movement and M toggles (#1133)',
+        !setup.wallExplored && !rendered.wall && !wallPainted && beforeToggle === afterToggle,
+        JSON.stringify({ setup, wallExplored: rendered.wall, wallPainted, togglePreserved: beforeToggle === afterToggle }));
+      expect('minimap still reveals an open lane and paints it after M toggles (#1133)',
+        rendered.clear && clearPainted && rendered.showMap,
+        JSON.stringify({ clearExplored: rendered.clear, clearPainted, showMap: rendered.showMap }));
+    }
+  }
+
   if (RASTER_SUMMARY) console.log(RASTER_SUMMARY);
   console.log(`${failed} assertion(s) failed`);
   console.log(process.exitCode ? 'SMOKE FAILED' : 'SMOKE PASSED');
