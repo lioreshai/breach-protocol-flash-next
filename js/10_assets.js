@@ -1403,7 +1403,10 @@ WFIX.TANK = fixTex(64, 64, (s, w, h) => {
   s.clear();
   const x0 = w * 0.16, bw = w * 0.68;
   s.rrect(x0, h * 0.06, bw, h * 0.86, w * 0.10, [112, 116, 124], 1);
-  s.lgrad(x0, 0, bw, h, [[0, [52, 54, 60], 1], [0.34, [126, 130, 138], 1], [0.72, [96, 100, 108], 1], [1, [46, 48, 54], 1]], 0);
+  /* #1106: keep the gradient inside the rounded silhouette. A full-height lgrad
+     made the transparent bottom corners opaque; at a near arrival seat only that
+     featureless band was visible. The fixture still takes the face's own light. */
+  s.rrect(x0, h * 0.06, bw, h * 0.86, w * 0.10, (px) => rampColor([[0, [52, 54, 60], 1], [0.34, [126, 130, 138], 1], [0.72, [96, 100, 108], 1], [1, [46, 48, 54], 1]], clamp((px - (x0 + bw / 2)) / bw + 0.5, 0, 1)));
   for (const by of [h * 0.20, h * 0.62])                        // hoop bands, and the rivets on them
     for (let x = x0; x < x0 + bw; x += 3) s.dot(x, by, 96, 100, 108, 0.8);
   s.rect(x0 + bw * 0.12, h * 0.34, bw * 0.76, h * 0.13, [58, 60, 66], 1);   // label plate
