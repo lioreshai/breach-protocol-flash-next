@@ -779,6 +779,45 @@ const release = () => fire('mouseup', { button: 0 });
       expect('Restart sector adds no ammunition without R', r.final.mag === 3 && r.final.reserve === 100 && r.final.reloadT === 0, JSON.stringify(r.final));
     }
   }
+  // #1122: a portal is a sector boundary, so the old sector's reload must not finish here.
+  const portalReloadArm = active => {
+    vm.runInContext(`(()=>{let a=(${SEED})>>>0;Math.random=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^t>>>15,t|1);t^=Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296};})()`, ctxVm);
+    vm.runInContext(`startGame(); S.locked=true; S.mode='play';
+      P.hp=37; P.armor=11; P.weapon=0; P.mag=[3,6,34]; P.reserve=[100,66,280];
+      P.reloadT=0; P.fireT=0; P.swapT=0;
+      for(const k in keys) delete keys[k]; mouse.down=false; mouse.rdown=false;
+      for(const e of ENEMIES){e.state='sleep';e.cd=999;e.alert=false;e.__oldArm=true;}`, ctxVm);
+    if (active) press('KeyR');
+    const started = vm.runInContext('({level:S.level,mag:P.mag[0],reserve:P.reserve[0],reloadT:P.reloadT})', ctxVm);
+    vm.runInContext('P.x=exitX; P.y=exitY; P.z=floorAt(P.x,P.y); P.vx=P.vy=0; P.air=false; S.exitOpen=true;', ctxVm);
+    frames(1);
+    const afterTransition = vm.runInContext(`({level:S.level,mag:P.mag[0],reserve:P.reserve[0],reloadT:P.reloadT,
+      enemies:ENEMIES.length,fresh:ENEMIES.length>0&&ENEMIES.every(e=>!e.__oldArm)})`, ctxVm);
+    capturedText.length = 0; captureText = true;
+    step('sector HUD render', 'renderOverlay()');
+    captureText = false;
+    afterTransition.hudReloading = capturedText.some(t => t.includes('RELOADING'));
+    vm.runInContext("for(const e of ENEMIES){e.state='sleep';e.cd=999;e.alert=false;}", ctxVm);
+    frames(60);
+    const final = vm.runInContext('({mag:P.mag[0],reserve:P.reserve[0],reloadT:P.reloadT,level:S.level})', ctxVm);
+    return { started, afterTransition, final };
+  };
+  for (const active of [false, true]) {
+    const r = portalReloadArm(active);
+    console.log(`portal reload ${active ? 'active' : 'idle'}:`, JSON.stringify(r));
+    expect(`portal ${active ? 'active reload' : 'without reload'} deals fresh hostiles`, r.afterTransition.level === 1 && r.afterTransition.fresh, JSON.stringify(r.afterTransition));
+    expect(`portal ${active ? 'active reload' : 'without reload'} adds no ammunition`, r.final.mag === 3 && r.final.reserve === 100 && r.final.reloadT === 0, JSON.stringify(r.final));
+    if (active) expect('entering next sector cancels the old reload and HUD', r.afterTransition.reloadT === 0 && !r.afterTransition.hudReloading, JSON.stringify(r.afterTransition));
+    else expect('portal without reload stays ready', !r.afterTransition.hudReloading, JSON.stringify(r.afterTransition));
+  }
+  vm.runInContext(`(()=>{let a=(${SEED})>>>0;Math.random=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^t>>>15,t|1);t^=Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296};})()`, ctxVm);
+  vm.runInContext(`startGame(); S.locked=true; S.mode='play'; P.weapon=0; P.mag=[3,6,34]; P.reserve=[100,66,280];
+    P.reloadT=0; P.fireT=0; P.swapT=0; for(const k in keys) delete keys[k]; mouse.down=false; mouse.rdown=false;
+    for(const e of ENEMIES){e.state='sleep';e.cd=999;e.alert=false;}`, ctxVm);
+  press('KeyR'); frames(60);
+  const ordinaryReload = vm.runInContext('({mag:P.mag[0],reserve:P.reserve[0],reloadT:P.reloadT,level:S.level})', ctxVm);
+  console.log('ordinary in-sector reload:', JSON.stringify(ordinaryReload));
+  expect('ordinary in-sector reload still finishes', ordinaryReload.level === 0 && ordinaryReload.mag === 12 && ordinaryReload.reserve === 91 && ordinaryReload.reloadT === 0, JSON.stringify(ordinaryReload));
   el('quit').onclick && el('quit').onclick(); frames(10);
   console.log('after quit mode=', vm.runInContext('S.mode', ctxVm));
   el('start').onclick && el('start').onclick(); frames(20);
