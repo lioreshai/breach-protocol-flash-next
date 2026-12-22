@@ -81,7 +81,9 @@ function makeEnemy(kind, x, y) {
   };
 }
 const eyeH = () => cfg.eye + P.z - P.crouch * 0.19;
-const playerTop = () => eyeH() + (0.5 - P.crouch * 0.18);
+/* #1135: the projectile window is the body, not the camera. Standing still reaches P.z + 1;
+   a fully crouched body reaches about P.z + 0.49, below the ordinary grunt arc at combat range. */
+const playerTop = () => eyeH() + (0.5 - P.crouch * 0.32);
 /* Vertical look offset in buffer pixels: the player's own pitch plus the transient
    recoil kick. Screen centre always corresponds to a ray of slope aimPx()/BH, so
    whatever sits under the crosshair is what the shot hits. */
