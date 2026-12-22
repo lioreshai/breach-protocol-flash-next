@@ -13,6 +13,7 @@
 
 ### Fixed
 
+- **RING TRANSPORT's arrival wall shows its panels and tanks again** (#1106, PR #1115). The near wall keeps its panel detail and rounded tank silhouettes instead of a flat grey slab, while the fixture still takes the room's light, so the second sector opens as a readable place rather than a featureless card.
 - **The melee damage arc points toward the attacker** (#1118, PR #1119). A hit from your left now warns you on the left, and a hit from your right on the right; damage and knockback are unchanged.
 - **Restarting a sector or entering the next one cancels the old reload** (#1120, #1122; PRs #1121 and #1123). The previous reload can no longer refill your pistol or leave the HUD saying **RELOADING**. Press **Reload** again in the fresh sector; resuming a pause and ordinary in-sector reloads still behave normally.
 
