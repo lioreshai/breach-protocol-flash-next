@@ -6715,6 +6715,95 @@ if (MODE === 'sight') {
         'no tall drop edge with a clear cell below it on this level - VACUOUS, the row has no geometry to ask');
     }
   }
+  /* #1125: cover has to answer an enemy orb as well as a bullet and an eye. This is one synthetic
+     flat room, with the grunt's wind-up already underway before the player moves behind a live
+     barrel. The open arm has the same seats and input but no barrel: it must still take orb damage. */
+  const OC = run(`(function(){
+    const out = {skip: null};
+    const R0 = Math.random;
+    let rs = 0x1125;
+    Math.random = () => { rs = (Math.imul(rs, 1664525) + 1013904223) >>> 0; return rs / 4294967296; };
+    S.diff = 0; S.mode = 'play'; S.locked = false; S.exitOpen = false;
+    startLevel(0, true);
+    const x0 = 2, y0 = 2, SZ = 12;
+    if (MW < x0 + SZ + 2 || MH < y0 + SZ + 2) return {skip: 'map too small for the flat room'};
+    for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++) {
+      const i = y * MW + x;
+      MAP.cell[i] = 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+    }
+    linkBoundaries();
+    const reach = bfsReach(MAP.cell, MAP.fz, MW, (y0 + 2) * MW + x0 + 2, MAP.vb, MAP.feat);
+    for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++)
+      if (reach[y * MW + x] < 0) return {skip: 'synthetic flat room failed reachability'};
+    ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0;
+    for (const k in keys) delete keys[k];
+    mouse.down = false; mouse.rdown = false; mouse.dx = 0; mouse.dy = 0;
+    const arm = (covered, fire) => {
+      Math.random = () => { rs = (Math.imul(rs, 1664525) + 1013904223) >>> 0; return rs / 4294967296; };
+      ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PARTS.length = 0;
+      for (const k in keys) delete keys[k];
+      mouse.down = false; mouse.rdown = false; mouse.dx = 0; mouse.dy = 0;
+      P.x = x0 + 2.5; P.y = y0 + 2.5; P.z = floorAt(P.x, P.y); P.air = false; P.vz = 0;
+      P.vx = P.vy = 0; P.crouch = 0; P.hp = 100; P.armor = 0; P.deadT = 0;
+      P.ang = 0; P.pitch = 0; P.recoil = 0; P.fireT = 0; P.reloadT = 0; P.swapT = 0;
+      P.weapon = 0; P.mag[0] = 12; P.semiLock = false;
+      const e = makeEnemy('grunt', x0 + 8.5, y0 + 2.5);
+      e.state = 'chase'; e.alert = true; e.cd = 0; e.atkT = 0; e.atkMode = 'range';
+      e.hp = 34; e.lx = P.x; e.ly = P.y; e.loseT = 9; e.vx = e.vy = 0; e.air = false;
+      ENEMIES.push(e);
+      let barrel = null;
+      if (covered) {
+        barrel = {tex: PROP.barrel, x: x0 + 3.5, y: y0 + 3.0, scale: 0.86,
+          z: floorAt(x0 + 3.5, y0 + 3.0), kind: 'barrel', hp: 26, dead: false};
+        PROPS.push(barrel);
+      }
+      let wind = 0;
+      for (let f = 0; f < 30 && !wind; f++) {
+        update(1 / 60);
+        if (e.atkT > 0 && e.atkMode === 'range') wind = f + 1;
+      }
+      if (!wind) return {skip: 'grunt did not start a range wind-up'};
+      keys['KeyD'] = true;
+      for (let f = 0; f < 14; f++) update(1 / 60);
+      keys['KeyD'] = false;
+      const sightBlocked = !losZ(e.x, e.y, bodyAlt(e) + e.scale * 0.62, P.x, P.y, eyeH());
+      const hpBeforeShot = e.hp;
+      if (fire) {
+        P.ang = Math.atan2(e.y - P.y, e.x - P.x); P.pitch = 0; P.recoil = 0;
+        mouse.down = true; update(1 / 60); mouse.down = false;
+      }
+      const hpAfterShot = e.hp;
+      let orbSeen = 0, minX = Infinity, maxX = -Infinity, lastX = null, frames = 0;
+      for (let f = 0; f < 120; f++) {
+        update(1 / 60); frames = f + 1;
+        const orb = PROJ.find(q => q.kind === 'orb');
+        if (orb) { orbSeen = 1; minX = Math.min(minX, orb.x); maxX = Math.max(maxX, orb.x); lastX = orb.x; }
+        if (orbSeen && !PROJ.some(q => q.kind === 'orb')) break;
+        if (P.hp < 100) break;
+      }
+      return {wind, sightBlocked, hpBeforeShot, hpAfterShot, orbSeen, minX, maxX, lastX, frames,
+        playerHp: P.hp, enemyHp: e.hp, px: P.x, py: P.y, ex: e.x, ey: e.y,
+        barrel: barrel ? {x: barrel.x, y: barrel.y, foot: propFootR(barrel), top: propTopZ(barrel)} : null};
+    };
+    out.covered = arm(true, true);
+    out.open = arm(false, false);
+    Math.random = R0;
+    return out;
+  })()`);
+  if (OC.skip || OC.covered.skip || OC.open.skip) row(`L0 enemy orb cover regression`, false,
+    OC.skip || OC.covered.skip || OC.open.skip || 'no result');
+  else {
+    const c = OC.covered, o = OC.open, b = c.barrel;
+    const nearFace = b.x + b.foot;
+    row(`L0 live barrel stops the enemy orb and the player's shot`,
+      c.wind > 0 && c.sightBlocked && c.orbSeen && c.playerHp === 100 && c.hpAfterShot === c.hpBeforeShot && c.minX >= nearFace - 0.03,
+      `wind-up frame ${c.wind}, sight blocked ${c.sightBlocked ? 'yes' : 'NO'}, orb seen ${c.orbSeen}, `
+      + `player hp ${c.playerHp}, shot hp ${c.hpBeforeShot} -> ${c.hpAfterShot}, orb x ${c.minX === Infinity ? 'none' : c.minX.toFixed(3)}..${c.maxX === -Infinity ? 'none' : c.maxX.toFixed(3)}; `
+      + `barrel near face ${nearFace.toFixed(3)}, top ${b.top.toFixed(3)}`);
+    row(`L0 open-lane control still takes orb damage`,
+      o.wind > 0 && o.orbSeen && o.playerHp < 100,
+      `wind-up frame ${o.wind}, orb seen ${o.orbSeen}, player hp ${o.playerHp}, orb x ${o.minX === Infinity ? 'none' : o.minX.toFixed(3)}..${o.maxX === -Infinity ? 'none' : o.maxX.toFixed(3)}`);
+  }
   console.log(bad ? `SIGHT ${bad} FAILURES` : 'SIGHT ok - hit tests follow the body they hit');
   process.exit(bad ? 1 : 0);
 }
