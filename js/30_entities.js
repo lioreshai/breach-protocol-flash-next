@@ -809,7 +809,8 @@ function updatePlayer(dt) {
     // #109: xy proximity alone took a pickup while hovering above it. The window is 0.6 m rather
     // than a band because a jump peaks at 0.489 m (vz 3.0 against g 9.2, :325/:329) - jumping to
     // grab something still has to work - while feet a full unit above the pickup's floor do not.
-    if (dist2(k.x, k.y, P.x, P.y) < 0.5 && Math.abs(P.z - floorAt(k.x, k.y)) < 0.6) takePickup(k);
+    if (dist2(k.x, k.y, P.x, P.y) < 0.5 && Math.abs(P.z - floorAt(k.x, k.y)) < 0.6 &&
+        (k.type !== 'health' || !healthPickupCovered(k))) takePickup(k);
   }
   // exit: the portal stands ON a band, so being in its column is not enough. It used to be an xy
   // test alone, which changed level from a cell whose floor was a unit below (#105).
@@ -830,6 +831,20 @@ function updatePlayer(dt) {
     if (hit && hit.wall && hit.dist < d - 1e-6) continue;
     explored[i] = 1; S.revealed++;
   }
+}
+/* #1128: proximity is not reachability when a live prop occupies the pickup's cell. Solve the
+   same prop boxes used by movement, shots and sight between the player and the kit. A player
+   already inside a footprint can still collect after a mantle; a prop in the approach is cover. */
+function healthPickupCovered(k) {
+  const dx = k.x - P.x, dy = k.y - P.y, d = Math.hypot(dx, dy);
+  if (d < 1e-4) return false;
+  const oz = eyeH(), kz = floorAt(k.x, k.y) + 0.25;
+  for (const p of PROPS) {
+    if (!propSolid(p) || propOver(p, P.x, P.y, 0)) continue;
+    const th = propRayT(p, P.x, P.y, dx / d, dy / d, oz, (kz - oz) / d);
+    if (th > 0 && th < d) return true;
+  }
+  return false;
 }
 function takePickup(k) {
   k.dead = true;

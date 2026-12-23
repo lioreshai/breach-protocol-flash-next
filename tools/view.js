@@ -6804,6 +6804,62 @@ if (MODE === 'sight') {
       o.wind > 0 && o.orbSeen && o.playerHp < 100,
       `wind-up frame ${o.wind}, orb seen ${o.orbSeen}, player hp ${o.playerHp}, orb x ${o.minX === Infinity ? 'none' : o.minX.toFixed(3)}..${o.maxX === -Infinity ? 'none' : o.maxX.toFixed(3)}`);
   }
+  /* #1128: a health kit must not be consumed through a live crate. Drive the real player update
+     from 0.85 m away with forward held; the open arm is the same encounter without the crate. */
+  const PK = run(`(function(){
+    const out = {skip: null};
+    const R0 = Math.random;
+    let rs = 0x1128;
+    Math.random = () => { rs = (Math.imul(rs, 1664525) + 1013904223) >>> 0; return rs / 4294967296; };
+    S.diff = 0; S.mode = 'play'; S.locked = false; S.exitOpen = false;
+    startLevel(0, true);
+    const x0 = 2, y0 = 2, SZ = 12;
+    if (MW < x0 + SZ + 2 || MH < y0 + SZ + 2) return {skip: 'map too small for the pickup room'};
+    for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++) {
+      const i = y * MW + x;
+      MAP.cell[i] = 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+    }
+    linkBoundaries();
+    const reach = bfsReach(MAP.cell, MAP.fz, MW, (y0 + 2) * MW + x0 + 2, MAP.vb, MAP.feat);
+    for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++)
+      if (reach[y * MW + x] < 0) return {skip: 'synthetic pickup room failed reachability'};
+    ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0;
+    for (const k in keys) delete keys[k];
+    mouse.down = false; mouse.rdown = false; mouse.dx = 0; mouse.dy = 0;
+    const arm = covered => {
+      ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0;
+      for (const k in keys) delete keys[k];
+      const kx = x0 + 5.5, ky = y0 + 2.5;
+      P.x = kx - 0.85; P.y = ky; P.z = floorAt(P.x, P.y); P.air = false; P.vz = 0;
+      P.vx = P.vy = 0; P.crouch = 0; P.hp = 50; P.armor = 0; P.deadT = 0;
+      P.ang = 0; P.pitch = 0; P.recoil = 0; P.fireT = 0; P.reloadT = 0; P.swapT = 0;
+      PICKUPS.push({type: 'health', x: kx, y: ky, bob: 0, dead: false});
+      let crate = null;
+      if (covered) {
+        crate = {tex: PROP.crate, x: kx, y: ky, scale: 0.72, z: floorAt(kx, ky), kind: 'crate'};
+        PROPS.push(crate);
+      }
+      keys['KeyW'] = true;
+      for (let f = 0; f < 60; f++) update(1 / 60);
+      keys['KeyW'] = false;
+      return {hp: P.hp, dead: PICKUPS[0].dead, px: P.x, py: P.y, kx, ky,
+        dist: Math.hypot(P.x - kx, P.y - ky), foot: crate ? propFootR(crate) : 0};
+    };
+    out.covered = arm(true);
+    out.open = arm(false);
+    Math.random = R0;
+    return out;
+  })()`);
+  if (PK.skip) row(`L0 health kit cover regression`, false, PK.skip);
+  else {
+    const c = PK.covered, o = PK.open;
+    row(`L0 live crate keeps a covered health kit`,
+      !c.dead && c.hp === 50 && c.dist > 0.5 && c.dist < 0.75,
+      `hp ${c.hp}, kit consumed ${c.dead ? 'YES' : 'no'}, player ${c.px.toFixed(3)},${c.py.toFixed(3)}, `
+      + `distance ${c.dist.toFixed(3)} m (crate footprint ${c.foot.toFixed(3)} m)`);
+    row(`L0 open-lane health kit still heals`, o.dead && o.hp === 75,
+      `hp ${o.hp}, kit consumed ${o.dead ? 'YES' : 'no'}, distance ${o.dist.toFixed(3)} m`);
+  }
   console.log(bad ? `SIGHT ${bad} FAILURES` : 'SIGHT ok - hit tests follow the body they hit');
   process.exit(bad ? 1 : 0);
 }
