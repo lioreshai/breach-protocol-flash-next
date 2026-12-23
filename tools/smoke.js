@@ -2382,6 +2382,94 @@ const release = () => fire('mouseup', { button: 0 });
     }
   }
 
+  /* #1144: a grenade box is worth two only when both fit. Drive the real movement and throw
+     listeners through the frame loop, then return over the same preserved box. */
+  {
+    let grenades;
+    sandbox.__grenadeKey = (code, down) => fire(down ? 'keydown' : 'keyup',
+      { code, preventDefault: noop, repeat: false });
+    try {
+      grenades = vm.runInContext(`(() => {
+        startLevel(0, true); S.mode = 'play'; S.locked = false; S.diff = 1; S.exitOpen = false;
+        ENEMIES.length = 0; PROJ.length = 0; PICKUPS.length = 0; PROPS.length = 0; PARTS.length = 0;
+        for (const k in keys) delete keys[k];
+        mouse.dx = mouse.dy = 0; mouse.down = false; mouse.rdown = false;
+        let lane = null;
+        for (let y = 2; y < MH - 2 && !lane; y++) for (let x = 2; x < MW - 10 && !lane; x++) {
+          let open = true;
+          for (let k = 0; k < 9; k++) {
+            const i = y * MW + x + k;
+            if (isSolid(x + k + 0.5, y + 0.5) || MAP.fz[i] !== MAP.fz[y * MW + x]) { open = false; break; }
+          }
+          if (open) lane = { x, y };
+        }
+        if (!lane) return { skip: 'no flat nine-cell lane for the grenade-box row' };
+        const startX = lane.x + 1.5, boxX = startX + 2, py = lane.y + 0.5;
+        let clock = 1000; last = 0;
+        const tick = () => { clock += 1000 / 60; frameInner(clock); };
+        const walk = (code, n) => {
+          window.__grenadeKey(code, true);
+          for (let i = 0; i < n; i++) tick();
+          window.__grenadeKey(code, false);
+        };
+        const setup = value => {
+          P.x = startX; P.y = py; P.z = floorAt(P.x, P.y); P.ang = 0; P.pitch = 0;
+          P.vx = P.vy = P.vz = 0; P.air = false; P.crouch = 0; P.ads = 0;
+          P.hp = 100; P.armor = 0; P.gren = value; P.deadT = 0; P.fireT = 0; P.reloadT = 0; P.swapT = 0;
+          PICKUPS.length = 0; PROJ.length = 0;
+          const box = { type: 'gren', x: boxX, y: py, bob: 0, dead: false };
+          PICKUPS.push(box); window.__grenadeBox = box; feed.length = 0;
+        };
+        const snap = () => {
+          const texts = [], oldFill = ctx.fillText;
+          ctx.fillText = text => texts.push(String(text));
+          try { renderOverlay(); } finally { ctx.fillText = oldFill; }
+          return { gren: P.gren, dead: window.__grenadeBox.dead, x: P.x,
+            hud: texts.some(text => text.split('   ')[0] === 'GL ' + P.gren), feed: feed.map(f => f.text) };
+        };
+        setup(5); walk('KeyW', 60);
+        const near = snap();
+        setup(5); walk('KeyS', 60);
+        const away = snap();
+        window.__grenadeKey('KeyG', true); window.__grenadeKey('KeyG', false);
+        PROJ.length = 0;
+        const thrown = snap();
+        walk('KeyW', 120);
+        const recovered = snap();
+        setup(1); walk('KeyW', 60);
+        const normal = snap();
+        setup(6); walk('KeyW', 60);
+        const full = snap();
+        return { startX, boxX, near, away, thrown, recovered, normal, full };
+      })()`, ctxVm);
+    } catch (e) {
+      expect('grenade-box movement regression setup (#1144)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      delete sandbox.__grenadeKey;
+    }
+    if (grenades && !grenades.skip) {
+      const summary = r => `grenades ${r.gren}, box ${r.dead ? 'consumed' : 'left'}, x ${r.x.toFixed(2)}, HUD ${r.hud}, feed ${JSON.stringify(r.feed)}`;
+      expect('a grenade box at 5 grenades is preserved when only one fits (#1144)',
+        grenades.near.gren === 5 && !grenades.near.dead && grenades.near.x > grenades.boxX &&
+        grenades.near.hud && !grenades.near.feed.includes('+1 GRENADES'), summary(grenades.near));
+      expect('the same box gives a full +2 after a real throw and return (#1144)',
+        grenades.away.gren === 5 && !grenades.away.dead && grenades.away.x < grenades.startX &&
+        grenades.thrown.gren === 4 && !grenades.thrown.dead && grenades.recovered.gren === 6 &&
+        grenades.recovered.dead && grenades.recovered.x > grenades.boxX && grenades.recovered.hud &&
+        grenades.recovered.feed.includes('+2 GRENADES'),
+        `away ${summary(grenades.away)}; thrown ${summary(grenades.thrown)}; returned ${summary(grenades.recovered)}`);
+      expect('an open-lane box at 1 grenade still restores 2 to 3 (#1144)',
+        grenades.normal.gren === 3 && grenades.normal.dead && grenades.normal.x > grenades.boxX &&
+        grenades.normal.hud && grenades.normal.feed.includes('+2 GRENADES'), summary(grenades.normal));
+      expect('a grenade box at 6 grenades remains on the floor (#1144)',
+        grenades.full.gren === 6 && !grenades.full.dead && grenades.full.x > grenades.boxX &&
+        grenades.full.hud && !grenades.full.feed.includes('+2 GRENADES'), summary(grenades.full));
+    } else {
+      expect('grenade-box movement regression found a clear lane (#1144)', false,
+        grenades && grenades.skip ? grenades.skip : 'no result');
+    }
+  }
+
   /* #1135: crouch is a defensive input, not just a camera offset. Drive the real key listeners
      and the normal grunt arc in one flat, same-band lane. Each arm gets one orb; the crouch arm
      must actually cross the player's hit radius, so a wall or a missed shot cannot make it pass. */

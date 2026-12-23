@@ -858,11 +858,11 @@ function takePickup(k) {
     P.armor = Math.min(100, P.armor + 45); killfeed('+45 ARMOR', '#7ad0ff');
   } else if (k.type === 'gren') {
     // #361: without this arm a grenade box dropped into the ammo branch and fed P.reserve, so the GL
-    // counter - the only grenade economy a player can see - could never rise. At the cap the box is
-    // left where it is, the same way the ammo branch refuses to consume itself at full reserves.
-    if (P.gren >= GREN_CAP) { k.dead = false; return; }
-    const gadd = Math.min(GREN_RESTOCK, GREN_CAP - P.gren); P.gren += gadd;
-    killfeed('+' + gadd + ' GRENADES', '#c8e05a');
+    // counter - the only grenade economy a player can see - could never rise. Save the box unless
+    // the whole +2 fits, so a partial top-up never spends the player's choice to save it for later.
+    if (P.gren > GREN_CAP - GREN_RESTOCK) { k.dead = false; return; }
+    P.gren += GREN_RESTOCK;
+    killfeed('+' + GREN_RESTOCK + ' GRENADES', '#c8e05a');
   } else {
     // #1127: a box is for the weapon in hand, not a campaign-wide reserve refill.
     const i = P.weapon, w = WEAPONS[i], room = w.cap - P.reserve[i];
