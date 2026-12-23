@@ -842,7 +842,9 @@ function takePickup(k) {
     if (P.hp >= 100) { k.dead = false; return; }
     P.hp = Math.min(100, P.hp + 25); killfeed('+25 HEALTH', '#7ee08a');
   } else if (k.type === 'armor') {
-    if (P.armor >= 100) { k.dead = false; return; }
+    // A kit is saved for later unless the whole 45 points fit. Partial top-ups used to consume it
+    // while its message still promised +45, so the player could not tell what was actually gained.
+    if (P.armor > 55) { k.dead = false; return; }
     P.armor = Math.min(100, P.armor + 45); killfeed('+45 ARMOR', '#7ad0ff');
   } else if (k.type === 'gren') {
     // #361: without this arm a grenade box dropped into the ammo branch and fed P.reserve, so the GL
