@@ -2546,6 +2546,88 @@ const release = () => fire('mouseup', { button: 0 });
       JSON.stringify(arc));
   }
 
+  /* #1146: a nonlethal hit interrupts the wind-up, not the attack's damage or shove. Keep both
+     attack modes and their no-shot controls in one seeded, input-driven flat-lane encounter. */
+  {
+    const setup = mode => vm.runInContext(`(() => {
+      const R0 = Math.random; let rs = 0x1146;
+      Math.random = () => { rs = (Math.imul(rs, 1664525) + 1013904223) >>> 0; return rs / 4294967296; };
+      startLevel(0, true); S.mode = 'play'; S.locked = true; S.diff = 1; S.exitOpen = false;
+      const x0 = 2, y0 = 2, SZ = 12;
+      for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++) {
+        const i = y * MW + x;
+        MAP.cell[i] = 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+      }
+      linkBoundaries();
+      const reach = bfsReach(MAP.cell, MAP.fz, MW, (y0 + 2) * MW + x0 + 2, MAP.vb, MAP.feat);
+      for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++)
+        if (reach[y * MW + x] < 0) { Math.random = R0; return { skip: 'unreachable synthetic lane' }; }
+      ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0;
+      for (const k in keys) delete keys[k];
+      mouse.down = false; mouse.rdown = false; mouse.dx = mouse.dy = 0;
+      P.x = x0 + 2.5; P.y = y0 + 2.5; P.z = floorAt(P.x, P.y); P.air = false; P.vz = 0;
+      P.vx = P.vy = 0; P.hp = 100; P.armor = 0; P.deadT = 0; P.crouch = 0;
+      P.ang = 0; P.pitch = 0; P.recoil = 0; P.kick = 0; P.ads = 0;
+      P.fireT = 0; P.reloadT = 0; P.swapT = 0; P.semiLock = false; P.weapon = 0;
+      const e = makeEnemy('grunt', P.x + (${JSON.stringify(mode)} === 'range' ? 6 : 0.8), P.y);
+      e.hp = e.maxhp = 34; e.state = 'chase'; e.alert = true; e.cd = 0; e.atkT = 0; e.atkMode = ${JSON.stringify(mode)};
+      e.lx = P.x; e.ly = P.y; e.loseT = 9; e.vx = e.vy = 0; e.air = false; e.anim = 0;
+      ENEMIES.push(e); window.__e = e;
+      window.__rng = R0; Math.random = () => 0.5;
+      return { skip: null };
+    })()`, ctxVm);
+    const tick = n => vm.runInContext('for (let i=0;i<' + n + ';i++) update(1/60)', ctxVm);
+    const read = code => vm.runInContext(code, ctxVm);
+    const arm = (mode, hit, frames = 70, ordinary = false) => {
+      const skip = setup(mode);
+      if (skip.skip) return { skip: skip.skip };
+      if (ordinary) read('__e.atkT=0; __e.cd=999;');
+      tick(1);
+      const started = read('({atkT:__e.atkT, mode:__e.atkMode})');
+      if (hit) { fire('mousedown', { button: 0 }); tick(1); fire('mouseup', { button: 0 }); }
+      const immediate = read(`(() => { const e=__e, i=((e.anim%1)*ENEMY.grunt.walk.length)|0;
+        return { hp:e.hp, atkT:e.atkT, cd:e.cd, stagger:e.stagger, shots:P.shots, hits:P.hits,
+          poseNormal:enemyFrame(e).tex===ENEMY.grunt.walk[i],
+          meshAtk:MESH.poseBucket({kind:'grunt',p:e.anim,mv:e.movingAmt||0,atk:e.atkT<=0?0:1,die:0,dv:e.dv}).atk }; })()`);
+      let orbSeen = 0, laterAttack = false, laterMode = null;
+      for (let f = 0; f < frames; f++) {
+        tick(1);
+        if (read('PROJ.some(p=>p.kind==="orb")')) orbSeen++;
+        if (f > 30 && read('__e.atkT>0')) { laterAttack = true; laterMode = read('__e.atkMode'); }
+      }
+      const end = read('({hp:P.hp, enemyHp:__e.hp, atkT:__e.atkT, cd:__e.cd, shots:P.shots, hits:P.hits})');
+      captureText = true; capturedText.length = 0;
+      try { vm.runInContext('drawHUD(1)', ctxVm); } finally { captureText = false; }
+      const hud = capturedText.slice();
+      read('Math.random=window.__rng; delete window.__rng;');
+      return { mode, hit, started, immediate, orbSeen, laterAttack, laterMode, end, hud };
+    };
+    const out = {
+      rangeControl: arm('range', false), rangeHit: arm('range', true),
+      meleeControl: arm('melee', false), meleeHit: arm('melee', true),
+      rangeLater: arm('range', true, 150), meleeLater: arm('melee', true, 150),
+      ordinary: arm('range', true, 1, true)
+    };
+    const hitOK = mode => {
+      const h = out[mode + 'Hit'], c = out[mode + 'Control'];
+      return h && c && !h.skip && !c.skip && h.started.atkT > 0 && h.started.mode === mode &&
+        h.immediate.hp === 18 && h.immediate.shots === 1 && h.immediate.hits > 0 &&
+        h.immediate.atkT === 0 && h.immediate.poseNormal && h.immediate.meshAtk === 0 &&
+        h.orbSeen === 0 && h.end.hp === 100 && h.hud.includes('100') &&
+        c.started.atkT > 0 && c.started.mode === mode &&
+        (mode === 'range' ? c.orbSeen > 0 && c.end.hp < 100 : c.orbSeen === 0 && c.end.hp === 89) &&
+        c.hud.includes(String(Math.ceil(c.end.hp)).padStart(3, '0'));
+    };
+    expect('nonlethal hits interrupt ranged and melee wind-ups with normal damage, shove, pose and HUD (#1146)',
+      hitOK('range') && hitOK('melee'), JSON.stringify(out));
+    expect('a later attack can begin after the interrupted wind-up cooldown (#1146)',
+      out.rangeLater && out.meleeLater && out.rangeLater.laterAttack && out.meleeLater.laterAttack &&
+      out.rangeLater.laterMode === 'range' && out.meleeLater.laterMode === 'melee', JSON.stringify({ range: out.rangeLater, melee: out.meleeLater }));
+    expect('ordinary hits outside a wind-up retain damage and stagger (#1146)',
+      out.ordinary && out.ordinary.immediate.hp === 18 && out.ordinary.immediate.stagger > 0 &&
+      out.ordinary.immediate.atkT === 0 && out.ordinary.immediate.cd > 900, JSON.stringify(out.ordinary));
+  }
+
   if (RASTER_SUMMARY) console.log(RASTER_SUMMARY);
   console.log(`${failed} assertion(s) failed`);
   console.log(process.exitCode ? 'SMOKE FAILED' : 'SMOKE PASSED');
