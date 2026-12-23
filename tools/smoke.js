@@ -799,10 +799,11 @@ const release = () => fire('mouseup', { button: 0 });
     capturedText.length = 0; captureText = true;
     step('reload HUD render', 'renderOverlay()');
     captureText = false;
-    const afterAction = vm.runInContext(`({mode:S.mode,mag:P.mag[0],reserve:P.reserve[0],reloadT:P.reloadT,
+    const afterAction = vm.runInContext(`({mode:S.mode,hp:P.hp,deadT:P.deadT,mag:P.mag[0],reserve:P.reserve[0],reloadT:P.reloadT,
       enemies:ENEMIES.length,fresh:ENEMIES.length>0&&ENEMIES.every(e=>!e.__oldArm),
       keyW:!!keys.KeyW,down:mouse.down,ads:mouse.rdown})`, ctxVm);
     afterAction.hudReloading = capturedText.some(t => t.includes('RELOADING'));
+    afterAction.hudHealth = capturedText.some(t => t === '037');
     frames(60);
     const final = vm.runInContext('({mag:P.mag[0],reserve:P.reserve[0],reloadT:P.reloadT,mode:S.mode})', ctxVm);
     return { started, paused, afterAction, final };
@@ -818,10 +819,55 @@ const release = () => fire('mouseup', { button: 0 });
       expect('Resume finishes the in-flight reload', r.final.mag === 12 && r.final.reserve === 91 && r.final.reloadT === 0, JSON.stringify(r.final));
     } else {
       expect('Restart sector deals fresh hostiles', r.afterAction.fresh, JSON.stringify(r.afterAction));
+      expect('Restart sector preserves living health and renders it', r.afterAction.mode === 'play' && r.afterAction.hp === 37 && r.afterAction.deadT === 0 && r.afterAction.hudHealth, JSON.stringify(r.afterAction));
       expect('Restart sector cancels the reload HUD and timer', r.afterAction.reloadT === 0 && !r.afterAction.hudReloading, JSON.stringify(r.afterAction));
       expect('Restart sector adds no ammunition without R', r.final.mag === 3 && r.final.reserve === 100 && r.final.reloadT === 0, JSON.stringify(r.final));
     }
   }
+  // #1137: Escape during the death animation must not turn Restart sector into a playable 0 HP state.
+  // Use the real key and button handlers, then read the health text drawn by the HUD.
+  const deathRestartArm = () => {
+    vm.runInContext(`startGame(); S.locked=true; S.mode='play';
+      P.hp=1; P.armor=0; P.deadT=0;
+      for(const e of ENEMIES){e.state='sleep';e.cd=999;e.alert=false;}`, ctxVm);
+    vm.runInContext('damagePlayer(80,0.4)', ctxVm);
+    const dying = vm.runInContext('({mode:S.mode,hp:P.hp,deadT:P.deadT})', ctxVm);
+    press('Escape');
+    const paused = vm.runInContext('({mode:S.mode,hp:P.hp,deadT:P.deadT})', ctxVm);
+    el('retry').onclick();
+    vm.runInContext("for(const e of ENEMIES){e.state='sleep';e.cd=999;e.alert=false;}", ctxVm);
+    capturedText.length = 0; captureText = true;
+    frames(2);
+    captureText = false;
+    const restarted = vm.runInContext('({mode:S.mode,hp:P.hp,deadT:P.deadT})', ctxVm);
+    restarted.hudHealth = capturedText.some(t => t === '100');
+    restarted.hudZero = capturedText.some(t => t === '000');
+    // The ordinary death screen and its Redeploy button remain a separate recovery path.
+    vm.runInContext('P.hp=1; P.armor=0; damagePlayer(80,0.4)', ctxVm);
+    frames(90);
+    const deathScreen = vm.runInContext('({mode:S.mode,hp:P.hp,deadT:P.deadT})', ctxVm);
+    el('again').onclick();
+    vm.runInContext("for(const e of ENEMIES){e.state='sleep';e.cd=999;e.alert=false;}", ctxVm);
+    capturedText.length = 0; captureText = true;
+    frames(2);
+    captureText = false;
+    const redeployed = vm.runInContext('({mode:S.mode,hp:P.hp,deadT:P.deadT})', ctxVm);
+    redeployed.hudHealth = capturedText.some(t => t === '100');
+    redeployed.hudZero = capturedText.some(t => t === '000');
+    return { dying, paused, restarted, deathScreen, redeployed };
+  };
+  const deathRestart = deathRestartArm();
+  console.log('death restart:', JSON.stringify(deathRestart));
+  expect('dying Restart sector redeploys instead of entering play at zero HP',
+    deathRestart.dying.hp === 0 && deathRestart.dying.deadT > 0 && deathRestart.paused.mode === 'pause' &&
+    deathRestart.paused.deadT > 0 && deathRestart.restarted.mode === 'play' && deathRestart.restarted.hp === 100 &&
+    deathRestart.restarted.deadT === 0 && deathRestart.restarted.hudHealth && !deathRestart.restarted.hudZero,
+    JSON.stringify(deathRestart));
+  expect('Redeploy still restores 100 HP and renders it',
+    deathRestart.deathScreen.mode === 'dead' && deathRestart.redeployed.mode === 'play' &&
+    deathRestart.redeployed.hp === 100 && deathRestart.redeployed.deadT === 0 &&
+    deathRestart.redeployed.hudHealth && !deathRestart.redeployed.hudZero, JSON.stringify(deathRestart));
+
   // #1122: a portal is a sector boundary, so the old sector's reload must not finish here.
   const portalReloadArm = active => {
     vm.runInContext(`(()=>{let a=(${SEED})>>>0;Math.random=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^t>>>15,t|1);t^=Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296};})()`, ctxVm);
