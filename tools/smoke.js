@@ -2300,6 +2300,88 @@ const release = () => fire('mouseup', { button: 0 });
     }
   }
 
+  /* #1138: an armor kit is worth 45 only when all of it fits. Drive the real key listeners and
+     frame loop in one flat lane, then use armor-absorbing damage to return over the same kit. */
+  {
+    let armor;
+    sandbox.__armorKey = (code, down) => fire(down ? 'keydown' : 'keyup',
+      { code, preventDefault: noop, repeat: false });
+    try {
+      armor = vm.runInContext(`(() => {
+        startLevel(0, true); S.mode = 'play'; S.locked = false; S.diff = 1; S.exitOpen = false;
+        ENEMIES.length = 0; PROJ.length = 0; PICKUPS.length = 0; PROPS.length = 0; PARTS.length = 0;
+        for (const k in keys) delete keys[k];
+        mouse.dx = mouse.dy = 0; mouse.down = false; mouse.rdown = false;
+        let lane = null;
+        for (let y = 2; y < MH - 2 && !lane; y++) for (let x = 2; x < MW - 8 && !lane; x++) {
+          let open = true;
+          for (let k = 0; k < 7; k++) {
+            const i = y * MW + x + k;
+            if (isSolid(x + k + 0.5, y + 0.5) || MAP.fz[i] !== MAP.fz[y * MW + x]) { open = false; break; }
+          }
+          if (open) lane = { x, y };
+        }
+        if (!lane) return { skip: 'no flat seven-cell lane for the armor-kit row' };
+        const startX = lane.x + 0.5, kitX = lane.x + 2.5, py = lane.y + 0.5;
+        let clock = 1000; last = 0;
+        const tick = () => { clock += 1000 / 60; frameInner(clock); };
+        const walk = (code, n) => {
+          window.__armorKey(code, true);
+          for (let i = 0; i < n; i++) tick();
+          window.__armorKey(code, false);
+        };
+        const setup = value => {
+          P.x = startX; P.y = py; P.z = floorAt(P.x, P.y); P.ang = 0; P.pitch = 0;
+          P.vx = P.vy = P.vz = 0; P.air = false; P.crouch = 0; P.ads = 0;
+          P.hp = 100; P.armor = value; P.deadT = 0; P.fireT = 0; P.reloadT = 0; P.swapT = 0;
+          PICKUPS.length = 0;
+          const kit = { type: 'armor', x: kitX, y: py, bob: 0, dead: false };
+          PICKUPS.push(kit); window.__armorKit = kit; feed.length = 0;
+        };
+        const snap = () => {
+          const texts = [], oldFill = ctx.fillText;
+          ctx.fillText = text => texts.push(String(text));
+          try { renderOverlay(); } finally { ctx.fillText = oldFill; }
+          return { armor: P.armor, dead: window.__armorKit.dead, x: P.x,
+            hud: texts.includes('ARMOR ' + Math.round(P.armor)),
+            feed: feed.map(f => f.text), texts };
+        };
+        setup(80); walk('KeyW', 60);
+        const near = snap();
+        damagePlayer(50);
+        walk('KeyS', 60);
+        const recovered = snap();
+        setup(50); walk('KeyW', 60);
+        const normal = snap();
+        setup(100); walk('KeyW', 60);
+        const full = snap();
+        return { startX, kitX, near, recovered, normal, full };
+      })()`, ctxVm);
+    } catch (e) {
+      expect('armor-kit movement regression setup (#1138)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      delete sandbox.__armorKey;
+    }
+    if (armor && !armor.skip) {
+      const summary = r => `armor ${r.armor}, kit ${r.dead ? 'consumed' : 'left'}, x ${r.x.toFixed(2)}, HUD ${r.hud}, feed ${JSON.stringify(r.feed)}`;
+      expect('an armor kit at 80 armor is preserved when only part of it fits (#1138)',
+        armor.near.armor === 80 && !armor.near.dead && armor.near.x > armor.kitX &&
+        armor.near.hud && !armor.near.feed.includes('+45 ARMOR'), summary(armor.near));
+      expect('the same preserved kit gives the full +45 after armor-absorbing damage (#1138)',
+        armor.recovered.armor === 95 && armor.recovered.dead && armor.recovered.x < armor.kitX &&
+        armor.recovered.hud && armor.recovered.feed.includes('+45 ARMOR'), summary(armor.recovered));
+      expect('an open-lane kit at 50 armor still restores 45 to 95 (#1138)',
+        armor.normal.armor === 95 && armor.normal.dead && armor.normal.x > armor.kitX &&
+        armor.normal.hud && armor.normal.feed.includes('+45 ARMOR'), summary(armor.normal));
+      expect('an armor kit at 100 armor remains on the floor (#1138)',
+        armor.full.armor === 100 && !armor.full.dead && armor.full.x > armor.kitX &&
+        armor.full.hud && !armor.full.feed.includes('+45 ARMOR'), summary(armor.full));
+    } else {
+      expect('armor-kit movement regression found a clear lane (#1138)', false,
+        armor && armor.skip ? armor.skip : 'no result');
+    }
+  }
+
   /* #1135: crouch is a defensive input, not just a camera offset. Drive the real key listeners
      and the normal grunt arc in one flat, same-band lane. Each arm gets one orb; the crouch arm
      must actually cross the player's hit radius, so a wall or a missed shot cannot make it pass. */
