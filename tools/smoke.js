@@ -945,6 +945,80 @@ const release = () => fire('mouseup', { button: 0 });
         JSON.stringify(r));
     }
   }
+  /* #1147: G is a choice between an immediate tap and a held, aimed release. Use the
+     real listeners and update path from identical ready states; reload and swap retain
+     their separate behavior in the rows above. */
+  {
+    sandbox.__grenadeKey = (code, down) => fire(down ? 'keydown' : 'keyup',
+      { code, preventDefault: noop, repeat: false });
+    sandbox.__grenadeMouse = (dx, dy) => fire('mousemove', { movementX: dx, movementY: dy });
+    let gesture;
+    try {
+      gesture = vm.runInContext(`(() => {
+        startGame(); S.mode = 'play'; S.locked = true; S.diff = 1; S.exitOpen = false;
+        ENEMIES.length = 0; PROJ.length = 0; PICKUPS.length = 0; PROPS.length = 0; PARTS.length = 0;
+        for (const k in keys) delete keys[k];
+        mouse.dx = mouse.dy = 0; mouse.down = false; mouse.rdown = false;
+        const setup = () => {
+          P.ang = 0; P.pitch = 0; P.recoil = 0; P.gren = 4; P.hp = 100;
+          P.deadT = 0; P.fireT = 0; P.reloadT = 0; P.swapT = 0;
+          PROJ.length = 0; for (const k in keys) delete keys[k];
+          mouse.dx = mouse.dy = 0; mouse.down = false; mouse.rdown = false;
+        };
+        const snap = () => ({
+          gren: P.gren, ang: P.ang, pitch: P.pitch, tan: pitchTan(),
+          projectiles: PROJ.filter(p => p.kind === 'gren').map(p => ({
+            vx: p.vx, vy: p.vy, vz: p.vz, t: p.t
+          }))
+        });
+        setup();
+        window.__grenadeKey('KeyG', true);
+        const heldDown = snap();
+        window.__grenadeMouse(100, -20);
+        for (let i = 0; i < 30; i++) update(1 / 60);
+        const held = snap();
+        window.__grenadeKey('KeyG', false);
+        const released = snap();
+        setup();
+        window.__grenadeKey('KeyG', true);
+        const tapDown = snap();
+        window.__grenadeKey('KeyG', false);
+        const tap = snap();
+        return { heldDown, held, released, tapDown, tap };
+      })()`, ctxVm);
+    } catch (e) {
+      expect('grenade hold/release regression setup (#1147)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      delete sandbox.__grenadeKey;
+      delete sandbox.__grenadeMouse;
+    }
+    if (gesture) {
+      const summary = s => `grenades ${s.gren}, aim ${s.ang.toFixed(4)}/${s.pitch.toFixed(2)}, projectiles ${JSON.stringify(s.projectiles)}`;
+      expect('holding G spends nothing and leaves the grenade lane empty (#1147)',
+        gesture.heldDown.gren === 4 && gesture.heldDown.projectiles.length === 0 &&
+        gesture.held.gren === 4 && gesture.held.projectiles.length === 0 &&
+        Math.abs(gesture.held.ang) > 0.01 && Math.abs(gesture.held.pitch) > 0.01,
+        `down ${summary(gesture.heldDown)}; held ${summary(gesture.held)}`);
+      const p = gesture.released.projectiles[0];
+      expect('releasing G throws once with the final aim and a fresh fuse (#1147)',
+        gesture.released.gren === 3 && gesture.released.projectiles.length === 1 && p &&
+        Math.abs(p.vx - Math.cos(gesture.held.ang) * 9.5) < 1e-9 &&
+        Math.abs(p.vy - Math.sin(gesture.held.ang) * 9.5) < 1e-9 &&
+        Math.abs(p.vz - (2.6 + gesture.held.tan * 9)) < 1e-9 && p.t === 1.7,
+        `held ${summary(gesture.held)}; released ${summary(gesture.released)}`);
+      expect('a quick G tap still throws once with ordinary behavior (#1147)',
+        gesture.tapDown.gren === 4 && gesture.tapDown.projectiles.length === 0 &&
+        gesture.tap.gren === 3 && gesture.tap.projectiles.length === 1 &&
+        Math.abs(gesture.tap.projectiles[0].vx - 9.5) < 1e-9 &&
+        Math.abs(gesture.tap.projectiles[0].vy) < 1e-9 &&
+        Math.abs(gesture.tap.projectiles[0].vz - 2.6) < 1e-9 &&
+        gesture.tap.projectiles[0].t === 1.7,
+        `down ${summary(gesture.tapDown)}; tap ${summary(gesture.tap)}`);
+    } else {
+      expect('grenade hold/release regression produced a result (#1147)', false, 'no result');
+    }
+  }
+
   el('quit').onclick && el('quit').onclick(); frames(10);
   console.log('after quit mode=', vm.runInContext('S.mode', ctxVm));
   el('start').onclick && el('start').onclick(); frames(20);
