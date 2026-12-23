@@ -1,5 +1,28 @@
 # Changelog
 
+## [v1.4.56] - 2026-12-23
+
+### Added
+
+- **Crouching can dodge ordinary grunt orbs** (#1135, PR #1136). Holding **C** lowers your hit volume at combat range, letting an incoming orb pass overhead; standing and strafing remain valid options.
+
+### Changed
+
+- **Ammo boxes now restock the equipped weapon** (#1127, PR #1129). Only your current weapon receives ammunition. If it is full, the box stays on the floor for a weapon that needs it.
+
+### Fixed
+
+- **Enemy orbs stop at live prop cover** (#1125, PR #1126). Crates and barrels now block hostile projectiles instead of letting damage pass through them.
+- **Health kits require a clear approach** (#1128, PR #1130). A crate between you and a kit no longer consumes it or heals you through cover.
+- **Grenades interrupt reloads** (#1131, PR #1132). Throwing a grenade cancels the old reload instead of letting it finish and refill your weapon.
+- **Restarting after death starts a fresh sector** (#1137, PR #1139). The death screen's **Restart sector** now restores **100 HP**, matching **Redeploy**, instead of returning at **000 HP**.
+- **Armor kits wait for enough room** (#1138, PR #1140). A nearly full kit stays on the floor rather than being consumed for a partial top-up; it restores the full amount once there is room.
+- **The minimap keeps unexplored rooms behind walls hidden** (#1133, PR #1134). Open floor is marked explored only when it has a clear sight line; walking, turning and toggling **M** preserve that rule, while cells with a clear lane still reveal normally.
+
+### Still open
+
+- **Not every incoming shot is dodgeable by crouching** (#1135). This change targets ordinary grunt orbs; enemy cadence, weapon damage and other attack patterns are unchanged.
+
 ## [v1.4.55] - 2026-12-22
 
 ### Added
