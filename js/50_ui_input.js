@@ -90,7 +90,12 @@ function lockPointer() {
 $('start').onclick = startGame;
 $('d0').onclick = () => setDiff(0); $('d1').onclick = () => setDiff(1); $('d2').onclick = () => setDiff(2);
 $('resume').onclick = resume;
-$('retry').onclick = () => { P.reloadT = 0; startLevel(S.level, false); resume(); };
+$('retry').onclick = () => {
+  // A restart during the death animation must redeploy, not resume a playable body at zero HP.
+  // Living sector restarts keep their health and only cancel the in-flight reload (#1120).
+  if (P.deadT > 0 || P.hp <= 0) resetRun(); else P.reloadT = 0;
+  startLevel(S.level, false); resume();
+};
 $('quit').onclick = toMenu; $('quit2').onclick = toMenu;
 $('again').onclick = () => { resetRun(); startLevel(S.level, false); resume(); };
 $('again2').onclick = () => { resetRun(); startLevel(0, false); resume(); };
