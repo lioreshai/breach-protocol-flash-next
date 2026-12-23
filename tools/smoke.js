@@ -799,10 +799,11 @@ const release = () => fire('mouseup', { button: 0 });
     capturedText.length = 0; captureText = true;
     step('reload HUD render', 'renderOverlay()');
     captureText = false;
-    const afterAction = vm.runInContext(`({mode:S.mode,mag:P.mag[0],reserve:P.reserve[0],reloadT:P.reloadT,
+    const afterAction = vm.runInContext(`({mode:S.mode,hp:P.hp,deadT:P.deadT,mag:P.mag[0],reserve:P.reserve[0],reloadT:P.reloadT,
       enemies:ENEMIES.length,fresh:ENEMIES.length>0&&ENEMIES.every(e=>!e.__oldArm),
       keyW:!!keys.KeyW,down:mouse.down,ads:mouse.rdown})`, ctxVm);
     afterAction.hudReloading = capturedText.some(t => t.includes('RELOADING'));
+    afterAction.hudHealth = capturedText.some(t => t === '037');
     frames(60);
     const final = vm.runInContext('({mag:P.mag[0],reserve:P.reserve[0],reloadT:P.reloadT,mode:S.mode})', ctxVm);
     return { started, paused, afterAction, final };
@@ -818,10 +819,55 @@ const release = () => fire('mouseup', { button: 0 });
       expect('Resume finishes the in-flight reload', r.final.mag === 12 && r.final.reserve === 91 && r.final.reloadT === 0, JSON.stringify(r.final));
     } else {
       expect('Restart sector deals fresh hostiles', r.afterAction.fresh, JSON.stringify(r.afterAction));
+      expect('Restart sector preserves living health and renders it', r.afterAction.mode === 'play' && r.afterAction.hp === 37 && r.afterAction.deadT === 0 && r.afterAction.hudHealth, JSON.stringify(r.afterAction));
       expect('Restart sector cancels the reload HUD and timer', r.afterAction.reloadT === 0 && !r.afterAction.hudReloading, JSON.stringify(r.afterAction));
       expect('Restart sector adds no ammunition without R', r.final.mag === 3 && r.final.reserve === 100 && r.final.reloadT === 0, JSON.stringify(r.final));
     }
   }
+  // #1137: Escape during the death animation must not turn Restart sector into a playable 0 HP state.
+  // Use the real key and button handlers, then read the health text drawn by the HUD.
+  const deathRestartArm = () => {
+    vm.runInContext(`startGame(); S.locked=true; S.mode='play';
+      P.hp=1; P.armor=0; P.deadT=0;
+      for(const e of ENEMIES){e.state='sleep';e.cd=999;e.alert=false;}`, ctxVm);
+    vm.runInContext('damagePlayer(80,0.4)', ctxVm);
+    const dying = vm.runInContext('({mode:S.mode,hp:P.hp,deadT:P.deadT})', ctxVm);
+    press('Escape');
+    const paused = vm.runInContext('({mode:S.mode,hp:P.hp,deadT:P.deadT})', ctxVm);
+    el('retry').onclick();
+    vm.runInContext("for(const e of ENEMIES){e.state='sleep';e.cd=999;e.alert=false;}", ctxVm);
+    capturedText.length = 0; captureText = true;
+    frames(2);
+    captureText = false;
+    const restarted = vm.runInContext('({mode:S.mode,hp:P.hp,deadT:P.deadT})', ctxVm);
+    restarted.hudHealth = capturedText.some(t => t === '100');
+    restarted.hudZero = capturedText.some(t => t === '000');
+    // The ordinary death screen and its Redeploy button remain a separate recovery path.
+    vm.runInContext('P.hp=1; P.armor=0; damagePlayer(80,0.4)', ctxVm);
+    frames(90);
+    const deathScreen = vm.runInContext('({mode:S.mode,hp:P.hp,deadT:P.deadT})', ctxVm);
+    el('again').onclick();
+    vm.runInContext("for(const e of ENEMIES){e.state='sleep';e.cd=999;e.alert=false;}", ctxVm);
+    capturedText.length = 0; captureText = true;
+    frames(2);
+    captureText = false;
+    const redeployed = vm.runInContext('({mode:S.mode,hp:P.hp,deadT:P.deadT})', ctxVm);
+    redeployed.hudHealth = capturedText.some(t => t === '100');
+    redeployed.hudZero = capturedText.some(t => t === '000');
+    return { dying, paused, restarted, deathScreen, redeployed };
+  };
+  const deathRestart = deathRestartArm();
+  console.log('death restart:', JSON.stringify(deathRestart));
+  expect('dying Restart sector redeploys instead of entering play at zero HP',
+    deathRestart.dying.hp === 0 && deathRestart.dying.deadT > 0 && deathRestart.paused.mode === 'pause' &&
+    deathRestart.paused.deadT > 0 && deathRestart.restarted.mode === 'play' && deathRestart.restarted.hp === 100 &&
+    deathRestart.restarted.deadT === 0 && deathRestart.restarted.hudHealth && !deathRestart.restarted.hudZero,
+    JSON.stringify(deathRestart));
+  expect('Redeploy still restores 100 HP and renders it',
+    deathRestart.deathScreen.mode === 'dead' && deathRestart.redeployed.mode === 'play' &&
+    deathRestart.redeployed.hp === 100 && deathRestart.redeployed.deadT === 0 &&
+    deathRestart.redeployed.hudHealth && !deathRestart.redeployed.hudZero, JSON.stringify(deathRestart));
+
   // #1122: a portal is a sector boundary, so the old sector's reload must not finish here.
   const portalReloadArm = active => {
     vm.runInContext(`(()=>{let a=(${SEED})>>>0;Math.random=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^t>>>15,t|1);t^=Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296};})()`, ctxVm);
@@ -2252,6 +2298,82 @@ const release = () => fire('mouseup', { button: 0 });
         rendered.clear && clearPainted && rendered.showMap,
         JSON.stringify({ clearExplored: rendered.clear, clearPainted, showMap: rendered.showMap }));
     }
+  }
+
+  /* #1135: crouch is a defensive input, not just a camera offset. Drive the real key listeners
+     and the normal grunt arc in one flat, same-band lane. Each arm gets one orb; the crouch arm
+     must actually cross the player's hit radius, so a wall or a missed shot cannot make it pass. */
+  {
+    sandbox.__keyDown = code => fire('keydown', { code, preventDefault: noop, repeat: false });
+    sandbox.__keyUp = code => fire('keyup', { code, preventDefault: noop });
+    let arc;
+    try {
+      arc = vm.runInContext(`(()=>{
+        const R0 = Math.random;
+        let rs = 0x1135;
+        const seed = () => { rs = (Math.imul(rs, 1664525) + 1013904223) >>> 0; return rs / 4294967296; };
+        Math.random = seed;
+        S.diff = 1; S.mode = 'play'; S.locked = false; S.exitOpen = false;
+        startLevel(0, true);
+        const x0 = 2, y0 = 2, SZ = 12;
+        if (MW < x0 + SZ + 2 || MH < y0 + SZ + 2) return {skip: 'map too small for the crouch lane'};
+        for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++) {
+          const i = y * MW + x;
+          MAP.cell[i] = 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+        }
+        linkBoundaries();
+        const reach = bfsReach(MAP.cell, MAP.fz, MW, (y0 + 2) * MW + x0 + 2, MAP.vb, MAP.feat);
+        for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++)
+          if (reach[y * MW + x] < 0) return {skip: 'synthetic crouch lane failed reachability'};
+        const arm = action => {
+          rs = 0x1135; Math.random = seed;
+          ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0;
+          for (const k in keys) delete keys[k];
+          mouse.down = false; mouse.rdown = false; mouse.dx = 0; mouse.dy = 0;
+          P.x = x0 + 2.5; P.y = y0 + 2.5; P.z = floorAt(P.x, P.y); P.air = false; P.vz = 0;
+          P.vx = P.vy = 0; P.crouch = 0; P.hp = 100; P.armor = 0; P.deadT = 0;
+          P.ang = 0; P.pitch = 0; P.recoil = 0; P.fireT = 0; P.reloadT = 0; P.swapT = 0;
+          S.mode = 'play'; S.locked = false; S.dmgDirT = 0;
+          const e = makeEnemy('grunt', x0 + 10.5, y0 + 2.5);
+          e.state = 'chase'; e.alert = true; e.cd = 999; e.atkT = e.type.wind; e.atkMode = 'range';
+          e.lx = P.x; e.ly = P.y; e.loseT = 9; e.vx = e.vy = 0; e.air = false;
+          ENEMIES.push(e);
+          if (action === 'crouch') window.__keyDown('KeyC');
+          if (action === 'strafe') window.__keyDown('KeyD');
+          let orbSeen = 0, hitFrame = 0, minDd = Infinity, maxCrouch = 0;
+          for (let f = 0; f < 180; f++) {
+            update(1 / 60);
+            e.cd = 999;                         // this fixture tests one ordinary orb, not a new attack cadence
+            const orb = PROJ.find(q => q.kind === 'orb');
+            if (orb) {
+              orbSeen = 1;
+              minDd = Math.min(minDd, Math.hypot(P.x - orb.x, P.y - orb.y));
+            }
+            maxCrouch = Math.max(maxCrouch, P.crouch);
+            if (P.hp < 100) { hitFrame = f + 1; break; }
+            if (orbSeen && !PROJ.some(q => q.kind === 'orb')) break;
+          }
+          const out = {action, orbSeen, hitFrame, hp: P.hp, crouch: P.crouch, maxCrouch, minDd,
+            moved: Math.hypot(P.x - (x0 + 2.5), P.y - (y0 + 2.5))};
+          window.__keyUp('KeyC'); window.__keyUp('KeyD');
+          return out;
+        };
+        const out = {standing: arm('standing'), crouch: arm('crouch'), strafe: arm('strafe')};
+        Math.random = R0;
+        for (const k in keys) delete keys[k];
+        return out;
+      })()`, ctxVm);
+    } catch (e) {
+      expect('crouch/orb regression setup (#1135)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      delete sandbox.__keyDown;
+      delete sandbox.__keyUp;
+    }
+    const ok = arc && !arc.skip && arc.standing.orbSeen && arc.standing.hp === 91 && arc.standing.hitFrame > 0 &&
+      arc.crouch.orbSeen && arc.crouch.hp === 100 && arc.crouch.hitFrame === 0 && arc.crouch.minDd < 0.45 &&
+      arc.crouch.maxCrouch > 0.99 && arc.strafe.orbSeen && arc.strafe.hp === 100 && arc.strafe.moved > 1;
+    expect('KeyC dodges the ordinary 8 m grunt orb while standing and strafing controls hold (#1135)', !!ok,
+      JSON.stringify(arc));
   }
 
   if (RASTER_SUMMARY) console.log(RASTER_SUMMARY);
