@@ -17,7 +17,8 @@ function setDiff(i) {
 function resetRun() {
   P.hp = 100; P.armor = 0; P.mag = WEAPONS.map(w => w.mag); P.reserve = WEAPONS.map(w => w.cap); P.gren = 4;
   P.weapon = 0; P.vx = P.vy = 0; P.pitch = 0; P.deadT = 0; P.reloadT = 0; P.fireT = 0; P.swapT = 0;
-  P.ads = 0; P.crouch = 0; P.z = floorAt(P.x, P.y); P.vz = 0; P.air = false; P.hurtT = 0; P.kick = 0; P.recoil = 0;
+  P.ads = 0; P.crouch = 0; P.sprint = 0; P.stamina = 1; P.sprintLocked = false;
+  P.z = floorAt(P.x, P.y); P.vz = 0; P.air = false; P.hurtT = 0; P.kick = 0; P.recoil = 0;
   P.landT = -1; P.landV = 0; P.dzV = 0;         // no carried-over knee from the last run's last landing (#634)
   P.riseLag = 0; P.riseV = 0;                   // and no half-climbed tread from the last run either (#765)
   P.kills = P.shots = P.hits = P.dmg = 0;
