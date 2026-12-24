@@ -2331,8 +2331,13 @@ const MESH = (function () {
       const kx = side * s.hipLat * 0.8, ky = s.hip + q.bob - s.thigh * Math.cos(sw) + lift;
       const kz = s.thigh * Math.sin(sw) + 0.01, sa2 = sw - bend;
       q.leg.push({ kx, ky, kz, fx: kx, fy: ky - s.shin * Math.cos(sa2), fz: kz + s.shin * Math.sin(sa2) });
-      const aa = dying ? dr.aa[i] : Math.sin(a2 + Math.PI) * (0.05 + 0.26 * mv) + atk * 1.15;
-      const ax = side * s.shLat, ay = s.sh + q.bob;
+      /* A wind-up needs a silhouette, not just a different chest angle.  At combat range the old
+         forward arm swing stayed inside the torso; raise and spread both arms as the attack signal
+         grows, so the hands and held weapon clear the idle outline before the shot.  Idle and death
+         poses keep their original values. */
+      const wind = dying ? 0 : atk;
+      const aa = dying ? dr.aa[i] : Math.sin(a2 + Math.PI) * (0.05 + 0.26 * mv) + wind * 2.80;
+      const ax = side * (s.shLat + wind * s.shLat * 0.65), ay = s.sh + q.bob;
       const ey = ay - s.upper * Math.cos(aa), ez = s.upper * Math.sin(aa) + 0.02;
       const sa3 = aa + (dying ? dr.sa[i] : 0.24 - 0.18 * atk);
       q.arm.push({ ex: ax * 1.05, ey, ez, hx: ax * 1.1, hy: ey - s.fore * Math.cos(sa3), hz: ez + s.fore * Math.sin(sa3) });
