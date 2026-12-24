@@ -6950,6 +6950,7 @@ function drawHUD(U) {
   ctx.font = `600 ${11 * U}px ui-monospace,monospace`; ctx.fillStyle = '#8fa6bf';
   ctx.fillText('VITALS', pad + 96 * U, baseY - bh * 2.7);
   ctx.fillText('ARMOR ' + Math.round(P.armor), pad + 96 * U, baseY - bh * 1.35);
+  ctx.fillText(P.armorPolicy, pad + 184 * U, baseY - bh * 1.35);
   const staminaPct = clamp(P.stamina, 0, 1);
   ctx.fillStyle = 'rgba(6,10,16,.72)'; ctx.fillRect(pad - 6 * U, pad + 20 * U, bw + 12 * U, 32 * U);
   ctx.fillStyle = P.sprintLocked ? '#ff8a6a' : '#8fa6bf';

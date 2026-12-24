@@ -2569,21 +2569,39 @@ const release = () => fire('mouseup', { button: 0 });
         const reach = bfsReach(MAP.cell, MAP.fz, MW, (y0 + 2) * MW + x0 + 2, MAP.vb, MAP.feat);
         for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++)
           if (reach[y * MW + x] < 0) return {skip: 'synthetic crouch lane failed reachability'};
-        const arm = action => {
+        const hud = () => {
+          const texts = [], old = ctx.fillText;
+          ctx.fillText = text => texts.push(String(text));
+          try { drawHUD(1); } finally { ctx.fillText = old; }
+          return texts;
+        };
+        const arm = (action, armored = false) => {
           rs = 0x1135; Math.random = seed;
           ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0;
           for (const k in keys) delete keys[k];
           mouse.down = false; mouse.rdown = false; mouse.dx = 0; mouse.dy = 0;
           P.x = x0 + 2.5; P.y = y0 + 2.5; P.z = floorAt(P.x, P.y); P.air = false; P.vz = 0;
-          P.vx = P.vy = 0; P.crouch = 0; P.hp = 100; P.armor = 0; P.deadT = 0;
+          P.vx = P.vy = 0; P.crouch = 0; P.hp = 100; P.armor = armored ? 100 : 0; P.armorPolicy = 'AUTO'; P.deadT = 0;
           P.ang = 0; P.pitch = 0; P.recoil = 0; P.fireT = 0; P.reloadT = 0; P.swapT = 0;
           S.mode = 'play'; S.locked = false; S.dmgDirT = 0;
           const e = makeEnemy('grunt', x0 + 10.5, y0 + 2.5);
           e.state = 'chase'; e.alert = true; e.cd = 999; e.atkT = e.type.wind; e.atkMode = 'range';
           e.lx = P.x; e.ly = P.y; e.loseT = 9; e.vx = e.vy = 0; e.air = false;
           ENEMIES.push(e);
+          let toggleHud = null;
+          if (action === 'preserveArmor') {
+            window.__keyDown('KeyY'); window.__keyUp('KeyY');
+            const preserve = hud();
+            window.__keyDown('KeyY'); window.__keyUp('KeyY');
+            const auto = hud();
+            window.__keyDown('KeyY'); window.__keyUp('KeyY');
+            toggleHud = { preserve, auto, preserveAgain: hud() };
+          } else if (action === 'preserveStrafe') {
+            window.__keyDown('KeyY'); window.__keyUp('KeyY');
+          }
           if (action === 'crouch') window.__keyDown('KeyC');
-          if (action === 'strafe') window.__keyDown('KeyD');
+          if (action === 'strafe' || action === 'preserveStrafe') window.__keyDown('KeyD');
+          const policyHud = armored ? hud() : null;
           let orbSeen = 0, hitFrame = 0, minDd = Infinity, maxCrouch = 0;
           for (let f = 0; f < 180; f++) {
             update(1 / 60);
@@ -2594,15 +2612,19 @@ const release = () => fire('mouseup', { button: 0 });
               minDd = Math.min(minDd, Math.hypot(P.x - orb.x, P.y - orb.y));
             }
             maxCrouch = Math.max(maxCrouch, P.crouch);
-            if (P.hp < 100) { hitFrame = f + 1; break; }
+            if (P.hp < 100 || (armored && P.armor < 100)) { hitFrame = f + 1; break; }
             if (orbSeen && !PROJ.some(q => q.kind === 'orb')) break;
           }
-          const out = {action, orbSeen, hitFrame, hp: P.hp, crouch: P.crouch, maxCrouch, minDd,
+          const out = {action, orbSeen, hitFrame, hp: P.hp, armor: P.armor, policy: P.armorPolicy,
+            policyHud, toggleHud, hud: armored ? hud() : null, crouch: P.crouch, maxCrouch, minDd,
             moved: Math.hypot(P.x - (x0 + 2.5), P.y - (y0 + 2.5))};
-          window.__keyUp('KeyC'); window.__keyUp('KeyD');
+          window.__keyUp('KeyC'); window.__keyUp('KeyD'); window.__keyUp('KeyY');
           return out;
         };
-        const out = {standing: arm('standing'), crouch: arm('crouch'), strafe: arm('strafe')};
+        const out = {standing: arm('standing'), crouch: arm('crouch'), strafe: arm('strafe'),
+          autoArmor: arm('autoArmor', true), preserveArmor: arm('preserveArmor', true), preserveStrafe: arm('preserveStrafe', true)};
+        startGame(); S.mode = 'play'; S.locked = false;
+        out.newRun = { policy: P.armorPolicy, hud: hud() };
         Math.random = R0;
         for (const k in keys) delete keys[k];
         return out;
@@ -2617,6 +2639,18 @@ const release = () => fire('mouseup', { button: 0 });
       arc.crouch.orbSeen && arc.crouch.hp === 100 && arc.crouch.hitFrame === 0 && arc.crouch.minDd < 0.45 &&
       arc.crouch.maxCrouch > 0.99 && arc.strafe.orbSeen && arc.strafe.hp === 100 && arc.strafe.moved > 1;
     expect('KeyC dodges the ordinary 8 m grunt orb while standing and strafing controls hold (#1135)', !!ok,
+      JSON.stringify(arc));
+    const armorOK = arc && !arc.skip && arc.autoArmor && arc.preserveArmor && arc.preserveStrafe && arc.newRun &&
+      arc.autoArmor.orbSeen && arc.autoArmor.hp === 96.4 && arc.autoArmor.armor === 94.6 &&
+      arc.autoArmor.policy === 'AUTO' && arc.autoArmor.policyHud.includes('AUTO') &&
+      arc.preserveArmor.orbSeen && arc.preserveArmor.hp === 91 && arc.preserveArmor.armor === 100 &&
+      arc.preserveArmor.policy === 'PRESERVE' && arc.preserveArmor.policyHud.includes('PRESERVE') &&
+      arc.preserveArmor.toggleHud && arc.preserveArmor.toggleHud.preserve.includes('PRESERVE') &&
+      arc.preserveArmor.toggleHud.auto.includes('AUTO') && arc.preserveArmor.toggleHud.preserveAgain.includes('PRESERVE') &&
+      arc.preserveStrafe.orbSeen && arc.preserveStrafe.hp === 100 && arc.preserveStrafe.armor === 100 &&
+      arc.preserveStrafe.policy === 'PRESERVE' && arc.preserveStrafe.moved > 1 &&
+      arc.newRun.policy === 'AUTO' && arc.newRun.hud.includes('AUTO');
+    expect('Y chooses AUTO or PRESERVE armor with immediate HUD feedback and a new-run reset (#1170)', !!armorOK,
       JSON.stringify(arc));
   }
 
