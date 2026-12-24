@@ -81,6 +81,31 @@ function makeEnemy(kind, x, y) {
   };
 }
 const eyeH = () => cfg.eye + P.z - P.crouch * 0.19;
+/* Ground lean moves the eye, never the collision body. Positive lean is the player's right;
+   at heading zero that is +y, matching the renderer's camera plane. */
+const LEAN_MAX = 0.34;
+const playerEyeX = () => P.x - Math.sin(P.ang) * P.lean;
+const playerEyeY = () => P.y + Math.cos(P.ang) * P.lean;
+function leanEyeClear(x, y) {
+  if (isSolid(x, y) || floorAt(x, y) !== floorAt(P.x, P.y)) return false;
+  if (propBlocks(x, y, 0.06, P.z)) return false;
+  if (!canEnter(P.x, P.y, x, y, P.z) || edgeStop(P.x, P.y, x, y, eyeH())) return false;
+  return losZ(P.x, P.y, eyeH(), x, y, eyeH());
+}
+function updateLean() {
+  const dir = P.deadT > 0 || P.air || S.mode !== 'play' || onLadder(P.x, P.y) ? 0 :
+    (keys['KeyV'] ? 1 : 0) - (keys['KeyZ'] ? 1 : 0);
+  const want = dir * LEAN_MAX;
+  if (!want) { P.lean = 0; return; }
+  const rx = -Math.sin(P.ang), ry = Math.cos(P.ang);
+  if (leanEyeClear(P.x + rx * want, P.y + ry * want)) { P.lean = want; return; }
+  let lo = 0, hi = want;
+  for (let i = 0; i < 8; i++) {
+    const mid = (lo + hi) / 2;
+    if (leanEyeClear(P.x + rx * mid, P.y + ry * mid)) lo = mid; else hi = mid;
+  }
+  P.lean = Math.abs(lo) < 1e-4 ? 0 : lo;
+}
 /* #1135: the projectile window is the body, not the camera. Standing still reaches P.z + 1;
    a fully crouched body reaches about P.z + 0.49, below the ordinary grunt arc at combat range. */
 const playerTop = () => eyeH() + (0.5 - P.crouch * 0.32);
@@ -143,7 +168,7 @@ function castRayDist(ox, oy, rx, ry, maxD) {
 
 /* analytic hitscan against cylinder-ish enemies */
 function hitscan(ang, tanP, range, minHitT = 0.25) {
-  const dx = Math.cos(ang), dy = Math.sin(ang), ox = P.x, oy = P.y, oz = eyeH();
+  const dx = Math.cos(ang), dy = Math.sin(ang), ox = playerEyeX(), oy = playerEyeY(), oz = eyeH();
   const wall = castRayDist(ox, oy, dx, dy, range);
   /* #125: a shot stops where it leaves the band it travels through, so a ray pitched above its own ceiling no
      longer reaches the wall behind it - and no longer paints a hole along that wall's top edge. #128 adds the
@@ -848,6 +873,7 @@ function updatePlayer(dt) {
   const spdNow = Math.hypot(P.vx, P.vy);
   // The action frame changes only the crate. The next frame can walk through the vacated cell.
   if (!shoveFrame) tryMove(P, P.vx * dt, P.vy * dt, 0.28);
+  updateLean();
   // view bob + footsteps
   P.bobPhase += spdNow * dt * 2.4;
   P.bob = Math.sin(P.bobPhase * 2) * (0.5 + 0.5 * P.sprint) * Math.min(1, spdNow / 3.4);
@@ -1041,7 +1067,8 @@ function updateEnemies(dt) {
        new look at you, it keeps walking to where it last saw you and sees you when it lands. The other
        three #830 consumers (hit volume, muzzle, melee) still read `bodyAlt`, because those are about
        where the body IS, not about what it can see. */
-    const see = !e.air && d < e.type.sight && losZ(e.x, e.y, bodyAlt(e) + e.scale * 0.62, P.x, P.y, eyeH()) && P.deadT === 0;
+    const px = playerEyeX(), py = playerEyeY(), sightD = Math.hypot(px - e.x, py - e.y);
+    const see = !e.air && sightD < e.type.sight && losZ(e.x, e.y, bodyAlt(e) + e.scale * 0.62, px, py, eyeH()) && P.deadT === 0;
     if (see) { e.alert = true; e.lx = P.x; e.ly = P.y; e.loseT = 1.6; }
     else if (e.alert) {
       e.loseT -= dt;

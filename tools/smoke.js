@@ -3109,6 +3109,120 @@ const release = () => fire('mouseup', { button: 0 });
     } else expect('crate-shove regression produced a result (#1157)', false, 'no result');
   }
 
+  /* #1159: grounded Z/V lean moves the eye and shot origin, never the body. This is deliberately
+     a crate fixture: the centered +x ray hits it, while either leaned ray clears its footprint. */
+  {
+    sandbox.__keyDown = code => fire('keydown', { code, preventDefault: noop, repeat: false });
+    sandbox.__keyUp = code => fire('keyup', { code, preventDefault: noop });
+    sandbox.__mouseDown = () => fire('mousedown', { button: 0 });
+    sandbox.__mouseUp = () => fire('mouseup', { button: 0 });
+    let lean;
+    try {
+      lean = vm.runInContext(`(() => {
+        const R0 = Math.random; let rs = 0x1159;
+        const seed = () => { rs = (Math.imul(rs, 1664525) + 1013904223) >>> 0; return rs / 4294967296; };
+        Math.random = seed;
+        const setup = dir => {
+          startLevel(0, true); S.mode = 'play'; S.locked = true; S.diff = 1; S.exitOpen = false;
+          const x0 = 2, y0 = 2, SZ = 12;
+          for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++) {
+            const i = y * MW + x; MAP.cell[i] = 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+          }
+          linkBoundaries();
+          const reach = bfsReach(MAP.cell, MAP.fz, MW, 4 * MW + 4, MAP.vb, MAP.feat);
+          for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++)
+            if (reach[y * MW + x] < 0) return { skip: 'unreachable lean lane' };
+          ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0; DECALS.length = 0;
+          for (const k in keys) delete keys[k]; mouse.down = mouse.rdown = false; mouse.dx = mouse.dy = 0;
+          P.x = 4.5; P.y = 4.5; P.z = 0; P.air = false; P.vz = 0; P.vx = P.vy = 0;
+          P.hp = 100; P.armor = 0; P.deadT = 0; P.crouch = 0; P.ang = 0; P.pitch = 0; P.recoil = 0; P.kick = 0; P.lean = 0;
+          P.fireT = 0; P.reloadT = 0; P.swapT = 0; P.semiLock = false; P.weapon = 0; P.mag[0] = 12;
+          PROPS.push({ tex: PROP.crate, x: 6.5, y: 4.5, scale: CRATE_SCALE, z: 0, kind: 'crate', yaw: 0 });
+          rs = 0x1159 + dir; Math.random = seed;
+          const e = makeEnemy('grunt', 8.5, 4.5 + dir * LEAN_MAX);
+          e.type = Object.assign({}, e.type, { spd: 0 }); e.hp = e.maxhp = 34; e.state = 'sleep'; e.alert = false;
+          e.cd = 999; e.atkT = 0; e.vx = e.vy = e.svx = e.svy = 0; e.air = false; ENEMIES.push(e);
+          window.__leanEnemy = e; window.__leanDir = dir;
+          return null;
+        };
+        const resetCombat = () => {
+          mouse.down = mouse.rdown = false; mouse.dx = mouse.dy = 0;
+          P.fireT = 0; P.reloadT = 0; P.swapT = 0; P.semiLock = false; P.recoil = 0; P.pitch = 0; P.kick = 0; P.lean = 0;
+          P.mag[0] = 12; P.shots = 0; P.hits = 0; P.dmg = 0;
+          const e = window.__leanEnemy; e.hp = e.maxhp = 34; e.alert = false; e.state = 'sleep'; e.cd = 999; e.atkT = 0;
+          e.x = 8.5; e.y = 4.5 + window.__leanDir * LEAN_MAX; e.vx = e.vy = e.svx = e.svy = 0;
+          for (const k in keys) delete keys[k];
+        };
+        const arm = dir => {
+          const skip = setup(dir); if (skip) return skip;
+          const e = window.__leanEnemy;
+          const centeredSight = losZ(e.x, e.y, bodyAlt(e) + e.scale * .62, P.x, P.y, eyeH());
+          window.__mouseDown(); update(1 / 60); window.__mouseUp();
+          const centered = { hp: e.hp, mag: P.mag[0], shots: P.shots, body: [P.x, P.y] };
+          resetCombat();
+          window.__keyDown(dir > 0 ? 'KeyV' : 'KeyZ'); update(1 / 60); renderWorld();
+          const leaned = { lean: P.lean, body: [P.x, P.y], eye: [playerEyeX(), playerEyeY()], camera: [camX, camY],
+            sight: losZ(e.x, e.y, bodyAlt(e) + e.scale * .62, playerEyeX(), playerEyeY(), eyeH()), alert: e.alert };
+          window.__mouseDown(); update(1 / 60); window.__mouseUp();
+          const fired = { hp: e.hp, mag: P.mag[0], shots: P.shots, body: [P.x, P.y] };
+          window.__keyUp(dir > 0 ? 'KeyV' : 'KeyZ'); update(1 / 60); renderWorld();
+          const released = { lean: P.lean, body: [P.x, P.y], eye: [playerEyeX(), playerEyeY()], camera: [camX, camY] };
+          delete window.__leanEnemy;
+          return { dir, centeredSight, centered, leaned, fired, released };
+        };
+        const left = arm(-1), right = arm(1);
+        const ladder = (codes, z0) => {
+          rs = 0x1159; Math.random = seed;
+          startLevel(0, true); S.mode = 'play'; S.locked = true; S.exitOpen = false;
+          ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0;
+          for (const k in keys) delete keys[k]; mouse.down = mouse.rdown = false;
+          P.x = 4.5; P.y = 4.5; P.z = z0; P.air = false; P.vz = 0; P.vx = P.vy = 0; P.lean = 0;
+          const i = 4 * MW + 4; MAP.feat[i] = FEAT_LADDER; MAP.cz[i] = CZ_DEF + 8; linkBoundaries();
+          for (const c of codes) window.__keyDown(c);
+          for (let n = 0; n < 20; n++) update(1 / 60);
+          const out = { z: P.z, lean: P.lean, ladder: onLadder(P.x, P.y) };
+          for (const c of codes) window.__keyUp(c);
+          return out;
+        };
+        const resets = {};
+        S.mode = 'play'; P.lean = .34; keys.KeyV = true; pauseGame(); resets.pause = P.lean;
+        resume(); resets.resume = P.lean;
+        S.mode = 'play'; P.lean = .34; startLevel(0, false); resets.restart = P.lean;
+        P.lean = .34; resetRun(); resets.newRun = P.lean;
+        const ladderOut = { up: ladder(['KeyE'], 0), upLean: ladder(['KeyE', 'KeyZ', 'KeyV'], 0),
+          down: ladder(['KeyQ'], 1), downLean: ladder(['KeyQ', 'KeyZ'], 1) };
+        Math.random = R0;
+        return { left, right, ladder: ladderOut, resets, maxLean: LEAN_MAX };
+      })()`, ctxVm);
+    } catch (e) {
+      expect('ground lean regression setup (#1159)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      delete sandbox.__keyDown; delete sandbox.__keyUp; delete sandbox.__mouseDown; delete sandbox.__mouseUp;
+    }
+    if (lean) {
+      const maxLean = lean.maxLean;
+      for (const a of [lean.left, lean.right]) {
+        const dir = a && a.dir, tag = dir < 0 ? 'left' : 'right';
+        expect('ground lean ' + tag + ' centered cover and exposure (#1159)',
+          !!(a && !a.skip && a.centeredSight === false && a.centered.hp === 34 && a.centered.mag === 11 && a.centered.shots === 1), JSON.stringify(a));
+        expect('ground lean ' + tag + ' shifts eye not body and exposes sight (#1159)',
+          !!(a && !a.skip && a.leaned.lean === dir * maxLean && a.leaned.body[0] === 4.5 && a.leaned.body[1] === 4.5 &&
+            a.leaned.eye[0] === a.leaned.camera[0] && a.leaned.eye[1] === a.leaned.camera[1] &&
+            Math.abs(a.leaned.eye[1] - (4.5 + dir * maxLean)) < 1e-9 && a.leaned.sight && a.leaned.alert), JSON.stringify(a));
+        expect('ground lean ' + tag + ' leaned shot damages and release recenters (#1159)',
+          !!(a && !a.skip && a.fired.hp === 18 && a.fired.mag === 11 && a.fired.shots === 1 &&
+            a.fired.body[0] === 4.5 && a.fired.body[1] === 4.5 && a.released.lean === 0 &&
+            a.released.eye[0] === 4.5 && a.released.eye[1] === 4.5 && a.released.camera[0] === 4.5 && a.released.camera[1] === 4.5), JSON.stringify(a));
+      }
+      const l = lean.ladder;
+      expect('ground lean preserves ladder Q/E climbing (#1159)',
+        !!(l && l.up.z > 0 && l.down.z < 1 && l.upLean.z === l.up.z && l.downLean.z === l.down.z &&
+          [l.up, l.upLean, l.down, l.downLean].every(q => q.lean === 0 && q.ladder)), JSON.stringify(l));
+      expect('ground lean clears on pause restart and new run (#1159)',
+        !!(lean.resets && Object.values(lean.resets).every(v => v === 0)), JSON.stringify(lean.resets));
+    } else expect('ground lean regression returned a result (#1159)', false, 'no result');
+  }
+
   if (RASTER_SUMMARY) console.log(RASTER_SUMMARY);
   console.log(`${failed} assertion(s) failed`);
   console.log(process.exitCode ? 'SMOKE FAILED' : 'SMOKE PASSED');
