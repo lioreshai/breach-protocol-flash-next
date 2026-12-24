@@ -1,5 +1,26 @@
 # Changelog
 
+## [v1.4.57] - 2026-12-24
+
+### Added
+
+- **Close-range strikes on F** (#1152, PR #1155). Press **F** beside a hostile to strike without spending ammunition or counting a shot; the existing hit, stagger and alert behavior applies.
+- **Aim grenades before releasing** (#1147, PR #1149). Tap **G** to throw as before, or hold it to adjust angle and pitch without spending a grenade; release to throw.
+
+### Changed
+
+- **Sprinting can alert nearby hostiles** (#1151, PR #1153). Sprint footsteps make nearby sleeping enemies investigate your position even without sight; crouch-walking remains quiet.
+
+### Fixed
+
+- **Nonlethal hits interrupt enemy wind-ups** (#1146, PR #1148). A hit that leaves a grunt alive cancels its active ranged or melee attack and starts the normal cooldown.
+- **Grenade boxes wait for enough room** (#1144, PR #1145). At 5 of 6 grenades, walking over a box leaves it on the floor; after throwing down to 4, returning restores the full +2.
+
+### Still open
+
+- **Sprinting has no stamina cost** (#1154). The new footstep noise does not yet add a stamina meter or recovery choice.
+- **Not every incoming attack is dodgeable by crouching** (#1135). Enemy cadence, weapon damage and other attack patterns are unchanged.
+
 ## [v1.4.56] - 2026-12-23
 
 ### Added
