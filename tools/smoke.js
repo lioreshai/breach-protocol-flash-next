@@ -2804,6 +2804,72 @@ const release = () => fire('mouseup', { button: 0 });
     }
   }
 
+  /* #1152: F is an ammunition-free close-range alternative to firing. Drive the real key and mouse
+     listeners through update() in the same flat encounter, and keep the pistol arm as the control. */
+  {
+    sandbox.__keyDown = code => fire('keydown', { code, preventDefault: noop, repeat: false });
+    sandbox.__keyUp = code => fire('keyup', { code, preventDefault: noop });
+    sandbox.__mouseDown = () => fire('mousedown', { button: 0 });
+    sandbox.__mouseUp = () => fire('mouseup', { button: 0 });
+    let encounter;
+    try {
+      encounter = vm.runInContext(`(() => {
+        const R0 = Math.random;
+        const arm = action => {
+          Math.random = () => 0.5;
+          startLevel(0, true); S.mode = 'play'; S.locked = true; S.diff = 1; S.exitOpen = false;
+          const x0 = 2, y0 = 2, SZ = 12;
+          for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++) {
+            const i = y * MW + x;
+            MAP.cell[i] = 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+          }
+          linkBoundaries();
+          const reach = bfsReach(MAP.cell, MAP.fz, MW, (y0 + 2) * MW + x0 + 2, MAP.vb, MAP.feat);
+          for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++)
+            if (reach[y * MW + x] < 0) { Math.random = R0; return { skip: 'unreachable synthetic melee lane' }; }
+          ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0;
+          for (const k in keys) delete keys[k];
+          mouse.down = false; mouse.rdown = false; mouse.dx = mouse.dy = 0;
+          P.x = x0 + 2.5; P.y = y0 + 2.5; P.z = floorAt(P.x, P.y); P.air = false; P.vz = 0;
+          P.vx = P.vy = 0; P.hp = 100; P.armor = 0; P.deadT = 0; P.crouch = 0;
+          P.ang = 0; P.pitch = 0; P.recoil = 0; P.kick = 0; P.ads = 0;
+          P.fireT = 0; P.reloadT = 0; P.swapT = 0; P.semiLock = false; P.weapon = 0;
+          const e = makeEnemy('grunt', P.x + 0.8, P.y);
+          e.hp = e.maxhp = 34; e.state = 'sleep'; e.alert = false; e.cd = 999; e.atkT = 0;
+          e.vx = e.vy = e.svx = e.svy = 0; e.air = false; ENEMIES.push(e); window.__meleeEnemy = e;
+          const before = { mag: P.mag.slice(), reserve: P.reserve.slice(), shots: P.shots, hp: e.hp, alert: e.alert };
+          if (action === 'melee') { window.__keyDown('KeyF'); window.__keyUp('KeyF'); update(1 / 60); update(1 / 60); }
+          else { window.__mouseDown(); update(1 / 60); window.__mouseUp(); }
+          const out = { action, before, after: { mag: P.mag.slice(), reserve: P.reserve.slice(), shots: P.shots,
+            hp: __meleeEnemy.hp, alert: __meleeEnemy.alert, stagger: __meleeEnemy.stagger, damage: P.dmg } };
+          for (const k in keys) delete keys[k]; mouse.down = false; mouse.rdown = false;
+          return out;
+        };
+        const out = { melee: arm('melee'), pistol: arm('pistol') };
+        Math.random = R0; delete window.__meleeEnemy;
+        return out;
+      })()`, ctxVm);
+    } catch (e) {
+      expect('close-range melee regression setup (#1152)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      delete sandbox.__keyDown;
+      delete sandbox.__keyUp;
+      delete sandbox.__mouseDown;
+      delete sandbox.__mouseUp;
+    }
+    if (encounter) {
+      const m = encounter.melee, p = encounter.pistol;
+      const sameAmmo = a => JSON.stringify(a.before.mag) === JSON.stringify(a.after.mag) &&
+        JSON.stringify(a.before.reserve) === JSON.stringify(a.after.reserve);
+      expect('KeyF lands one close-range hit and preserves every ammunition count (#1152)',
+        !!(m && p && !m.skip && !p.skip && m.after.hp === 16 && m.after.damage === 18 &&
+          m.after.shots === 0 && sameAmmo(m) && m.after.alert && m.after.stagger > 0), JSON.stringify(encounter));
+      expect('the pistol control keeps its ammunition, shot, damage and alert behavior (#1152)',
+        !!(m && p && !m.skip && !p.skip && p.after.hp === 18 && p.after.damage === 16 &&
+          p.after.shots === 1 && p.after.mag[0] === 11 && p.after.alert && p.after.stagger > 0), JSON.stringify(encounter));
+    }
+  }
+
   if (RASTER_SUMMARY) console.log(RASTER_SUMMARY);
   console.log(`${failed} assertion(s) failed`);
   console.log(process.exitCode ? 'SMOKE FAILED' : 'SMOKE PASSED');
