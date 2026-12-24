@@ -437,6 +437,7 @@ function openExit() {
 }
 
 /* ---------------- player ---------------- */
+const STAMINA_DRAIN = 0.50, STAMINA_RECOVERY = 0.25, STAMINA_RESUME = 0.35;
 P.moving = function () { return Math.hypot(this.vx, this.vy) > 0.35; };
 /* #218: a live prop stands on the grid like a low wall, and the footprint it stands on is
    the ONE authored by the art (#217's MESH.foot), not a second table: the same number drives
@@ -711,7 +712,19 @@ function updatePlayer(dt) {
     if (keys['KeyA'] || keys['ArrowLeft']) sd -= 1;
     P.crouch = lerp(P.crouch, (keys['KeyC'] || keys['ControlLeft']) ? 1 : 0, 1 - Math.pow(0.001, dt));
     const wantSprint = (keys['ShiftLeft'] || keys['ShiftRight']) && fw > 0 && P.crouch < 0.4;
-    P.sprint = lerp(P.sprint, wantSprint ? 1 : 0, 1 - Math.pow(0.002, dt));
+    /* Sprint is a burst with a cost, not a free speed toggle. An empty meter latches the
+       player to walking until enough stamina has returned, even if Shift stays held. */
+    if (P.stamina <= 0) P.sprintLocked = true;
+    else if (P.stamina >= STAMINA_RESUME) P.sprintLocked = false;
+    const sprinting = wantSprint && !P.sprintLocked && P.stamina > 0;
+    if (sprinting) {
+      P.stamina = Math.max(0, P.stamina - STAMINA_DRAIN * dt);
+      if (P.stamina < 1e-9) { P.stamina = 0; P.sprintLocked = true; }
+    } else {
+      P.stamina = Math.min(1, P.stamina + STAMINA_RECOVERY * dt);
+    }
+    P.sprint = lerp(P.sprint, sprinting && P.stamina > 0 ? 1 : 0, 1 - Math.pow(0.002, dt));
+    if (P.sprintLocked) P.sprint = 0;
     const spd = (3.55 + 2.15 * P.sprint - 1.7 * P.crouch) * (1 - P.ads * 0.42);
     const len = Math.hypot(fw, sd) || 1;
     const ca = Math.cos(P.ang), sa = Math.sin(P.ang);
@@ -720,6 +733,11 @@ function updatePlayer(dt) {
     const accel = fw || sd ? 14 : 11;
     P.vx += (tvx - P.vx) * Math.min(1, accel * dt);
     P.vy += (tvy - P.vy) * Math.min(1, accel * dt);
+    if (P.sprintLocked) {
+      const speed = Math.hypot(P.vx, P.vy);
+      const walkCap = (3.55 - 1.7 * P.crouch) * (1 - P.ads * 0.42);
+      if (speed > walkCap) { P.vx *= walkCap / speed; P.vy *= walkCap / speed; }
+    }
     // jump / gravity: P.z is an altitude, so what holds the player up is the column's floor -
     /* #833: and a prop standing on that floor is part of it. `gz` is whichever surface is higher, the column
        or a prop TOP within ONE STEP of the feet (propStand) - so a low crate is taken by the existing
