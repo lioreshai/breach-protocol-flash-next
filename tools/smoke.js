@@ -3223,6 +3223,78 @@ const release = () => fire('mouseup', { button: 0 });
     } else expect('ground lean regression returned a result (#1159)', false, 'no result');
   }
 
+  /* #1169: H is a real key event, and the trigger is a real mouse event. Keep the target alive and
+     stationary so the shot count, ammunition and normal body damage measure the trigger rather than
+     the encounter ending or the enemy moving. The banner is read from the overlay's draw calls. */
+  {
+    const random = vm.runInContext('Math.random', ctxVm);
+    let vk = null;
+    try {
+      vm.runInContext(`(() => {
+        startGame(); S.mode = 'play'; S.locked = true; S.diff = 1; S.exitOpen = false;
+        Math.random = () => 0.5;
+        const x0 = 2, y0 = 2, SZ = 12;
+        for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++) {
+          const i = y * MW + x; MAP.cell[i] = 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+        }
+        linkBoundaries();
+        ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0;
+        for (const k in keys) delete keys[k]; mouse.down = mouse.rdown = false; mouse.dx = mouse.dy = 0;
+        P.x = x0 + 2.5; P.y = y0 + 2.5; P.z = floorAt(P.x, P.y); P.air = false; P.vz = 0; P.vx = P.vy = 0;
+        P.hp = 100; P.armor = 0; P.deadT = 0; P.ang = 0; P.pitch = 0; P.recoil = 0; P.kick = 0; P.ads = 0;
+        P.fireT = 0; P.reloadT = 0; P.swapT = 0; P.semiLock = false; P.weapon = 2; P.mag[2] = 34;
+        P.shots = 0; P.dmg = 0;
+        const e = makeEnemy('grunt', P.x + 2.6, P.y);
+        e.hp = e.maxhp = 1000; e.state = 'sleep'; e.alert = false; e.cd = 999; e.atkT = 0;
+        e.type = Object.assign({}, e.type, { spd: 0, sight: 0, reach: 0 });
+        e.vx = e.vy = e.svx = e.svy = 0; e.air = false; ENEMIES.push(e);
+      })()`, ctxVm);
+      const freshMode = vm.runInContext('P.vkMode', ctxVm);
+      const hold = () => {
+        fire('mousedown', { button: 0 });
+        vm.runInContext('for (let i = 0; i < 30; i++) update(1 / 60)', ctxVm);
+        release();
+        return vm.runInContext('({mag:P.mag[2],shots:P.shots,damage:P.dmg,hp:ENEMIES[0].hp})', ctxVm);
+      };
+      const bannerText = () => {
+        capturedText.length = 0; captureText = true;
+        vm.runInContext('renderOverlay()', ctxVm);
+        captureText = false;
+        return capturedText.some(t => t.includes('VK-36 FIRE:'));
+      };
+      press('KeyH');
+      const semiBanner = bannerText();
+      const semiHold = hold();
+      vm.runInContext('P.recoil = 0; P.pitch = 0', ctxVm);
+      fire('mousedown', { button: 0 });
+      vm.runInContext('for (let i = 0; i < 30; i++) update(1 / 60)', ctxVm);
+      release();
+      const semiSecond = vm.runInContext('({mag:P.mag[2],shots:P.shots,damage:P.dmg,hp:ENEMIES[0].hp})', ctxVm);
+      press('KeyH');
+      const autoBanner = bannerText();
+      vm.runInContext('P.recoil = 0; P.pitch = 0', ctxVm);
+      const autoHold = hold();
+      vm.runInContext('resetRun()', ctxVm);
+      const newRunMode = vm.runInContext('P.vkMode', ctxVm);
+      vk = { freshMode, semiBanner, autoBanner, semiHold, semiSecond, autoHold, newRunMode };
+    } catch (e) {
+      expect('VK-36 fire-mode regression setup (#1169)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      sandbox.Math.random = random;
+    }
+    if (vk) {
+      expect('VK-36 starts in AUTO and H draws SEMI and AUTO banners (#1169)',
+        vk.freshMode === 'AUTO' && vk.semiBanner && vk.autoBanner && vk.newRunMode === 'AUTO', JSON.stringify(vk));
+      expect('VK-36 SEMI holds once per press and release rearms the trigger (#1169)',
+        vk.semiHold.mag === 33 && vk.semiHold.shots === 1 && vk.semiHold.damage === 9 && vk.semiHold.hp === 991 &&
+        vk.semiSecond.mag === 32 && vk.semiSecond.shots === 2 && vk.semiSecond.damage === 18 && vk.semiSecond.hp === 982,
+        JSON.stringify(vk));
+      expect('VK-36 AUTO keeps the existing automatic rate (#1169)',
+        vk.autoHold.shots - vk.semiSecond.shots === 5 && vk.autoHold.mag === vk.semiSecond.mag - 5,
+        JSON.stringify(vk));
+    }
+  }
+
   if (RASTER_SUMMARY) console.log(RASTER_SUMMARY);
   console.log(`${failed} assertion(s) failed`);
   console.log(process.exitCode ? 'SMOKE FAILED' : 'SMOKE PASSED');

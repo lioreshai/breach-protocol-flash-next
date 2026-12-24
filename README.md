@@ -27,7 +27,7 @@ shot, headshots count double-plus, difficulty moves damage, health and count.
 
 ## Controls
 
-`W A S D` move · mouse looks (pointer lock; click to grab it) · left click fires, held for auto · right click
+`W A S D` move · mouse looks (pointer lock; click to grab it) · left click fires · `H` toggles the VK-36 between automatic and semi-auto · right click
 aims down sights · `Shift` sprints · `C` crouches under fire · `Space` jumps · `R` reloads · `1 2 3` or wheel
 selects · `G` grenades, which chain-detonate barrels · `F` close-range strike (no ammunition) · `Esc` pause · `M` map · `T` sound · `F3` perf · `F4`
 quality PERFORMANCE / BALANCED / ULTRA.

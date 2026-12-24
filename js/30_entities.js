@@ -894,10 +894,11 @@ function updatePlayer(dt) {
   if (P.reloadT > 0) { P.reloadT -= dt; if (P.reloadT <= 0) { P.reloadT = 0; finishReload(); } }
   if (P.meleeQueued) { P.meleeQueued = false; if (!dead) tryMelee(); }
   const w = WEAPONS[P.weapon];
+  const automatic = w.auto && (P.weapon !== 2 || P.vkMode !== 'SEMI');
   P.ads = lerp(P.ads, (mouse.rdown && P.reloadT <= 0) ? 1 : 0, 1 - Math.pow(0.0005, dt));
-  if (!dead && mouse.down && (w.auto || P.fireT === 0)) {
-    if (w.auto) { if (P.fireT <= 0) tryFire(); }
-    else if (!w.auto && !P.semiLock) { tryFire(); P.semiLock = true; }
+  if (!dead && mouse.down && (automatic || P.fireT === 0)) {
+    if (automatic) { if (P.fireT <= 0) tryFire(); }
+    else if (!P.semiLock) { tryFire(); P.semiLock = true; }
   }
   if (!mouse.down) P.semiLock = false;
   if (dead) return;
