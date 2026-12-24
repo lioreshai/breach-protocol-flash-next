@@ -292,7 +292,7 @@ const P = {
   // body renders the player inside the floor), so the rise is handed to the eye instead and closed
   // with the same bounded acceleration the walked step DOWN uses. Both settle back to no offset.
   riseLag: 0, riseV: 0,
-  crouch: 0, sprint: 0, bob: 0, bobPhase: 0, recoil: 0,
+  crouch: 0, sprint: 0, bob: 0, bobPhase: 0, recoil: 0, lean: 0,
   // Boot-time defaults only: resetRun() derives these from WEAPONS, which is the
   // source of truth. The old literals here had drifted from the weapon caps.
   weapon: 0, mag: [12, 6, 34], reserve: [150, 66, 280], gren: 4, semiLock: false,
