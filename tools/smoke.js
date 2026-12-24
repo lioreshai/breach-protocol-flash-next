@@ -2702,6 +2702,116 @@ const release = () => fire('mouseup', { button: 0 });
       out.ordinary.immediate.atkT === 0 && out.ordinary.immediate.cd > 900, JSON.stringify(out.ordinary));
   }
 
+  /* #1154: sprint is a resource choice. Use the real Shift/W listeners and the normal update
+     loop in a flat, reachable lane with no enemies, props, pickups, or exit. */
+  {
+    let stamina;
+    sandbox.__staminaKey = (code, down) => fire(down ? 'keydown' : 'keyup',
+      { code, preventDefault: noop, repeat: false });
+    try {
+      stamina = vm.runInContext(`(() => {
+        const R0 = Math.random;
+        let rs = 0x1154;
+        Math.random = () => { rs = (Math.imul(rs, 1664525) + 1013904223) >>> 0; return rs / 4294967296; };
+        startLevel(0, true); S.mode = 'play'; S.locked = false; S.diff = 1; S.exitOpen = false;
+        const x0 = 2, y0 = 2, SZ = 20;
+        if (MW < x0 + SZ + 2 || MH < y0 + SZ + 2) { Math.random = R0; return { skip: 'map too small for stamina lane' }; }
+        for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+          const i = y * MW + x, edge = x === 0 || y === 0 || x === MW - 1 || y === MH - 1;
+          MAP.cell[i] = edge ? 1 : 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+        }
+        linkBoundaries();
+        const reach = bfsReach(MAP.cell, MAP.fz, MW, 10 * MW + 2, MAP.vb, MAP.feat);
+        if (reach[10 * MW + MW - 2] < 0) { Math.random = R0; return { skip: 'stamina lane failed reachability' }; }
+        ENEMIES.length = 0; PROPS.length = 0; PICKUPS.length = 0; PROJ.length = 0; PARTS.length = 0; DECALS.length = 0;
+        const hud = () => {
+          const texts = [], bars = [], oldFill = ctx.fillText, oldRect = ctx.fillRect;
+          ctx.fillText = text => texts.push(String(text));
+          ctx.fillRect = (x, y, w, h) => { if (Math.abs(x - 22) < 1e-6 && Math.abs(y - 62) < 1e-6 && Math.abs(h - 6) < 1e-6) bars.push([x, y, w, h]); };
+          try { drawHUD(1); } finally { ctx.fillText = oldFill; ctx.fillRect = oldRect; }
+          return { texts, bars };
+        };
+        const reset = () => {
+          for (const k in keys) delete keys[k];
+          mouse.down = false; mouse.rdown = false; mouse.dx = 0; mouse.dy = 0;
+          ENEMIES.length = 0; PROPS.length = 0; PICKUPS.length = 0; PROJ.length = 0; PARTS.length = 0; DECALS.length = 0;
+          P.x = 2.5; P.y = 10.5; P.z = floorAt(P.x, P.y); P.ang = 0; P.pitch = 0;
+          P.vx = P.vy = P.vz = 0; P.air = false; P.crouch = 0; P.sprint = 0;
+          P.stamina = 1; P.sprintLocked = false; P.hp = 100; P.armor = 0; P.deadT = 0;
+          P.ads = 0; P.fireT = 0; P.reloadT = 0; P.swapT = 0; P.semiLock = false;
+          P.weapon = 0; P.mag = WEAPONS.map(w => w.mag); P.reserve = WEAPONS.map(w => w.cap); P.gren = 4;
+          P.recoil = 0; P.kick = 0; P.hurtT = 0; P.landT = -1; P.riseLag = 0;
+          S.mode = 'play'; S.locked = false; S.exitOpen = false; S.flash = 0; S.shake = 0;
+        };
+        const tick = n => { for (let i = 0; i < n; i++) update(1 / 60); };
+        const speed = () => Math.hypot(P.vx, P.vy);
+        const snapshot = () => ({ stamina: P.stamina, sprint: P.sprint, locked: P.sprintLocked,
+          speed: speed(), x: P.x, y: P.y, hud: hud() });
+        reset();
+        const full = snapshot();
+        window.__staminaKey('ShiftLeft', true); window.__staminaKey('KeyW', true);
+        let emptyFrame = -1, empty = null, heldLocked = null, heldRecovered = null, recoveredFrame = -1;
+        for (let f = 1; f <= 220; f++) {
+          update(1 / 60);
+          if (emptyFrame < 0 && P.stamina === 0) { emptyFrame = f; empty = snapshot(); }
+          if (f === 180) heldLocked = snapshot();
+          if (heldRecovered === null && f > 180 && !P.sprintLocked && P.sprint > 0.5 && speed() > 3.55) {
+            heldRecovered = snapshot(); recoveredFrame = f;
+          }
+        }
+        window.__staminaKey('ShiftLeft', false); window.__staminaKey('KeyW', false);
+        reset();
+        window.__staminaKey('ShiftLeft', true); window.__staminaKey('KeyW', true); tick(30);
+        const brief = snapshot();
+        window.__staminaKey('ShiftLeft', false); tick(60);
+        const afterWalk = snapshot();
+        window.__staminaKey('ShiftLeft', true); tick(30);
+        const reengaged = snapshot();
+        window.__staminaKey('ShiftLeft', false); window.__staminaKey('KeyW', false);
+        reset();
+        const walkStart = P.x;
+        window.__staminaKey('KeyW', true); tick(120);
+        const walkOnly = snapshot(); walkOnly.moved = P.x - walkStart;
+        window.__staminaKey('KeyW', false);
+        startGame(); S.mode = 'play'; S.locked = false;
+        const newRun = snapshot();
+        Math.random = R0;
+        return { emptyFrame, full, empty, heldLocked, heldRecovered, recoveredFrame, brief, afterWalk, reengaged, walkOnly, newRun };
+      })()`, ctxVm);
+    } catch (e) {
+      expect('sprint stamina regression setup (#1154)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      delete sandbox.__staminaKey;
+    }
+    if (stamina && !stamina.skip) {
+      const walkCap = 3.55;
+      const emptyOK = !!stamina.empty && stamina.emptyFrame > 0 && stamina.empty.stamina === 0 && stamina.empty.locked &&
+        stamina.empty.sprint === 0 && stamina.empty.speed <= walkCap + 1e-6 &&
+        stamina.empty.hud.texts.includes('STAMINA 000') &&
+        stamina.empty.hud.bars.some(b => b[2] === 0);
+      expect('Shift+W drains stamina to empty and forces walking speed with an empty HUD meter (#1154)', emptyOK,
+        JSON.stringify({ emptyFrame: stamina.emptyFrame, empty: stamina.empty }));
+      expect('held Shift stays locked below the recovery threshold and sprint re-engages above it (#1154)',
+        !!stamina.heldLocked && !!stamina.heldRecovered && stamina.heldLocked.locked && stamina.heldLocked.sprint === 0 && stamina.heldLocked.stamina > 0 &&
+        stamina.heldLocked.stamina < 0.35 && stamina.heldLocked.speed <= walkCap + 1e-6 &&
+        !stamina.heldRecovered.locked && stamina.heldRecovered.sprint > 0.5 && stamina.heldRecovered.speed > walkCap,
+        JSON.stringify({ heldLocked: stamina.heldLocked, heldRecovered: stamina.heldRecovered }));
+      expect('release Shift recovers stamina and walking alone never drains it (#1154)',
+        !!stamina.brief && !!stamina.afterWalk && !!stamina.reengaged && !!stamina.walkOnly &&
+        stamina.brief.stamina < 1 && stamina.afterWalk.stamina > 0.99 && stamina.reengaged.sprint > 0.5 &&
+        stamina.reengaged.stamina < 1 && stamina.walkOnly.stamina === 1 && stamina.walkOnly.sprint === 0 &&
+        stamina.walkOnly.moved > 1, JSON.stringify({ brief: stamina.brief, afterWalk: stamina.afterWalk,
+          reengaged: stamina.reengaged, walkOnly: stamina.walkOnly }));
+      expect('a new run starts with a full visible stamina meter (#1154)',
+        !!stamina.newRun && !!stamina.full && stamina.newRun.stamina === 1 && !stamina.newRun.locked && stamina.newRun.hud.texts.includes('STAMINA 100') &&
+        stamina.full.hud.texts.includes('STAMINA 100') && stamina.full.hud.bars.some(b => b[2] === 250),
+        JSON.stringify({ full: stamina.full, newRun: stamina.newRun }));
+    } else {
+      expect('sprint stamina regression found a clear reachable lane (#1154)', false,
+        stamina && stamina.skip ? stamina.skip : 'no result');
+    }
+  }
+
   /* #1151: sprint footfalls are a local noise cue; crouch-walking stays quiet. Use the real
      key and mouse listeners with the normal frame loop. The wall blocks sight for the whole
      encounter, while the flat route around its end remains reachable. */
