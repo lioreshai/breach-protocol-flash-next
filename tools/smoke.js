@@ -3063,6 +3063,135 @@ const release = () => fire('mouseup', { button: 0 });
     vm.runInContext('MAP.fz.set(window.__portalConfirmFz); linkBoundaries(); delete window.__portalConfirmFz;', ctxVm);
   }
 
+  /* #1157: X shoves one crate one cell, opens the vacated cell for a return trip, and refuses
+     an occupied destination. Drive the real listeners and update(), not a movement shortcut. */
+  {
+    sandbox.__shoveKey = (code, down) => fire(down ? 'keydown' : 'keyup',
+      { code, preventDefault: noop, repeat: false });
+    let shove;
+    try {
+      shove = vm.runInContext(`(() => {
+        const R0 = Math.random;
+        const setup = (occupied, kind) => {
+          Math.random = () => 0.5;
+          startLevel(0, true); S.mode = 'play'; S.locked = false; S.diff = 1; S.exitOpen = false;
+          const x0 = 2, y0 = 2, SZ = 12;
+          for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++) {
+            const i = y * MW + x;
+            MAP.cell[i] = 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+          }
+          linkBoundaries();
+          const reach = bfsReach(MAP.cell, MAP.fz, MW, (y0 + 2) * MW + x0 + 2, MAP.vb, MAP.feat);
+          if (reach[(y0 + 2) * MW + x0 + 6] < 0) return { skip: 'synthetic shove lane is unreachable' };
+          ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0;
+          for (const k in keys) delete keys[k];
+          mouse.down = false; mouse.rdown = false; mouse.dx = 0; mouse.dy = 0;
+          P.x = x0 + 2.5; P.y = y0 + 2.5; P.z = floorAt(P.x, P.y); P.air = false; P.vz = 0;
+          P.vx = P.vy = 0; P.crouch = 0; P.sprint = 0; P.hp = 100; P.armor = 0; P.deadT = 0;
+          P.ang = 0; P.pitch = 0; P.recoil = 0; P.kick = 0; P.ads = 0; P.fireT = 0;
+          P.reloadT = 0; P.swapT = 0; P.semiLock = false; P.weapon = 0;
+          P.mag = WEAPONS.map(w => w.mag); P.reserve = WEAPONS.map(w => w.cap); P.gren = 4;
+          const target = { tex: kind === 'barrel' ? PROP.barrel : PROP.crate,
+            x: x0 + 3.5, y: y0 + 2.5, scale: kind === 'barrel' ? 0.86 : CRATE_SCALE,
+            z: floorAt(x0 + 3.5, y0 + 2.5), kind, yaw: 0 };
+          if (kind === 'barrel') { target.hp = BARREL_HP; target.dead = false; }
+          PROPS.push(target);
+          let blocker = null;
+          if (occupied) {
+            blocker = { tex: PROP.crate, x: x0 + 4.5, y: y0 + 2.5, scale: CRATE_SCALE,
+              z: floorAt(x0 + 4.5, y0 + 2.5), kind: 'crate', yaw: 0 };
+            PROPS.push(blocker);
+          }
+          return { target, blocker, x0, y0 };
+        };
+        const snapshot = () => ({
+          props: PROPS.map(p => [p.kind, p.x, p.y, !!p.dead]),
+          terrain: MAP.cell.join(',') + '|' + MAP.fz.join(',') + '|' + MAP.cz.join(','),
+          ammo: [P.mag.slice(), P.reserve.slice(), P.gren],
+          pickups: PICKUPS.map(k => [k.type, k.x, k.y, k.dead])
+        });
+        const arm = (occupied, kind) => {
+          const s = setup(occupied, kind);
+          if (s.skip) return s;
+          const start = { x: P.x, y: P.y }, before = snapshot();
+          window.__shoveKey('KeyW', true);
+          window.__shoveKey('KeyX', true); window.__shoveKey('KeyX', false);
+          update(1 / 60);
+          const immediate = { x: P.x, y: P.y, targetX: s.target.x, targetY: s.target.y,
+            blockerX: s.blocker ? s.blocker.x : null, after: snapshot() };
+          let outbound = null, returned = null, maxX = P.x;
+          if (!occupied && kind === 'crate') {
+            for (let f = 0; f < 100; f++) { update(1 / 60); maxX = Math.max(maxX, P.x); }
+            outbound = { x: P.x, maxX };
+            window.__shoveKey('KeyW', false); window.__shoveKey('KeyS', true);
+            for (let f = 0; f < 100; f++) { update(1 / 60); if (P.x <= start.x + 0.15) break; }
+            returned = { x: P.x, y: P.y };
+            window.__shoveKey('KeyS', false);
+          }
+          for (const k in keys) delete keys[k];
+          return { start, before, immediate, outbound, returned, maxX,
+            target: [s.target.x, s.target.y], blocker: s.blocker ? [s.blocker.x, s.blocker.y] : null,
+            after: snapshot() };
+        };
+        const out = { shove: arm(false, 'crate'), blocked: arm(true, 'crate'), barrel: arm(false, 'barrel') };
+        const mantle = setup(true, 'crate');
+        if (!mantle.skip) {
+          const start = { x: P.x, y: P.y };
+          window.__shoveKey('Space', true); window.__shoveKey('KeyW', true);
+          let maxZ = P.z, maxX = P.x;
+          for (let f = 0; f < 120; f++) { update(1 / 60); maxZ = Math.max(maxZ, P.z); maxX = Math.max(maxX, P.x); }
+          out.mantle = { start, maxZ, maxX, x: P.x, y: P.y, crateX: mantle.target.x };
+          for (const k in keys) delete keys[k];
+        } else out.mantle = mantle;
+        const detour = setup(true, 'crate');
+        if (!detour.skip) {
+          const start = { x: P.x, y: P.y };
+          window.__shoveKey('KeyD', true);
+          for (let f = 0; f < 60; f++) update(1 / 60);
+          out.detour = { start, x: P.x, y: P.y, crateX: detour.target.x, crateY: detour.target.y };
+          for (const k in keys) delete keys[k];
+        } else out.detour = detour;
+        Math.random = R0;
+        return out;
+      })()`, ctxVm);
+    } catch (e) {
+      expect('crate-shove regression setup (#1157)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      delete sandbox.__shoveKey;
+    }
+    if (shove) {
+      const s = shove.shove, b = shove.blocked, barrel = shove.barrel;
+      const same = (a, c) => JSON.stringify(a) === JSON.stringify(c);
+      expect('X+W moves exactly one crate one cell without changing the player, terrain, props or ammunition (#1157)',
+        !!(s && !s.skip && s.immediate.targetX === s.start.x + 2 && s.immediate.targetY === s.start.y &&
+          s.immediate.x === s.start.x && s.immediate.y === s.start.y &&
+          s.immediate.after.terrain === s.before.terrain && same(s.immediate.after.ammo, s.before.ammo) &&
+          s.immediate.after.pickups.length === s.before.pickups.length &&
+          s.immediate.after.props.length === s.before.props.length &&
+          s.immediate.after.props.filter((p, i) => i !== 0 && !same(p, s.before.props[i])).length === 0),
+        JSON.stringify(s));
+      expect('the vacated cell supports an outbound and return trip while the crate remains solid ahead (#1157)',
+        !!(s && !s.skip && s.outbound && s.returned && s.outbound.maxX > s.start.x + 1 &&
+          s.outbound.maxX < s.start.x + 2 && s.returned.x < s.outbound.x - 1 &&
+          s.returned.x < s.start.x + 0.5 && s.target[0] === s.start.x + 2 && s.target[1] === s.start.y),
+        JSON.stringify({ outbound: s && s.outbound, returned: s && s.returned, target: s && s.target }));
+      expect('an occupied destination refuses X without moving the crate or player (#1157)',
+        !!(b && !b.skip && b.immediate.targetX === b.start.x + 1 && b.immediate.blockerX === b.start.x + 2 &&
+          b.immediate.x === b.start.x && b.immediate.y === b.start.y &&
+          b.immediate.after.terrain === b.before.terrain && same(b.immediate.after.ammo, b.before.ammo) &&
+          same(b.immediate.after.props, b.before.props)), JSON.stringify(b));
+      expect('X does not shove a barrel (#1157)', !!(barrel && !barrel.skip &&
+        barrel.immediate.targetX === barrel.start.x + 1 && barrel.immediate.targetY === barrel.start.y), JSON.stringify(barrel));
+      expect('the existing mantle control still crosses the crate after a refused shove setup (#1157)',
+        !!(shove.mantle && !shove.mantle.skip && shove.mantle.maxZ > 0.25 && shove.mantle.maxX > shove.mantle.start.x + 1),
+        JSON.stringify(shove.mantle));
+      expect('the existing detour control still moves around the crate (#1157)',
+        !!(shove.detour && !shove.detour.skip && Math.abs(shove.detour.y - shove.detour.start.y) > 0.5 &&
+          shove.detour.crateX === shove.detour.start.x + 1 && shove.detour.crateY === shove.detour.start.y),
+        JSON.stringify(shove.detour));
+    } else expect('crate-shove regression produced a result (#1157)', false, 'no result');
+  }
+
   /* #1159: grounded Z/V lean moves the eye and shot origin, never the body. This is deliberately
      a crate fixture: the centered +x ray hits it, while either leaned ray clears its footprint. */
   {
@@ -3175,6 +3304,78 @@ const release = () => fire('mouseup', { button: 0 });
       expect('ground lean clears on pause restart and new run (#1159)',
         !!(lean.resets && Object.values(lean.resets).every(v => v === 0)), JSON.stringify(lean.resets));
     } else expect('ground lean regression returned a result (#1159)', false, 'no result');
+  }
+
+  /* #1169: H is a real key event, and the trigger is a real mouse event. Keep the target alive and
+     stationary so the shot count, ammunition and normal body damage measure the trigger rather than
+     the encounter ending or the enemy moving. The banner is read from the overlay's draw calls. */
+  {
+    const random = vm.runInContext('Math.random', ctxVm);
+    let vk = null;
+    try {
+      vm.runInContext(`(() => {
+        startGame(); S.mode = 'play'; S.locked = true; S.diff = 1; S.exitOpen = false;
+        Math.random = () => 0.5;
+        const x0 = 2, y0 = 2, SZ = 12;
+        for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++) {
+          const i = y * MW + x; MAP.cell[i] = 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+        }
+        linkBoundaries();
+        ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0;
+        for (const k in keys) delete keys[k]; mouse.down = mouse.rdown = false; mouse.dx = mouse.dy = 0;
+        P.x = x0 + 2.5; P.y = y0 + 2.5; P.z = floorAt(P.x, P.y); P.air = false; P.vz = 0; P.vx = P.vy = 0;
+        P.hp = 100; P.armor = 0; P.deadT = 0; P.ang = 0; P.pitch = 0; P.recoil = 0; P.kick = 0; P.ads = 0;
+        P.fireT = 0; P.reloadT = 0; P.swapT = 0; P.semiLock = false; P.weapon = 2; P.mag[2] = 34;
+        P.shots = 0; P.dmg = 0;
+        const e = makeEnemy('grunt', P.x + 2.6, P.y);
+        e.hp = e.maxhp = 1000; e.state = 'sleep'; e.alert = false; e.cd = 999; e.atkT = 0;
+        e.type = Object.assign({}, e.type, { spd: 0, sight: 0, reach: 0 });
+        e.vx = e.vy = e.svx = e.svy = 0; e.air = false; ENEMIES.push(e);
+      })()`, ctxVm);
+      const freshMode = vm.runInContext('P.vkMode', ctxVm);
+      const hold = () => {
+        fire('mousedown', { button: 0 });
+        vm.runInContext('for (let i = 0; i < 30; i++) update(1 / 60)', ctxVm);
+        release();
+        return vm.runInContext('({mag:P.mag[2],shots:P.shots,damage:P.dmg,hp:ENEMIES[0].hp})', ctxVm);
+      };
+      const bannerText = () => {
+        capturedText.length = 0; captureText = true;
+        vm.runInContext('renderOverlay()', ctxVm);
+        captureText = false;
+        return capturedText.some(t => t.includes('VK-36 FIRE:'));
+      };
+      press('KeyH');
+      const semiBanner = bannerText();
+      const semiHold = hold();
+      vm.runInContext('P.recoil = 0; P.pitch = 0', ctxVm);
+      fire('mousedown', { button: 0 });
+      vm.runInContext('for (let i = 0; i < 30; i++) update(1 / 60)', ctxVm);
+      release();
+      const semiSecond = vm.runInContext('({mag:P.mag[2],shots:P.shots,damage:P.dmg,hp:ENEMIES[0].hp})', ctxVm);
+      press('KeyH');
+      const autoBanner = bannerText();
+      vm.runInContext('P.recoil = 0; P.pitch = 0', ctxVm);
+      const autoHold = hold();
+      vm.runInContext('resetRun()', ctxVm);
+      const newRunMode = vm.runInContext('P.vkMode', ctxVm);
+      vk = { freshMode, semiBanner, autoBanner, semiHold, semiSecond, autoHold, newRunMode };
+    } catch (e) {
+      expect('VK-36 fire-mode regression setup (#1169)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      sandbox.Math.random = random;
+    }
+    if (vk) {
+      expect('VK-36 starts in AUTO and H draws SEMI and AUTO banners (#1169)',
+        vk.freshMode === 'AUTO' && vk.semiBanner && vk.autoBanner && vk.newRunMode === 'AUTO', JSON.stringify(vk));
+      expect('VK-36 SEMI holds once per press and release rearms the trigger (#1169)',
+        vk.semiHold.mag === 33 && vk.semiHold.shots === 1 && vk.semiHold.damage === 9 && vk.semiHold.hp === 991 &&
+        vk.semiSecond.mag === 32 && vk.semiSecond.shots === 2 && vk.semiSecond.damage === 18 && vk.semiSecond.hp === 982,
+        JSON.stringify(vk));
+      expect('VK-36 AUTO keeps the existing automatic rate (#1169)',
+        vk.autoHold.shots - vk.semiSecond.shots === 5 && vk.autoHold.mag === vk.semiSecond.mag - 5,
+        JSON.stringify(vk));
+    }
   }
 
   if (RASTER_SUMMARY) console.log(RASTER_SUMMARY);
