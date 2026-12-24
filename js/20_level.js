@@ -5789,6 +5789,7 @@ function genLevel(li) {
      THE STACK's own - a 400-cell grid reporting a region of 826 owned cells. An authored sector now has no
      record, which the row reads as its own vacuity FAILURE rather than as a prediction it did not make. */
   bandCand = null;
+  globalThis.ENCOUNTER = null;   // per deal: never inherit a previous generated or authored level's ledger
   PROPSOFF = { cand: 0, moved: 0, stuck: 0, at: [] };   // #834: per level, same reason as bandCand
   doorWalls = null;                                 // #631: the doorway-wall census is per level too
   doorDecline = null;                               // #631: and so is the reason a sector dealt none
@@ -7726,6 +7727,9 @@ function genLevel(li) {
     }
 
     globalThis.ENCOUNTER = seatEncounterToGrid(seat);
+    // A layout without a usable upper-landing encounter is not a valid deal. Retry the deterministic
+    // generator instead of shipping a stuck placement; the encounter pass itself draws no randomness.
+    if (globalThis.ENCOUNTER.stuck) continue;
 
     return true;
   }
@@ -7745,5 +7749,6 @@ function genLevel(li) {
   LIGHTS = []; PROPS = []; PICKUPS = []; PROJ = []; PARTS = []; ENEMIES = [];
   exitX = N - 2.5; exitY = N - 2.5; P.x = 2.5; P.y = 2.5; P.z = floorAt(P.x, P.y);
   buildTint();
+  globalThis.ENCOUNTER = { cand: 0, moved: 0, stuck: 1, at: null };
   return true;
 }

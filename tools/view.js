@@ -2435,6 +2435,44 @@ if (MODE === 'volume') {
       const c = vm.runInContext(`(function(){
         genLevel(${li});
         const N = MAP.w, cell = MAP.cell, fz = MAP.fz, cz = MAP.cz;
+        /* #181: audit the deal AFTER generation and BEFORE this probe clears its bodies. This does not
+           trust ENCOUNTER.at: find real stair landings from the final grid, stand the player on each,
+           and ask losZ + hitscan about the actual dealt grunt. Restore the arrival pose in finally. */
+        const enc = (function () {
+          const out = { generated: !LEVELS[${li}].authored, present: !!globalThis.ENCOUNTER,
+            landings: 0, pairs: 0, seen: 0, hit: 0, stuck: globalThis.ENCOUNTER ? globalThis.ENCOUNTER.stuck : 1, at: null };
+          if (!out.generated) return out;
+          const ps = { x: P.x, y: P.y, z: P.z, crouch: P.crouch, air: P.air, vz: P.vz };
+          try {
+            const reach = bfsReach(cell, fz, N, (P.y | 0) * N + (P.x | 0), MAP.vb, MAP.feat);
+            for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) {
+              const si = y * N + x;
+              if (MAP.feat[si] !== FEAT_STAIR) continue;
+              for (let d = 0; d < 4; d++) {
+                const lx = x + DIRX[d], ly = y + DIRY[d];
+                if (lx < 1 || ly < 1 || lx >= N - 1 || ly >= N - 1) continue;
+                const li2 = ly * N + lx, lz = floorAt(lx + .5, ly + .5), sz = floorAt(x + .5, y + .5);
+                if (cell[li2] || reach[li2] < 0 || MAP.feat[li2] === FEAT_STAIR || lz <= sz ||
+                    (Math.abs(fz[li2] - fz[si]) > STEP_Q && !linkedClimb(MAP.vb, MAP.feat, si, li2, d))) continue;
+                out.landings++;
+                for (const e of ENEMIES) {
+                  if (e.kind !== 'grunt' || e.state === 'dead' || e.air || floorAt(e.x, e.y) >= lz) continue;
+                  out.pairs++;
+                  P.x = lx + .5; P.y = ly + .5; P.z = lz; P.crouch = 0; P.air = false; P.vz = 0;
+                  const az = eyeH(), bz = bodyAlt(e) + e.scale * .5, dd = Math.hypot(e.x - P.x, e.y - P.y);
+                  if (dd < 1 || dd > 20 || !losZ(P.x, P.y, az, e.x, e.y, bz)) continue;
+                  out.seen++;
+                  const hit = hitscan(Math.atan2(e.y - P.y, e.x - P.x), (bz - az) / dd, dd + 2);
+                  if (hit.enemy === e) {
+                    out.hit++;
+                    if (!out.at) out.at = [lx, ly, e.x, e.y, +dd.toFixed(2)];
+                  }
+                }
+              }
+            }
+          } finally { Object.assign(P, ps); }
+          return out;
+        })();
         ENEMIES.length = 0; PROPS.length = 0;
         const spx = P.x, spy = P.y, sz = floorAt(spx, spy) + cfg.eye;
         P.z = sz - cfg.eye; P.crouch = 0; P.air = false; P.vz = 0;
@@ -2579,7 +2617,7 @@ if (MODE === 'volume') {
                  hollow, maxCz, bfaces, badSpan, badAt, stale, staleAt, unreach,
                  farUnreach: farUnreach < 0 ? '-' : (farUnreach % N) + ',' + ((farUnreach / N) | 0),
                  vcasts, vSeen, vNear, vWhy, vWhyD, vPool,
-                 vTallMouth, vTallSeen, vLowMouth, vLowSeen, vOutCast, vOutSeen,
+                 vTallMouth, vTallSeen, vLowMouth, vLowSeen, vOutCast, vOutSeen, enc,
                  nMouth: vPool[0], nTgt: cols.length,
                  head: ceilAt(spx | 0, spy | 0) - floorAt(spx, spy) };
       })()`, ctxVm);
@@ -2587,7 +2625,8 @@ if (MODE === 'volume') {
       line.push(`L${li} ${String(c.tall).padStart(3)} tall ${String(c.hollow).padStart(3)} hohl ` +
         `${String(c.arr).padStart(3)} from seat ${String(c.up).padStart(3)}up/${String(c.dn).padStart(3)}dn` +
         `${c.badSpan + c.stale + c.unreach ? '  L' + li + ' BAD ' + c.badSpan + 'span0/' + c.stale + 'stale/' + c.unreach + 'unreach' : ''}` +
-        `${c.hollow && !c.vSeen ? '  L' + li + ' AUTHORED-BUT-HIDDEN (0 of ' + c.nMouth + ' ring cells see it)' : ''}`);
+        `${c.hollow && !c.vSeen ? '  L' + li + ' AUTHORED-BUT-HIDDEN (0 of ' + c.nMouth + ' ring cells see it)' : ''}` +
+        `${c.enc.generated ? '  ENC ' + JSON.stringify(c.enc) : ''}`);
     }
     line.push(`${tg - tb} ms ${USEBOOT ? 'boot' : 'carry'} + ${Date.now() - tg} ms gen`);
     console.log('  ' + line.join('   '));
@@ -2732,6 +2771,15 @@ if (MODE === 'volume') {
       + ` cell, under the generator's own crossing rule (one quantum or a flagged climb); alt's "no open cell the`
       + ` bands cannot reach" is the same predicate from room 0's centre cell, and the 90% occupancy gate in` +
       ` js/20_level.js is its weaker form`);
+    if (R[0].enc.generated) {
+      const noEnc = R.map((c, k) => c.enc.present && c.enc.landings > 0 && c.enc.hit > 0 && !c.enc.stuck ? -1 : k + 1).filter(k => k > 0);
+      vrow(`L${li} every deal has a visible, hittable lower grunt from an upper stair landing`, noEnc.length === 0,
+        `${noEnc.length} of ${n} deals lack independent encounter proof; ${R.reduce((a, c) => a + c.enc.landings, 0)} stair-landing candidates, ` +
+        `${R.reduce((a, c) => a + c.enc.pairs, 0)} lower-grunt pairs, ${R.reduce((a, c) => a + c.enc.seen, 0)} clear sight lines and ` +
+        `${R.reduce((a, c) => a + c.enc.hit, 0)} direct hits across the sweep. ENCOUNTER ledgers: ` +
+        R.map((c, k) => 'deal ' + (k + 1) + '=' + JSON.stringify(c.enc)).join(' ') +
+        `${noEnc.length ? ' FAIL: a missing ledger, no upper landing, no lower grunt, no independent hit, or a stuck placement is not a pass' : ''}`);
+    }
     const distinct = new Set(R.map(c => c.hash)).size;
     vrow(`L${li} the sweep deals a different grid per deal`, distinct === n,
       `${distinct} distinct cell+fz+cz grids over ${n} deals (${n - distinct} collision(s)); ${Math.min(...R.map(c => c.open))} ` +
@@ -2742,7 +2790,7 @@ if (MODE === 'volume') {
                 : 'round 1 is the deal a fresh process at this SEED deals, later rounds are later deals on the same stream'}`);
   }
   console.log((vbad ? `VOLUME ${vbad} FAILURES - some deal authors no volume, shows none on arrival, has no DOWN, authors no hollow column or no floor that can see one, leaves a face of span <= 0, a stale ceiling plane or a stranded cell`
-    : `VOLUME ok - ${NDEALS} deals x ${NLV} levels: every deal authors volume and a reachable sunken floor, authors a hollow column some floor it touches can look up into, and leaves no dead face, no stale ceiling plane, no stranded cell`) +
+    : `VOLUME ok - ${NDEALS} deals x ${NLV} levels: every deal authors volume and a reachable sunken floor, authors a hollow column some floor it touches can look up into, and leaves no dead face, no stale ceiling plane, no stranded cell, and gives every generated deal an independently verified cross-band encounter`) +
     `  |  ${vrows} row(s), ${vknown} known-issue row(s)${vknown ? (STRICT ? ' (FAILED under STRICT=1)' : ' (reporting: #282 arrival view - STRICT=1 gates)') : ''}` +
     `, ${ms} ms total, no raster, ${USEBOOT ? `BOOT=1: ${NDEALS} fresh boots, row r = the deal SEED=r alt gates`
       : `STREAM: ${NDEALS} rounds of genLevel on the SEED ${SEED} stream, round 1 = the deal SEED ${SEED} alt gates`}`);
