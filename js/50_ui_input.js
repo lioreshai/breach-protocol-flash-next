@@ -5,6 +5,11 @@
 const $ = id => document.getElementById(id);
 const OVS = ['menu', 'pause', 'dead', 'win'];
 let grenadeAim = false;
+function clearLean() {
+  P.lean = 0;
+  keys['KeyZ'] = false;
+  keys['KeyV'] = false;
+}
 function show(id) { OVS.forEach(m => $(m).classList.toggle('show', m === id)); }
 function hideOv() { OVS.forEach(m => $(m).classList.remove('show')); }
 
@@ -16,6 +21,7 @@ function setDiff(i) {
 }
 
 function resetRun() {
+  clearLean();
   P.hp = 100; P.armor = 0; P.mag = WEAPONS.map(w => w.mag); P.reserve = WEAPONS.map(w => w.cap); P.gren = 4;
   P.weapon = 0; P.vx = P.vy = 0; P.pitch = 0; P.deadT = 0; P.reloadT = 0; P.fireT = 0; P.swapT = 0; P.meleeQueued = false;
   P.ads = 0; P.crouch = 0; P.sprint = 0; P.stamina = 1; P.sprintLocked = false;
@@ -31,6 +37,7 @@ function startLevel(i, fresh) {
   S.level = i;
   S.exitOpen = false; S.dmgDirT = 0; PARTS.length = 0; PROJ.length = 0;
   genLevel(i);
+  clearLean();
   P.deadT = 0; P.pitch = 0; P.recoil = 0; P.meleeQueued = false;
   if (fresh) resetRun();
   // The grid is only final when genLevel returns, and the non-fresh paths (next level, retry, again)
@@ -69,10 +76,11 @@ function startGame() {
   resetRun(); startLevel(0, true);
   S.mode = 'play'; hideOv(); lockPointer();
 }
-function resume() { S.mode = 'play'; hideOv(); lockPointer(); }
+function resume() { clearLean(); S.mode = 'play'; hideOv(); lockPointer(); }
 
 function pauseGame() {
   if (S.mode !== 'play') return;
+  clearLean();
   S.mode = 'pause'; show('pause');
   // No keyup ever arrives for a key held when the tab loses focus, and the same goes
   // for a held trigger or held ADS button. Without clearing them, resuming walks into
@@ -82,6 +90,7 @@ function pauseGame() {
   for (const k in keys) delete keys[k];
 }
 function toMenu() {
+  clearLean();
   S.mode = 'title'; show('menu'); genLevel(0); S.exitOpen = false;
   PROJ.length = 0; PARTS.length = 0;
 }

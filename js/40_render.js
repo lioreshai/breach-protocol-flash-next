@@ -1020,7 +1020,7 @@ function renderWorld() {
   planeLen = cfg.plane * (1 - P.ads * 0.55);
   dirX = Math.cos(P.ang); dirY = Math.sin(P.ang);
   planeX = -dirY * planeLen; planeY = dirX * planeLen;
-  camX = P.x; camY = P.y;
+  camX = playerEyeX(); camY = playerEyeY();
   eyeZ = eyeAltitude();
   AMB = MAP && MAP.amb !== undefined ? MAP.amb : 0.13;
   FLOORB = MAP ? MAP.floorBias || 0 : 0;
@@ -6909,8 +6909,8 @@ function drawViewModel() {
   const Ly = -(HP.d + (VMSIT.ad - HP.d) * ads) - (bobY + VM.vy + k * 1.5 * (DH / 900) + swap * 300 * (DH / 900) +
     P.crouch * 13 * (DH / 900) - ads * DH * 0.05 + rlDrop) * MPPY;
   const Lz = HP.f + (VMSIT.af - HP.f) * ads - k * 0.0016;      // recoil travels the gun straight back
-  const ax = P.x + X0 * Lx + Y0 * Ly + bx * Lz;
-  const ay = P.y + X1 * Lx + Y1 * Ly + by * Lz;
+  const ax = playerEyeX() + X0 * Lx + Y0 * Ly + bx * Lz;
+  const ay = playerEyeY() + X1 * Lx + Y1 * Ly + by * Lz;
   const az = eyeZ + X2 * Lx + Y2 * Ly + bz * Lz;
   VMPOS[0] = ax; VMPOS[1] = ay; VMPOS[2] = az;
 
