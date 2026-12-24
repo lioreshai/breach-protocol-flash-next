@@ -6950,6 +6950,13 @@ function drawHUD(U) {
   ctx.font = `600 ${11 * U}px ui-monospace,monospace`; ctx.fillStyle = '#8fa6bf';
   ctx.fillText('VITALS', pad + 96 * U, baseY - bh * 2.7);
   ctx.fillText('ARMOR ' + Math.round(P.armor), pad + 96 * U, baseY - bh * 1.35);
+  const staminaPct = clamp(P.stamina, 0, 1);
+  ctx.fillStyle = 'rgba(6,10,16,.72)'; ctx.fillRect(pad - 6 * U, pad + 20 * U, bw + 12 * U, 32 * U);
+  ctx.fillStyle = P.sprintLocked ? '#ff8a6a' : '#8fa6bf';
+  ctx.fillText('STAMINA ' + String(Math.round(staminaPct * 100)).padStart(3, '0'), pad, pad + 34 * U);
+  ctx.fillStyle = 'rgba(255,255,255,.10)'; ctx.fillRect(pad, pad + 40 * U, bw, 6 * U);
+  ctx.fillStyle = P.sprintLocked ? '#e0452f' : staminaPct < 0.3 ? '#e0b23c' : '#8de0c0';
+  ctx.fillRect(pad, pad + 40 * U, bw * staminaPct, 6 * U);
 
   /* ammo */
   const w = WEAPONS[P.weapon];

@@ -6,6 +6,7 @@
 
 - **Close-range strikes on F** (#1152, PR #1155). Press **F** beside a hostile to strike without spending ammunition or counting a shot; the existing hit, stagger and alert behavior applies.
 - **Aim grenades before releasing** (#1147, PR #1149). Tap **G** to throw as before, or hold it to adjust angle and pitch without spending a grenade; release to throw.
+- **Sprint stamina makes speed a choice** (#1154, PR #1156). Hold **Shift+W** to sprint while the visible meter drains; an empty meter forces walking until stamina recovers enough to sprint again. Walking and crouch-walking recover it, and a new run starts full.
 
 ### Changed
 
@@ -18,7 +19,6 @@
 
 ### Still open
 
-- **Sprinting has no stamina cost** (#1154). The new footstep noise does not yet add a stamina meter or recovery choice.
 - **Not every incoming attack is dodgeable by crouching** (#1135). Enemy cadence, weapon damage and other attack patterns are unchanged.
 
 ## [v1.4.56] - 2026-12-23
