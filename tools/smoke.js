@@ -905,28 +905,44 @@ const release = () => fire('mouseup', { button: 0 });
     vm.runInContext(`(()=>{let a=(${SEED})>>>0;Math.random=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^t>>>15,t|1);t^=Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296};})()`, ctxVm);
     vm.runInContext(`startGame(); S.locked=true; S.mode='play';
       P.hp=100; P.armor=0; P.weapon=0; P.mag=[3,6,34]; P.reserve=[100,66,280]; P.gren=4;
-      P.reloadT=0; P.fireT=0; P.swapT=0; P.deadT=0;
+      P.reloadT=0; P.fireT=0; P.swapT=0; P.deadT=0; P.semiLock=false; P.shots=0;
       for(const k in keys) delete keys[k]; mouse.down=false; mouse.rdown=false;
       for(const e of ENEMIES){e.state='sleep';e.cd=999;e.alert=false;}`, ctxVm);
     press('KeyR');
-    const started = vm.runInContext('({mag:P.mag[0],reserve:P.reserve[0],gren:P.gren,reloadT:P.reloadT})', ctxVm);
+    const started = vm.runInContext('({mag:P.mag[0],reserve:P.reserve[0],gren:P.gren,reloadT:P.reloadT,shots:P.shots})', ctxVm);
+    let beforeAbort = null, afterFire = null, idleSecondR = null;
     if (action === 'grenade') press('KeyG');
     else if (action === 'switch') press('Digit2');
+    else if (action === 'abort') {
+      frames(10);
+      beforeAbort = vm.runInContext('({mag:P.mag[0],reserve:P.reserve[0],reloadT:P.reloadT,shots:P.shots})', ctxVm);
+      press('KeyR');
+    }
     capturedText.length = 0; captureText = true;
     step('reload choice HUD after action', 'renderOverlay()');
     captureText = false;
     const afterAction = vm.runInContext(`({mag:P.mag[0],reserve:P.reserve[0],gren:P.gren,reloadT:P.reloadT,
-      weapon:P.weapon,swapT:P.swapT,projectiles:PROJ.filter(p=>p.kind==='gren').length})`, ctxVm);
+      weapon:P.weapon,swapT:P.swapT,shots:P.shots,projectiles:PROJ.filter(p=>p.kind==='gren').length})`, ctxVm);
     afterAction.hudReloading = capturedText.some(t => t.includes('RELOADING'));
+    if (action === 'abort') {
+      clickCanvas(); frames(1); release();
+      afterFire = vm.runInContext('({mag:P.mag[0],reserve:P.reserve[0],reloadT:P.reloadT,shots:P.shots})', ctxVm);
+    }
     frames(120);
     capturedText.length = 0; captureText = true;
     step('reload choice HUD after two seconds', 'renderOverlay()');
     captureText = false;
-    const final = vm.runInContext('({mag:P.mag[0],reserve:P.reserve[0],gren:P.gren,reloadT:P.reloadT,weapon:P.weapon,level:S.level})', ctxVm);
+    const final = vm.runInContext('({mag:P.mag[0],reserve:P.reserve[0],gren:P.gren,reloadT:P.reloadT,weapon:P.weapon,level:S.level,shots:P.shots})', ctxVm);
     final.hudReloading = capturedText.some(t => t.includes('RELOADING'));
-    return { started, afterAction, final };
+    if (action === 'reload') {
+      press('KeyR');
+      idleSecondR = vm.runInContext('({mag:P.mag[0],reserve:P.reserve[0],reloadT:P.reloadT,shots:P.shots})', ctxVm);
+      clickCanvas(); frames(1); release();
+      afterFire = vm.runInContext('({mag:P.mag[0],reserve:P.reserve[0],reloadT:P.reloadT,shots:P.shots})', ctxVm);
+    }
+    return { started, beforeAbort, afterAction, afterFire, idleSecondR, final };
   };
-  for (const action of ['grenade', 'reload', 'switch']) {
+  for (const action of ['grenade', 'reload', 'switch', 'abort']) {
     const r = reloadChoiceArm(action);
     console.log(`reload choice ${action}:`, JSON.stringify(r));
     expect(`${action} starts the pistol reload with R`, r.started.mag === 3 && r.started.reserve === 100 && r.started.gren === 4 && r.started.reloadT > 0, JSON.stringify(r.started));
@@ -938,11 +954,23 @@ const release = () => fire('mouseup', { button: 0 });
     } else if (action === 'reload') {
       expect('ordinary in-sector reload still finishes without consuming grenades',
         r.final.level === 0 && r.final.mag === 12 && r.final.reserve === 91 && r.final.gren === 4 && r.final.reloadT === 0 && r.final.weapon === 0 && !r.final.hudReloading, JSON.stringify(r.final));
-    } else {
+      expect('R with no active reload and a full magazine is inert',
+        r.idleSecondR.mag === 12 && r.idleSecondR.reserve === 91 && r.idleSecondR.reloadT === 0 && r.idleSecondR.shots === 0, JSON.stringify(r.idleSecondR));
+      expect('ordinary reload still fires normally afterward',
+        r.afterFire.mag === 11 && r.afterFire.reserve === 91 && r.afterFire.reloadT === 0 && r.afterFire.shots === 1, JSON.stringify(r.afterFire));
+    } else if (action === 'switch') {
       expect('weapon switch still cancels the reload without consuming grenades',
         r.afterAction.weapon === 1 && r.afterAction.reloadT === 0 && !r.afterAction.hudReloading &&
         r.final.level === 0 && r.final.weapon === 1 && r.final.mag === 3 && r.final.reserve === 100 && r.final.gren === 4 && r.final.reloadT === 0 && !r.final.hudReloading,
         JSON.stringify(r));
+    } else {
+      expect('second R cancels an in-flight reload without moving ammunition or leaving the HUD reloading',
+        r.beforeAbort.reloadT > 0 && r.beforeAbort.reloadT < r.started.reloadT && r.afterAction.mag === 3 && r.afterAction.reserve === 100 &&
+        r.afterAction.reloadT === 0 && r.afterAction.shots === 0 && !r.afterAction.hudReloading, JSON.stringify(r));
+      expect('firing after abort consumes one remaining round and records one shot',
+        r.afterFire.mag === 2 && r.afterFire.reserve === 100 && r.afterFire.reloadT === 0 && r.afterFire.shots === 1, JSON.stringify(r.afterFire));
+      expect('cancelled reload does not refill during the following second',
+        r.final.level === 0 && r.final.mag === 2 && r.final.reserve === 100 && r.final.reloadT === 0 && r.final.shots === 1 && !r.final.hudReloading, JSON.stringify(r.final));
     }
   }
   /* #1147: G is a choice between an immediate tap and a held, aimed release. Use the

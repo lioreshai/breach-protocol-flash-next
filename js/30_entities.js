@@ -295,7 +295,8 @@ function tryMelee() {
 }
 function reload() {
   const w = WEAPONS[P.weapon];
-  if (P.reloadT > 0 || P.mag[P.weapon] >= w.mag || P.reserve[P.weapon] <= 0) return;
+  if (P.reloadT > 0) { P.reloadT = 0; SND.ui(520); return; }
+  if (P.mag[P.weapon] >= w.mag || P.reserve[P.weapon] <= 0) return;
   P.reloadT = w.reload; SND.reload(0);
   setTimeout(() => { if (P.reloadT > 0 && S.mode === 'play') SND.reload(1); }, Math.min(600, w.reload * 620));
 }
