@@ -295,7 +295,8 @@ function tryMelee() {
 }
 function reload() {
   const w = WEAPONS[P.weapon];
-  if (P.reloadT > 0 || P.mag[P.weapon] >= w.mag || P.reserve[P.weapon] <= 0) return;
+  if (P.reloadT > 0) { P.reloadT = 0; SND.ui(520); return; }
+  if (P.mag[P.weapon] >= w.mag || P.reserve[P.weapon] <= 0) return;
   P.reloadT = w.reload; SND.reload(0);
   setTimeout(() => { if (P.reloadT > 0 && S.mode === 'play') SND.reload(1); }, Math.min(600, w.reload * 620));
 }
@@ -421,7 +422,7 @@ function explode(x, y, z, radius, dmg, ownDmg) {
 function damagePlayer(dmg, srcAng, ignoreArmor) {
   if (P.deadT > 0 || S.mode !== 'play') return;
   let d = dmg * DIFFS[S.diff].dmg;
-  if (!ignoreArmor && P.armor > 0) { const abs = Math.min(P.armor, d * 0.6); P.armor -= abs; d -= abs; }
+  if (!ignoreArmor && P.armor > 0 && P.armorPolicy !== 'PRESERVE') { const abs = Math.min(P.armor, d * 0.6); P.armor -= abs; d -= abs; }
   P.hp -= d; P.hurtT = 0.5; S.shake += Math.min(6, d * 0.5);
   S.flash = Math.max(S.flash, 0.4); S.flashCol = [255, 40, 30];
   SND.pain();
