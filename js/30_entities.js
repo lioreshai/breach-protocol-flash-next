@@ -674,6 +674,38 @@ function eyeGive() {
   if (P.landT < 0) return 0;
   return -P.landV * P.landT * Math.exp(-LAND_GIVE_W * P.landT);
 }
+/* X is a one-shot action, consumed by the next simulation frame. A crate must be in the
+   adjacent cell the player is facing; its destination must be open terrain on the same band
+   and clear of every other live prop. No terrain or random stream is touched. */
+function shoveCrate() {
+  const fx = Math.cos(P.ang), fy = Math.sin(P.ang);
+  const sx = Math.abs(fx) >= Math.abs(fy) ? (fx < 0 ? -1 : 1) : 0;
+  const sy = sx ? 0 : (fy < 0 ? -1 : 1);
+  const px = P.x | 0, py = P.y | 0;
+  let target = null, best = Infinity;
+  for (const p of PROPS) {
+    if (p.kind !== 'crate' || !propSolid(p) || !propBand(p, floorAt(P.x, P.y))) continue;
+    if ((p.x | 0) - px !== sx || (p.y | 0) - py !== sy) continue;
+    const dx = p.x - P.x, dy = p.y - P.y, d = Math.hypot(dx, dy);
+    if (d < 0.01 || d > 2) continue;
+    const along = dx * fx + dy * fy, across = Math.abs(dx * fy - dy * fx);
+    if (along <= 0 || across > propFootR(p) + 0.28) continue;
+    if (!canEnter(P.x, P.y, p.x, p.y, P.z)) continue;
+    if (d < best) { best = d; target = p; }
+  }
+  if (!target) return false;
+  const nx = target.x + sx, ny = target.y + sy;
+  const dx = nx | 0, dy = ny | 0;
+  if (dx < 0 || dy < 0 || dx >= MW || dy >= MH) return true;
+  if (dx !== (target.x | 0) + sx || dy !== (target.y | 0) + sy) return true;
+  if (Math.abs(floorAt(nx, ny) - floorAt(target.x, target.y)) >= ZQ) return true;
+  if (isSolid(nx, ny) || !canEnter(target.x, target.y, nx, ny, floorAt(target.x, target.y))) return true;
+  for (const q of PROPS) {
+    if (q !== target && propSolid(q) && propOver(q, nx, ny, propFootR(target))) return true;
+  }
+  target.x = nx; target.y = ny; target.z = floorAt(nx, ny);
+  return true;
+}
 function updatePlayer(dt) {
   const dead = P.deadT > 0;
   const f = dead ? 0 : 1;
@@ -704,6 +736,11 @@ function updatePlayer(dt) {
     P.pitch = clamp(P.pitch - mouse.dy * s * focalPx(), -BH * 0.62, BH * 0.62);
   }
   mouse.dx = 0; mouse.dy = 0;
+  let shoveFrame = false;
+  if (P.shoveQueued) {
+    P.shoveQueued = false;
+    if (!dead && (keys['KeyW'] || keys['ArrowUp'])) shoveFrame = shoveCrate();
+  }
   if (dead) { P.vx *= 0.9; P.vy *= 0.9; }
   else {
     let fw = 0, sd = 0;
@@ -835,7 +872,8 @@ function updatePlayer(dt) {
     }
   }
   const spdNow = Math.hypot(P.vx, P.vy);
-  tryMove(P, P.vx * dt, P.vy * dt, 0.28);
+  // The action frame changes only the crate. The next frame can walk through the vacated cell.
+  if (!shoveFrame) tryMove(P, P.vx * dt, P.vy * dt, 0.28);
   updateLean();
   // view bob + footsteps
   P.bobPhase += spdNow * dt * 2.4;

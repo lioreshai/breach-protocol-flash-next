@@ -23,7 +23,7 @@ function setDiff(i) {
 function resetRun() {
   clearLean();
   P.hp = 100; P.armor = 0; P.mag = WEAPONS.map(w => w.mag); P.reserve = WEAPONS.map(w => w.cap); P.gren = 4;
-  P.weapon = 0; P.vx = P.vy = 0; P.pitch = 0; P.deadT = 0; P.reloadT = 0; P.fireT = 0; P.swapT = 0; P.meleeQueued = false;
+  P.weapon = 0; P.vx = P.vy = 0; P.pitch = 0; P.deadT = 0; P.reloadT = 0; P.fireT = 0; P.swapT = 0; P.meleeQueued = false; P.shoveQueued = false;
   P.ads = 0; P.crouch = 0; P.sprint = 0; P.stamina = 1; P.sprintLocked = false;
   P.z = floorAt(P.x, P.y); P.vz = 0; P.air = false; P.hurtT = 0; P.kick = 0; P.recoil = 0;
   P.landT = -1; P.landV = 0; P.dzV = 0;         // no carried-over knee from the last run's last landing (#634)
@@ -38,7 +38,7 @@ function startLevel(i, fresh) {
   S.exitOpen = false; S.dmgDirT = 0; PARTS.length = 0; PROJ.length = 0;
   genLevel(i);
   clearLean();
-  P.deadT = 0; P.pitch = 0; P.recoil = 0; P.meleeQueued = false;
+  P.deadT = 0; P.pitch = 0; P.recoil = 0; P.meleeQueued = false; P.shoveQueued = false;
   if (fresh) resetRun();
   // The grid is only final when genLevel returns, and the non-fresh paths (next level, retry, again)
   // run no resetRun at all, so the feet are seated here rather than wherever a generator happened to
@@ -86,7 +86,7 @@ function pauseGame() {
   // for a held trigger or held ADS button. Without clearing them, resuming walks into
   // a wall and keeps firing - and there were four ways in, each clearing something
   // different, so this is the one place that decides what pausing means.
-  mouse.down = false; mouse.rdown = false; P.meleeQueued = false; grenadeAim = false;
+  mouse.down = false; mouse.rdown = false; P.meleeQueued = false; P.shoveQueued = false; grenadeAim = false;
   for (const k in keys) delete keys[k];
 }
 function toMenu() {
@@ -150,6 +150,7 @@ addEventListener('keydown', e => {
     grenadeAim = P.reloadT <= 0 && P.swapT <= 0;
     if (!grenadeAim) throwGrenade();
   }
+  else if (c === 'KeyX') P.shoveQueued = true;
   else if (c === 'KeyF') P.meleeQueued = true;
   else if (c === 'Digit1') switchWeapon(0);
   else if (c === 'Digit2') switchWeapon(1);
