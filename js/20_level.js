@@ -1032,6 +1032,79 @@ function seatHostilesToGrid(reach) {
   }
   return r;
 }
+/* #181: a dealt upper-deck landing must offer one usable cross-band encounter. This final,
+   generated-level-only pass moves ONE existing, settled lower-band grunt, never a spawn count or a
+   geometry write. It first leaves any naturally visible lower grunt alone; otherwise it scans cells
+   in deterministic order and commits the first position that the shipped sight and shot solvers both
+   answer as a hit. The temporary player/body poses used by those queries are restored in finally.
+   No Math.random call is made, so the deal stream and every other body stay exactly as dealt. */
+function seatEncounterToGrid(seat) {
+  const r = { cand: 0, moved: 0, stuck: 0, at: null };
+  const sx = seat[0] | 0, sy = seat[1] | 0, N = MW;
+  if (sx < 1 || sy < 1 || sx >= MW - 1 || sy >= MH - 1) return r;
+  const start = sy * N + sx;
+  const reach = bfsReach(MAP.cell, MAP.fz, N, start, MAP.vb, MAP.feat);
+  const landings = [];
+  for (let y = 1; y < MH - 1; y++) for (let x = 1; x < MW - 1; x++) {
+    const si = y * N + x;
+    if (MAP.feat[si] !== FEAT_STAIR) continue;
+    for (let d = 0; d < 4; d++) {
+      const nx = x + DIRX[d], ny = y + DIRY[d];
+      if (nx < 1 || ny < 1 || nx >= MW - 1 || ny >= MH - 1) continue;
+      const ni = ny * N + nx;
+      if (MAP.cell[ni] || reach[ni] < 0 || MAP.feat[ni] === FEAT_STAIR) continue;
+      const lz = floorAt(nx + .5, ny + .5), sz = floorAt(x + .5, y + .5);
+      if (lz <= sz || (Math.abs(MAP.fz[ni] - MAP.fz[si]) > STEP_Q &&
+        !linkedClimb(MAP.vb, MAP.feat, si, ni, d))) continue;
+      landings.push([nx, ny, lz]);
+    }
+  }
+  landings.sort((a, b) => b[2] - a[2] || a[1] - b[1] || a[0] - b[0]);
+  if (!landings.length) return r;
+
+  const shot = (landing, e, tx, ty) => {
+    const ps = { x: P.x, y: P.y, z: P.z, crouch: P.crouch, air: P.air, vz: P.vz };
+    const es = { x: e.x, y: e.y, z: e.z, air: e.air, vz: e.vz };
+    try {
+      e.x = tx; e.y = ty; e.z = floorAt(tx, ty); e.air = false; e.vz = 0;
+      P.x = landing[0] + .5; P.y = landing[1] + .5; P.z = floorAt(P.x, P.y);
+      P.crouch = 0; P.air = false; P.vz = 0;
+      const az = eyeH(), bz = e.z + e.scale * .5, d = Math.hypot(e.x - P.x, e.y - P.y);
+      if (d < 1 || d > 20 || !losZ(P.x, P.y, az, e.x, e.y, bz)) return false;
+      const hit = hitscan(Math.atan2(e.y - P.y, e.x - P.x), (bz - az) / d, d + 2);
+      return hit.enemy === e;
+    } finally {
+      Object.assign(P, ps); Object.assign(e, es);
+    }
+  };
+  const lower = (e, lz) => e.kind === 'grunt' && e.state !== 'dead' && !e.air && floorAt(e.x, e.y) < lz;
+  const occupied = (x, y, skip) => PROPS.some(p => (p.x | 0) === x && (p.y | 0) === y) ||
+    PICKUPS.some(p => (p.x | 0) === x && (p.y | 0) === y) ||
+    ENEMIES.some(e => e !== skip && (e.x | 0) === x && (e.y | 0) === y);
+
+  // A natural encounter already present is not a placement defect.
+  for (const l of landings) for (const e of ENEMIES) {
+    if (!lower(e, l[2])) continue;
+    r.cand++;
+    if (shot(l, e, e.x, e.y)) { r.at = [e.x, e.y]; return r; }
+  }
+
+  for (const l of landings) for (const e of ENEMIES) {
+    if (!lower(e, l[2])) continue;
+    for (let ty = 1; ty < MH - 1; ty++) for (let tx = 1; tx < MW - 1; tx++) {
+      const ti = ty * N + tx;
+      if (reach[ti] < 0 || MAP.cell[ti] || MAP.feat[ti] !== FEAT_NONE || ti === start ||
+          ti === ((exitY | 0) * N + (exitX | 0)) || floorAt(tx + .5, ty + .5) >= l[2] ||
+          !bodyFits(tx + .5, ty + .5, e.scale) || occupied(tx, ty, e)) continue;
+      if (!shot(l, e, tx + .5, ty + .5)) continue;
+      e.x = tx + .5; e.y = ty + .5; e.z = floorAt(e.x, e.y); e.lx = e.x; e.ly = e.y;
+      r.moved++; r.at = [tx, ty, l[0], l[1]];
+      return r;
+    }
+  }
+  r.stuck = 1;
+  return r;
+}
 function bodySeat(c, h, reach) {
   if (!bodyFitEnabled || bodyFits(c[0] + 0.5, c[1] + 0.5, h)) return c;
   // One pass over the grid, nearest-first by Chebyshev distance with scan order breaking a tie: the
@@ -7651,6 +7724,8 @@ function genLevel(li) {
       }
       MAP.climbFix = PROPSCLIMB;                  // census only, same idiom as MAP.deckGive
     }
+
+    globalThis.ENCOUNTER = seatEncounterToGrid(seat);
 
     return true;
   }
