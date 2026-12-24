@@ -2628,6 +2628,108 @@ const release = () => fire('mouseup', { button: 0 });
       out.ordinary.immediate.atkT === 0 && out.ordinary.immediate.cd > 900, JSON.stringify(out.ordinary));
   }
 
+  /* #1151: sprint footfalls are a local noise cue; crouch-walking stays quiet. Use the real
+     key and mouse listeners with the normal frame loop. The wall blocks sight for the whole
+     encounter, while the flat route around its end remains reachable. */
+  {
+    let hearing;
+    sandbox.__hearingKey = (code, down) => fire(down ? 'keydown' : 'keyup',
+      { code, preventDefault: noop, repeat: false });
+    sandbox.__hearingMouse = down => fire(down ? 'mousedown' : 'mouseup', { button: 0 });
+    try {
+      hearing = vm.runInContext(`(() => {
+        const R0 = Math.random;
+        let rs = 0x1151;
+        Math.random = () => { rs = (Math.imul(rs, 1664525) + 1013904223) >>> 0; return rs / 4294967296; };
+        startLevel(0, true);
+        S.mode = 'play'; S.locked = false; S.diff = 1; S.exitOpen = false;
+        const x0 = 2, y0 = 2, SZ = 16;
+        for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++) {
+          const i = y * MW + x;
+          MAP.cell[i] = 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+        }
+        for (let y = 4; y <= 15; y++) MAP.cell[y * MW + 6] = 1;
+        linkBoundaries();
+        ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0;
+        const reach = bfsReach(MAP.cell, MAP.fz, MW, 8 * MW + 3, MAP.vb, MAP.feat);
+        const reachable = reach[8 * MW + 9] >= 0;
+        const blocked = !losZ(9.5, 8.5, 0.63, 3.5, 8.5, cfg.eye);
+        if (!reachable) { Math.random = R0; return { skip: 'synthetic hearing lane failed reachability' }; }
+        const originalStep = SND.step;
+        let clock = 1000; last = 0;
+        const arm = action => {
+          Math.random = () => 0;
+          ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0;
+          for (const k in keys) delete keys[k];
+          mouse.down = false; mouse.rdown = false; mouse.dx = 0; mouse.dy = 0;
+          P.x = 3.5; P.y = 8.5; P.z = floorAt(P.x, P.y); P.ang = Math.PI / 2; P.pitch = 0;
+          P.vx = P.vy = P.vz = 0; P.air = false; P.crouch = 0; P.sprint = 0; P.stepT = 0;
+          P.hp = 100; P.armor = 0; P.deadT = 0; P.weapon = 0; P.mag = WEAPONS.map(w => w.mag);
+          P.reserve = WEAPONS.map(w => w.cap); P.fireT = 0; P.reloadT = 0; P.swapT = 0;
+          P.semiLock = false; P.ads = 0; P.recoil = 0; P.kick = 0;
+          S.mode = 'play'; S.locked = action === 'gunfire'; S.exitOpen = false;
+          const e = makeEnemy('grunt', 9.5, 8.5);
+          e.state = 'sleep'; e.alert = false; e.lx = e.x; e.ly = e.y; e.loseT = 1.6; e.search = 0;
+          e.cd = 999; e.atkT = 0; e.vx = e.vy = 0; e.air = false; e.z = floorAt(e.x, e.y);
+          ENEMIES.push(e); window.__hearingEnemy = e;
+          const spawn = { x: e.x, y: e.y }, start = { x: P.x, y: P.y }, stepPositions = [];
+          let sightClear = 0;
+          SND.step = function () {
+            stepPositions.push({ x: P.x, y: P.y });
+            return originalStep.call(this);
+          };
+          try {
+            if (action === 'sprint') { window.__hearingKey('ShiftLeft', true); window.__hearingKey('KeyW', true); }
+            if (action === 'crouch') { window.__hearingKey('KeyC', true); window.__hearingKey('KeyW', true); }
+            if (action === 'gunfire') window.__hearingMouse(true);
+            for (let f = 0; f < 60; f++) {
+              if (losZ(e.x, e.y, bodyAlt(e) + e.scale * 0.62, P.x, P.y, eyeH())) sightClear++;
+              clock += 1000 / 60; frameInner(clock);
+              if (action === 'gunfire' && f === 0) window.__hearingMouse(false);
+            }
+            if (losZ(e.x, e.y, bodyAlt(e) + e.scale * 0.62, P.x, P.y, eyeH())) sightClear++;
+          } finally {
+            SND.step = originalStep;
+            for (const k in keys) delete keys[k];
+            mouse.down = false; mouse.rdown = false; S.locked = false;
+          }
+          let targetError = Infinity;
+          for (const p of stepPositions) targetError = Math.min(targetError, Math.hypot(e.lx - p.x, e.ly - p.y));
+          return { action, alert: e.alert, state: e.state, steps: stepPositions.length,
+            targetError, targetFromSpawn: Math.hypot(e.lx - spawn.x, e.ly - spawn.y),
+            targetFromPlayer: Math.hypot(e.lx - start.x, e.ly - start.y),
+            sightClear, moved: Math.hypot(P.x - start.x, P.y - start.y), crouch: P.crouch,
+            shots: P.shots, hp: P.hp, enemyHp: e.hp };
+        };
+        const out = { sprint: arm('sprint'), crouch: arm('crouch'), gunfire: arm('gunfire') };
+        Math.random = R0;
+        return { blocked, reachable, out };
+      })()`, ctxVm);
+    } catch (e) {
+      expect('sprint-noise regression setup (#1151)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      delete sandbox.__hearingKey;
+      delete sandbox.__hearingMouse;
+    }
+    if (hearing && !hearing.skip) {
+      const s = hearing.out.sprint, c = hearing.out.crouch, g = hearing.out.gunfire;
+      expect('sprint-noise encounter blocks sight but keeps a clear route (#1151)', hearing.blocked && hearing.reachable,
+        JSON.stringify({ blocked: hearing.blocked, reachable: hearing.reachable }));
+      expect('Shift+W sprint footsteps make a nearby sleeping grunt investigate the heard position (#1151)',
+        s.steps > 0 && s.sightClear === 0 && s.moved > 0.5 && s.alert && s.state === 'chase' &&
+        s.targetError < 0.05 && s.targetFromSpawn > 0.5 && s.hp === 100, JSON.stringify(s));
+      expect('C+W crouch-walking stays quiet with the spawn target unchanged (#1151)',
+        c.steps > 0 && c.sightClear === 0 && c.moved > 0.5 && c.crouch > 0.99 && !c.alert &&
+        c.state === 'sleep' && c.targetFromSpawn === 0 && c.hp === 100, JSON.stringify(c));
+      expect('gunfire still alerts the blocked-sight grunt (#1151)',
+        g.shots === 1 && g.sightClear === 0 && g.alert && g.state === 'chase' &&
+        g.targetFromPlayer < 0.05 && g.enemyHp === 34 && g.hp === 100, JSON.stringify(g));
+    } else {
+      expect('sprint-noise regression found its deterministic encounter (#1151)', false,
+        hearing && hearing.skip ? hearing.skip : 'no result');
+    }
+  }
+
   if (RASTER_SUMMARY) console.log(RASTER_SUMMARY);
   console.log(`${failed} assertion(s) failed`);
   console.log(process.exitCode ? 'SMOKE FAILED' : 'SMOKE PASSED');

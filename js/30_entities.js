@@ -790,7 +790,12 @@ function updatePlayer(dt) {
   P.bobPhase += spdNow * dt * 2.4;
   P.bob = Math.sin(P.bobPhase * 2) * (0.5 + 0.5 * P.sprint) * Math.min(1, spdNow / 3.4);
   P.stepT -= dt * spdNow;
-  if (P.stepT <= 0 && spdNow > 0.6 && !P.air) { P.stepT = 1.55 - 0.35 * P.sprint; SND.step(); }
+  if (P.stepT <= 0 && spdNow > 0.6 && !P.air) {
+    P.stepT = 1.55 - 0.35 * P.sprint; SND.step();
+    // Sprinting is audible to nearby bodies even when sight is blocked. Crouching never sprints,
+    // so its footfalls stay quiet; gunfire and damage keep their existing alert paths.
+    if (P.sprint > 0.4 && P.crouch < 0.4) alertEnemies(P.x, P.y, 7, 1);
+  }
   // weapon timers
   P.fireT = Math.max(0, P.fireT - dt);
   P.swapT = Math.max(0, P.swapT - dt);
