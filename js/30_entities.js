@@ -142,7 +142,7 @@ function castRayDist(ox, oy, rx, ry, maxD) {
 }
 
 /* analytic hitscan against cylinder-ish enemies */
-function hitscan(ang, tanP, range) {
+function hitscan(ang, tanP, range, minHitT = 0.25) {
   const dx = Math.cos(ang), dy = Math.sin(ang), ox = P.x, oy = P.y, oz = eyeH();
   const wall = castRayDist(ox, oy, dx, dy, range);
   /* #125: a shot stops where it leaves the band it travels through, so a ray pitched above its own ceiling no
@@ -199,9 +199,8 @@ function hitscan(ang, tanP, range) {
     if (Math.abs(tanP) < 1e-6) { if (oz < lo || oz > hi) continue; tz0 = -Infinity; tz1 = Infinity; }
     else { tz0 = (lo - oz) / tanP; tz1 = (hi - oz) / tanP; if (tz0 > tz1) { const s = tz0; tz0 = tz1; tz1 = s; } }
     const tz = Math.max(th, tz0);
-    if (tz < 0.25) continue;                // the muzzle guard now reads the HIT distance, not the column
-                                             // entry: a body one metre below a lip enters the ray at 0.23 and
-                                             // is struck at 0.31, and the old guard discarded it as self
+    // The gun keeps its muzzle guard; melee passes zero so a point-blank body is still hittable.
+    if (tz < minHitT) continue;
     if (tz > Math.min(proj + tj, tz1) || tz >= bestT) continue;
     const hz = oz + tanP * tz;
     bestT = tz; best = e; hitObj = { head: hz > ez + e.scale * 0.78, z: hz };
@@ -261,6 +260,13 @@ function tryFire() {
   S.shake += w.shake; P.kick = w.kick * (w.kind === 'shotgun' ? 1 : 0.6);
   P.recoil = Math.min(BH * 0.55, P.recoil + w.kick * 0.55 * (BH / 400));
   alertEnemies(P.x, P.y, w.kind === 'shotgun' ? 13 : 8.5, w.kind === 'shotgun' ? 1 : w.kind === 'pistol' ? 0.6 : 0.4);
+}
+function tryMelee() {
+  if (S.mode !== 'play' || P.deadT > 0 || P.fireT > 0 || P.reloadT > 0 || P.swapT > 0) return;
+  const h = hitscan(P.ang, 0, 1.35, 0);
+  if (!h.enemy) return;
+  P.fireT = 0.3;
+  damageEnemy(h.enemy, 18, false, Math.cos(P.ang), Math.sin(P.ang));
 }
 function reload() {
   const w = WEAPONS[P.weapon];
@@ -790,7 +796,12 @@ function updatePlayer(dt) {
   P.bobPhase += spdNow * dt * 2.4;
   P.bob = Math.sin(P.bobPhase * 2) * (0.5 + 0.5 * P.sprint) * Math.min(1, spdNow / 3.4);
   P.stepT -= dt * spdNow;
-  if (P.stepT <= 0 && spdNow > 0.6 && !P.air) { P.stepT = 1.55 - 0.35 * P.sprint; SND.step(); }
+  if (P.stepT <= 0 && spdNow > 0.6 && !P.air) {
+    P.stepT = 1.55 - 0.35 * P.sprint; SND.step();
+    // Sprinting is audible to nearby bodies even when sight is blocked. Crouching never sprints,
+    // so its footfalls stay quiet; gunfire and damage keep their existing alert paths.
+    if (P.sprint > 0.4 && P.crouch < 0.4) alertEnemies(P.x, P.y, 7, 1);
+  }
   // weapon timers
   P.fireT = Math.max(0, P.fireT - dt);
   P.swapT = Math.max(0, P.swapT - dt);
@@ -799,6 +810,7 @@ function updatePlayer(dt) {
   P.recoil *= Math.pow(0.06, dt);                // shots climb, then settle - never the player's own aim
   if (P.recoil < 0.2) P.recoil = 0;
   if (P.reloadT > 0) { P.reloadT -= dt; if (P.reloadT <= 0) { P.reloadT = 0; finishReload(); } }
+  if (P.meleeQueued) { P.meleeQueued = false; if (!dead) tryMelee(); }
   const w = WEAPONS[P.weapon];
   P.ads = lerp(P.ads, (mouse.rdown && P.reloadT <= 0) ? 1 : 0, 1 - Math.pow(0.0005, dt));
   if (!dead && mouse.down && (w.auto || P.fireT === 0)) {
