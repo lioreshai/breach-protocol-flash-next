@@ -22,7 +22,7 @@ function setDiff(i) {
 
 function resetRun() {
   clearLean();
-  P.hp = 100; P.armor = 0; P.mag = WEAPONS.map(w => w.mag); P.reserve = WEAPONS.map(w => w.cap); P.gren = 4;
+  P.hp = 100; P.armor = 0; P.armorPolicy = 'AUTO'; P.mag = WEAPONS.map(w => w.mag); P.reserve = WEAPONS.map(w => w.cap); P.gren = 4;
   P.weapon = 0; P.vkMode = 'AUTO'; P.semiLock = false; P.vx = P.vy = 0; P.pitch = 0; P.deadT = 0; P.reloadT = 0; P.fireT = 0; P.swapT = 0; P.meleeQueued = false; P.shoveQueued = false;
   P.ads = 0; P.crouch = 0; P.sprint = 0; P.stamina = 1; P.sprintLocked = false;
   P.z = floorAt(P.x, P.y); P.vz = 0; P.air = false; P.hurtT = 0; P.kick = 0; P.recoil = 0;
@@ -170,6 +170,7 @@ addEventListener('keydown', e => {
     banner('VK-36 FIRE: ' + P.vkMode, 1.4);
   }
   else if (c === 'KeyM') S.showMap = !S.showMap;
+  else if (c === 'KeyY') P.armorPolicy = P.armorPolicy === 'AUTO' ? 'PRESERVE' : 'AUTO';
   else if (c === 'KeyT') { S.sound = !S.sound; if (SND.musicGain) SND.musicGain.gain.value = S.sound ? 0.05 : 0; banner(S.sound ? 'AUDIO ON' : 'AUDIO MUTED', 1.2); }
   else if (c === 'F3') S.perf = !S.perf;
   else if (c === 'F4') { S.gfx = (S.gfx + 1) % QUAL.length; resize(); banner('QUALITY: ' + QUAL[S.gfx].name, 1.4); SND.ui(760); }
