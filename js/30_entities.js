@@ -296,6 +296,10 @@ const PACK_WOUND = 0.45, PACK_DEAD = 0.75, PACK_SEARCH = 2.2, LVL_RAMP = 0.06;
 function damageEnemy(e, dmg, head, dx, dy) {
   if (e.state === 'dead') return;
   e.hp -= dmg; P.dmg += dmg; e.flashT = 0.09; e.alert = true;
+  if (e.hp > 0 && e.atkT > 0) {
+    e.atkT = 0;
+    e.cd = e.type.cd / (1 + S.level * LVL_RAMP);
+  }
   // #358: a body that is hit is the loudest evidence the room gets. alertEnemies used to have one
   // call site - the player's own gun - so a neighbour 3 m away carried on breathing.
   alertEnemies(e.x, e.y, e.type.sight * 0.75, PACK_WOUND);

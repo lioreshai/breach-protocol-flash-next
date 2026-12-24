@@ -4,6 +4,7 @@
    ================================================================== */
 const $ = id => document.getElementById(id);
 const OVS = ['menu', 'pause', 'dead', 'win'];
+let grenadeAim = false;
 function show(id) { OVS.forEach(m => $(m).classList.toggle('show', m === id)); }
 function hideOv() { OVS.forEach(m => $(m).classList.remove('show')); }
 
@@ -22,6 +23,7 @@ function resetRun() {
   P.riseLag = 0; P.riseV = 0;                   // and no half-climbed tread from the last run either (#765)
   P.kills = P.shots = P.hits = P.dmg = 0;
   S.runT = 0; feed.length = 0; PARTS.length = 0; PROJ.length = 0;
+  grenadeAim = false;
   S.flash = 0; S.shake = 0; S.dmgDirT = 0;
 }
 function startLevel(i, fresh) {
@@ -75,7 +77,7 @@ function pauseGame() {
   // for a held trigger or held ADS button. Without clearing them, resuming walks into
   // a wall and keeps firing - and there were four ways in, each clearing something
   // different, so this is the one place that decides what pausing means.
-  mouse.down = false; mouse.rdown = false;
+  mouse.down = false; mouse.rdown = false; grenadeAim = false;
   for (const k in keys) delete keys[k];
 }
 function toMenu() {
@@ -132,7 +134,12 @@ addEventListener('keydown', e => {
   if (S.mode !== 'play') return;
   if (c === 'Escape') { pauseGame(); return; }
   if (c === 'KeyR') reload();
-  else if (c === 'KeyG') throwGrenade();
+  else if (c === 'KeyG') {
+    // A normal throw waits for release so the player can aim first. During a reload,
+    // keep the established immediate throw-and-cancel behavior; a swap still cannot throw.
+    grenadeAim = P.reloadT <= 0 && P.swapT <= 0;
+    if (!grenadeAim) throwGrenade();
+  }
   else if (c === 'Digit1') switchWeapon(0);
   else if (c === 'Digit2') switchWeapon(1);
   else if (c === 'Digit3') switchWeapon(2);
@@ -142,7 +149,13 @@ addEventListener('keydown', e => {
   else if (c === 'F4') { S.gfx = (S.gfx + 1) % QUAL.length; resize(); banner('QUALITY: ' + QUAL[S.gfx].name, 1.4); SND.ui(760); }
   else if (c === 'KeyB') { S.locked = false; document.exitPointerLock && document.exitPointerLock(); }
 });
-addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('keyup', e => {
+  keys[e.code] = false;
+  if (e.code === 'KeyG' && grenadeAim) {
+    grenadeAim = false;
+    if (S.mode === 'play') throwGrenade();
+  }
+});
 
 /* ---------------- per-frame ---------------- */
 function update(dt) {
