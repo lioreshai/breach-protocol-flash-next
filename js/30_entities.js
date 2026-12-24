@@ -304,13 +304,20 @@ function finishReload() {
   const w = WEAPONS[P.weapon], need = w.mag - P.mag[P.weapon], take = Math.min(need, P.reserve[P.weapon]);
   P.mag[P.weapon] += take; P.reserve[P.weapon] -= take;
 }
-function switchWeapon(i) {
-  if (i === P.weapon || i < 0 || i >= WEAPONS.length || P.swapT > 0) return;
+function switchWeapon(i, allowCancel = false) {
+  if (i === P.weapon || i < 0 || i >= WEAPONS.length) return;
+  if (P.swapT > 0) {
+    if (allowCancel && i === P.swapFrom) {
+      P.weapon = i; P.swapT = 0; P.swapFrom = -1; SND.ui(520);
+    }
+    return;
+  }
+  P.swapFrom = P.weapon;
   P.weapon = i; P.swapT = 0.34; P.reloadT = 0; SND.ui(520);
 }
 function throwGrenade() {
   if (P.gren <= 0 || P.swapT > 0 || P.deadT > 0) return;
-  P.gren--; P.swapT = 0.35; P.reloadT = 0; SND.reload(0);
+  P.gren--; P.swapT = 0.35; P.swapFrom = -1; P.reloadT = 0; SND.reload(0);
   const dx = Math.cos(P.ang), dy = Math.sin(P.ang);
   PROJ.push({
     kind: 'gren', x: P.x + dx * 0.4, y: P.y + dy * 0.4, z: eyeH() - 0.1,
@@ -888,6 +895,7 @@ function updatePlayer(dt) {
   // weapon timers
   P.fireT = Math.max(0, P.fireT - dt);
   P.swapT = Math.max(0, P.swapT - dt);
+  if (P.swapT === 0) P.swapFrom = -1;
   P.hurtT = Math.max(0, P.hurtT - dt);
   P.kick *= Math.pow(0.0006, dt);
   P.recoil *= Math.pow(0.06, dt);                // shots climb, then settle - never the player's own aim
