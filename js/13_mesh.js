@@ -2734,7 +2734,7 @@ const MESH = (function () {
        without these the orb, the portal and a lamp's bulb would be multiplied by scene light - which
        is darkest in exactly the rooms where they are the only light source (js/40_render.js:703, and
        #33 for the same floor under AMB). */
-    EMIS = !!o.emis; DIM = o.dim || 0; EM = m.em;
+    EMIS = !!o.emis; DIM = o.dim || 0; EM = o.doused ? null : m.em;
     ST = m.st || null;                              // #232 per-vertex torso coord; props and the gun have none
     HD = m.hd || NOHD;                              // #562 which of a rig's TWO structure laws authored this vertex
     /* The ramp a face's light rides. THREE cases read it, all of them at the one `sh` below, and a PROP
@@ -3281,7 +3281,7 @@ const MESH = (function () {
       const dc = (CY[0] + CY[1] + CY[2]) / 3;
       const fog = fogAt(dc), inv = 1 - fog;
       let lr, lg, lb;
-      if (EMIS || EM[i0]) {
+      if (EMIS || (EM && EM[i0])) {
         // light-exempt: albedo and fog and nothing else, which is what js/40_render.js:703 does for a
         // texel whose alpha byte is 253 or a sprite drawn self:true - no AMB, no scene light, no ramp,
         // no tint and no dim, because all of those are terms of the light the pixel is exempt from

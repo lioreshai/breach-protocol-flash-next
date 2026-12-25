@@ -1132,7 +1132,7 @@ function renderWorld() {
           (near ? nearBodyDist : pd).toFixed(1) + ' m');
       }
     }
-    list.push({ mesh: true, kind: p.kind, x: p.x, y: p.y, z: floorAt(p.x, p.y), scale: p.scale, alpha: p.dead ? 0.35 : 1, yaw: p.yaw || 0, dim: rank, rankChroma });
+    list.push({ mesh: true, kind: p.kind, x: p.x, y: p.y, z: floorAt(p.x, p.y), scale: p.scale, alpha: p.dead ? 0.35 : 1, yaw: p.yaw || 0, dim: rank, rankChroma, doused: p.doused });
   }
   for (const k of PICKUPS) {
     if (k.dead) continue;
@@ -6482,7 +6482,8 @@ function drawLightGlow(q) {
   const cand = [];
   const mrg = DW * 0.25 + 1;                                  // rad is clamped to DW*0.25 on BOTH axes
   for (const L of LIGHTS) {
-    if (L.noglow) continue;                               // #353: a source standing ON a one-cell overlook
+    if (L.noglow || L.doused) continue;
+    // #353: a source standing ON a one-cell overlook
                                                             // deck. Its disc would be mostly OFF-band alpha -
                                                             // #221's defect at 0.074 of the disc against the
                                                             // 0.05 floor this row gates - so it lights the
