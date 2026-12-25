@@ -3824,6 +3824,68 @@ const release = () => fire('mouseup', { button: 0 });
     }
   }
 
+  /* #1184: one authored barrel choice in THE STACK. Reset the same seat for each arm, use the normal
+     movement and pistol paths, and keep the destination on the datum band beyond the pier. */
+  {
+    const random = vm.runInContext('Math.random', ctxVm);
+    let route = null;
+    try {
+      sandbox.Math.random = () => 0.5;                 // no spread or blast-particle luck in this lane
+      route = vm.runInContext(`(()=>{
+        const reset = () => {
+          S.diff=1; startLevel(LEVELS.length-1,true); S.mode='play'; S.locked=true; S.exitOpen=true;
+          ENEMIES.length=0; PICKUPS.length=0; PROJ.length=0; PARTS.length=0;
+          for (const k in keys) delete keys[k]; mouse.down=mouse.rdown=false; mouse.dx=mouse.dy=0;
+          P.x=8.5; P.y=9.5; P.z=floorAt(P.x,P.y); P.ang=Math.PI/2; P.pitch=0; P.vx=P.vy=P.vz=0; P.air=false;
+          P.hp=100; P.armor=0; P.deadT=0; P.weapon=0; P.mag=[12,6,34]; P.reserve=[150,66,280]; P.shots=0;
+          P.fireT=0; P.reloadT=0; P.swapT=0; P.swapFrom=-1; P.semiLock=false; P.crouch=0;
+          return PROPS.find(p=>p.kind==='barrel' && p.x===8.5 && p.y===11.5);
+        };
+        const walkTo = (tx,ty) => {
+          let n=0;
+          for (; n<400 && Math.hypot(tx-P.x,ty-P.y)>0.12; n++) {
+            P.ang=Math.atan2(ty-P.y,tx-P.x); keys['KeyW']=true; updatePlayer(1/60);
+          }
+          keys['KeyW']=false; P.vx=P.vy=0;
+          return {x:P.x,y:P.y,n,reached:Math.hypot(tx-P.x,ty-P.y)<0.2,hp:P.hp,mag:P.mag[0],shots:P.shots};
+        };
+        let barrel=reset();
+        const initial={found:!!barrel,hp:barrel&&barrel.hp,blocked:propBlocks(8.5,11.5,0.28,P.z),solid:propSolid(barrel)};
+        keys['KeyW']=true; for(let i=0;i<150;i++) updatePlayer(1/60); keys['KeyW']=false;
+        const blockedArm={x:P.x,y:P.y,cell:[P.x|0,P.y|0],hp:P.hp,mag:P.mag[0],shots:P.shots};
+        barrel=reset();
+        const before={hp:P.hp,mag:P.mag[0],shots:P.shots};
+        tryFire(); P.fireT=0; tryFire(); updateProps(0.2);
+        const clearedArm={before,after:{hp:P.hp,mag:P.mag[0],shots:P.shots,barrelDead:barrel.dead,blocked:propBlocks(8.5,11.5,0.28,P.z)}};
+        P.x=8.5; P.y=9.5; P.z=floorAt(P.x,P.y); P.vx=P.vy=0; P.ang=Math.PI/2;
+        const directAfter=walkTo(8.5,12.5);
+        barrel=reset();
+        const detourBefore={hp:P.hp,mag:P.mag[0],shots:P.shots,barrelDead:barrel.dead};
+        const steps=[walkTo(3.5,9.5),walkTo(3.5,12.5),walkTo(8.5,12.5)];
+        const detourArm={before:detourBefore,after:{x:P.x,y:P.y,hp:P.hp,mag:P.mag[0],shots:P.shots,barrelDead:barrel.dead,reached:steps[2].reached},steps};
+        return {initial,blockedArm,clearedArm,directAfter,detourArm};
+      })()`, ctxVm);
+    } catch (e) {
+      expect('barrel route regression setup (#1184)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally { sandbox.Math.random = random; }
+    if (route) {
+      expect('intact barrel refuses the direct cell (#1184)',
+        route.initial.found && route.initial.hp === 26 && route.initial.blocked && route.initial.solid &&
+        route.blockedArm.y < 11 && route.blockedArm.hp === 100 && route.blockedArm.mag === 12 && route.blockedArm.shots === 0,
+        JSON.stringify(route));
+      expect('two pistol rounds clear the shortcut and keep the existing blast cost (#1184)',
+        route.clearedArm.before.hp === 100 && route.clearedArm.before.mag === 12 && route.clearedArm.before.shots === 0 &&
+        route.clearedArm.after.barrelDead && !route.clearedArm.after.blocked && route.clearedArm.after.mag === 10 &&
+        route.clearedArm.after.shots === 2 && Math.abs(route.clearedArm.after.hp - 82.72727272727272) < 1e-6 && route.directAfter.reached,
+        JSON.stringify(route.clearedArm) + ' ' + JSON.stringify(route.directAfter));
+      expect('intact barrel detour reaches the same destination without spending resources (#1184)',
+        route.detourArm.before.barrelDead === false && route.detourArm.after.barrelDead === false && route.detourArm.after.reached &&
+        route.detourArm.after.hp === 100 && route.detourArm.after.mag === 12 && route.detourArm.after.shots === 0 &&
+        route.directAfter.n < route.detourArm.steps.reduce((n, s) => n + s.n, 0),
+        JSON.stringify(route.detourArm) + ' direct frames=' + route.directAfter.n);
+    }
+  }
+
   if (RASTER_SUMMARY) console.log(RASTER_SUMMARY);
   console.log(`${failed} assertion(s) failed`);
   console.log(process.exitCode ? 'SMOKE FAILED' : 'SMOKE PASSED');
