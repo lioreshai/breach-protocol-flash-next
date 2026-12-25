@@ -7009,6 +7009,16 @@ function drawHUD(U) {
     ctx.fillStyle = 'rgba(127,240,255,.8)'; ctx.font = `700 ${11 * U}px ui-monospace,monospace`;
     ctx.fillText(d.toFixed(1) + 'm', DW / 2 + 46 * U, pad + 78 * U);
   }
+  if (S.mode === 'play' && atExitPortal()) {
+    const y = DH * 0.72;
+    ctx.fillStyle = 'rgba(5,10,16,.78)';
+    ctx.fillRect(DW / 2 - 220 * U, y - 30 * U, 440 * U, 58 * U);
+    ctx.textAlign = 'center';
+    ctx.font = `800 ${16 * U}px ui-monospace,monospace`; ctx.fillStyle = '#7ff0ff';
+    ctx.fillText('PRESS ENTER TO ADVANCE', DW / 2, y);
+    ctx.font = `600 ${11 * U}px ui-monospace,monospace`; ctx.fillStyle = 'rgba(200,220,235,.9)';
+    ctx.fillText('STAY TO COLLECT SUPPLIES', DW / 2, y + 20 * U);
+  }
   ctx.textAlign = 'left';
   ctx.font = `600 ${11 * U}px ui-monospace,monospace`; ctx.fillStyle = 'rgba(120,145,175,.75)';
   const mm = Math.floor(S.runT / 60), ss = Math.floor(S.runT % 60);

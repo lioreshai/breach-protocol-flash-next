@@ -752,7 +752,7 @@ const release = () => fire('mouseup', { button: 0 });
   for (let li = 1; li <= NLW; li++) {
     step(`clear ${li}`, `for(const e of ENEMIES) damageEnemy(e,99999,${li % 2 === 0},1,0)`);
     frames(li === 1 ? 20 : 10);
-    step(`exit ${li}`, 'P.x=exitX;P.y=exitY'); frames(5);
+    step(`exit ${li}`, 'P.x=exitX;P.y=exitY'); frames(5); press('Enter'); frames(5);
     if (li < NLW) {
       const nxt = li + 1;
       step(`level ${nxt}`, 'for(const e of ENEMIES) e.alert=true' + (li === NLW - 1 ? '; damagePlayer(10,0)' : ''));
@@ -879,7 +879,7 @@ const release = () => fire('mouseup', { button: 0 });
     if (active) press('KeyR');
     const started = vm.runInContext('({level:S.level,mag:P.mag[0],reserve:P.reserve[0],reloadT:P.reloadT})', ctxVm);
     vm.runInContext('P.x=exitX; P.y=exitY; P.z=floorAt(P.x,P.y); P.vx=P.vy=0; P.air=false; S.exitOpen=true;', ctxVm);
-    frames(1);
+    frames(1); press('Enter'); frames(1);
     const afterTransition = vm.runInContext(`({level:S.level,mag:P.mag[0],reserve:P.reserve[0],reloadT:P.reloadT,
       enemies:ENEMIES.length,fresh:ENEMIES.length>0&&ENEMIES.every(e=>!e.__oldArm)})`, ctxVm);
     capturedText.length = 0; captureText = true;
@@ -1189,7 +1189,7 @@ const release = () => fire('mouseup', { button: 0 });
         S1(`{P.x=exitX-0.52;P.y=exitY;P.vx=P.vy=P.vz=0;P.air=false;P.crouch=0;
             P.z=floorAt(P.x,P.y);return 0}`);
         const lv = S1('{S.level}'), pz = S1('{P.z}'), md = S1('{S.mode}');
-        frames(4);
+        press('Enter'); frames(4);
         vknownRow('the portal does not trigger from a band below', S1('{S.level}') === lv && S1('{S.mode}') === 'play',
           `player z ${pz.toFixed(2)}, portal floor ${S1('{floorAt(exitX,exitY)}').toFixed(2)}, 0.52 m away in xy: level ${lv} -> ${S1('{S.level}')}, mode ${md} -> ${S1('{S.mode}')}`, '#105');
         vrestore();
@@ -1792,6 +1792,10 @@ const release = () => fire('mouseup', { button: 0 });
       // call update() themselves at a fixed dt: DEV is not loaded in this harness and frames() left the
       // world un-advanced, which is how both controls first answered "nothing happened".
       const step = n => V('{ for (let i = 0; i < ' + n + '; i++) update(0.016); }');
+      const confirmExit = () => {
+        V('S.mode = "play"'); press('Enter');
+        if (S1('S.mode') !== 'win') V('S.mode = "playing"');
+      };
       const pair = S1(`{
         for (let y = 1; y < MH - 1; y++) for (let x = 1; x < MW - 2; x++) {
           if (isSolid(x + 0.5, y + 0.5) || isSolid(x + 1.5, y + 0.5) || isSolid(x + 2.5, y + 0.5)) continue;
@@ -1818,12 +1822,12 @@ const release = () => fire('mouseup', { button: 0 });
         // measured afterwards describes the aftermath rather than the pose
         const rFloor = +S1('floorAt(P.x, P.y)'), xFloor = +S1('floorAt(exitX, exitY)');
         const dmin = +S1('Math.sqrt(dist2(P.x, P.y, exitX, exitY))');
-        step(20);
+        confirmExit(); step(20);
         const raised = S1('{ return S.level }'), raisedWin = S1('{ return S.mode === "win" }');
         vrestore(); pose(); V('P.z = floorAt(P.x, P.y)');                  // same pose, both floors flat
         const gate = S1('{ return { mode: S.mode, locked: !!S.locked, open: !!S.exitOpen, hp: Math.round(P.hp),'
           + ' band: floorAt(P.x, P.y) === floorAt(exitX, exitY), near: dist2(P.x, P.y, exitX, exitY) < 0.55 } }');
-        step(20);
+        confirmExit(); step(20);
         // "advanced" is not always a level number: on the last level nextLevel() ends the run instead of
         // incrementing S.level, and #105's band test is the same line of code either way
         const flat = S1('{ return S.level }'), flatWin = S1('{ return S.mode === "win" }');
@@ -3040,6 +3044,85 @@ const release = () => fire('mouseup', { button: 0 });
         !!(m && p && !m.skip && !p.skip && p.after.hp === 18 && p.after.damage === 16 &&
           p.after.shots === 1 && p.after.mag[0] === 11 && p.after.alert && p.after.stagger > 0), JSON.stringify(encounter));
     }
+  }
+
+  /* #1163: an open portal is a confirmation, not an automatic level transition. Each arm rebuilds
+     the same seeded, empty level and uses the real key listeners plus the normal frame loop. */
+  const portalConfirmSetup = () => {
+    vm.runInContext(`(()=>{let a=(${SEED})>>>0;Math.random=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^t>>>15,t|1);t^=Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296};})()`, ctxVm);
+    vm.runInContext(`startLevel(0, true); S.mode='play'; S.locked=true;
+      ENEMIES.length=0; PROPS.length=0; PICKUPS.length=0; PROJ.length=0; PARTS.length=0; DECALS.length=0;
+      S.exitOpen=true; P.x=exitX; P.y=exitY; P.z=floorAt(P.x,P.y);
+      P.vx=P.vy=P.vz=0; P.air=false; P.crouch=0; P.hp=100; P.deadT=0;
+      for(const k in keys) delete keys[k]; mouse.down=false; mouse.rdown=false; mouse.dx=mouse.dy=0;`, ctxVm);
+  };
+  const portalDirection = () => vm.runInContext(`(()=>{
+    const ds=[[1,0],[-1,0],[0,1],[0,-1]], gx=Math.floor(exitX), gy=Math.floor(exitY);
+    for(const [dx,dy] of ds){const x=gx+dx,y=gy+dy;
+      if(!isSolid(x+0.5,y+0.5)&&floorAt(x+0.5,y+0.5)===floorAt(exitX,exitY)&&
+        canEnter(exitX,exitY,x+0.5,y+0.5,floorAt(exitX,exitY)))return {dx,dy};}
+    return null;
+  })()`, ctxVm);
+
+  portalConfirmSetup();
+  const idleLevel = vm.runInContext('S.level', ctxVm);
+  capturedText.length = 0; captureText = true; frames(60); captureText = false;
+  const idle = vm.runInContext('({level:S.level,mode:S.mode,near:atExitPortal()})', ctxVm);
+  const idlePrompt = capturedText.some(t => t.includes('PRESS ENTER TO ADVANCE'));
+  expect('open portal stays in sector for 60 idle frames and shows Enter confirmation',
+    idle.level === idleLevel && idle.mode === 'play' && idle.near && idlePrompt, JSON.stringify({ idle, idlePrompt }));
+
+  portalConfirmSetup();
+  const enterLevel = vm.runInContext('S.level', ctxVm);
+  press('Enter');
+  const entered = vm.runInContext('({level:S.level,mode:S.mode})', ctxVm);
+  vm.runInContext('ENEMIES.length=0; PROJ.length=0;', ctxVm);
+  frames(60);
+  const later = vm.runInContext('({level:S.level,mode:S.mode})', ctxVm);
+  expect('one Enter press advances exactly once with no later duplicate',
+    entered.level === enterLevel + 1 && later.level === entered.level && later.mode === 'play',
+    JSON.stringify({ enterLevel, entered, later }));
+
+  portalConfirmSetup();
+  const awayDir = portalDirection();
+  if (!awayDir) expect('portal walk-away setup found an open same-floor neighbor', false);
+  else {
+    vm.runInContext(`P.ang=Math.atan2(${awayDir.dy},${awayDir.dx});`, ctxVm);
+    const awayLevel = vm.runInContext('S.level', ctxVm);
+    fire('keydown', { code: 'KeyW', preventDefault: noop, repeat: false });
+    frames(45);
+    fire('keyup', { code: 'KeyW', preventDefault: noop });
+    capturedText.length = 0; captureText = true; frames(1); captureText = false;
+    const away = vm.runInContext('({level:S.level,mode:S.mode,near:atExitPortal(),distance:Math.sqrt(dist2(P.x,P.y,exitX,exitY))})', ctxVm);
+    const awayPrompt = capturedText.some(t => t.includes('PRESS ENTER TO ADVANCE'));
+    expect('walking away without Enter stays in sector and removes confirmation',
+      away.level === awayLevel && away.mode === 'play' && !away.near && away.distance > 0.74 && !awayPrompt,
+      JSON.stringify({ away, awayPrompt }));
+  }
+
+  portalConfirmSetup();
+  const bandControl = vm.runInContext(`(()=>{
+    const ds=[[1,0],[-1,0],[0,1],[0,-1]], gx=Math.floor(exitX), gy=Math.floor(exitY);
+    for(const [dx,dy] of ds){const x=gx+dx,y=gy+dy,px=exitX+dx*0.52,py=exitY+dy*0.52;
+      if(isSolid(x+0.5,y+0.5)||Math.floor(px)===gx&&Math.floor(py)===gy)continue;
+      window.__portalConfirmFz=MAP.fz.slice(); MAP.fz[y*MW+x]+=4; linkBoundaries();
+      P.x=px; P.y=py; P.z=floorAt(px,py); P.vx=P.vy=P.vz=0; P.air=false;
+      const reach=bfsReach(MAP.cell,MAP.fz,MW,gy*MW+gx,MAP.vb,MAP.feat);
+      return {playerFloor:floorAt(px,py),exitFloor:floorAt(exitX,exitY),reachStart:reach[gy*MW+gx]};
+    } return null;
+  })()`, ctxVm);
+  if (!bandControl || bandControl.reachStart < 0) expect('different-floor portal control has a reachable start', false,
+    JSON.stringify(bandControl));
+  else {
+    const bandLevel = vm.runInContext('S.level', ctxVm);
+    press('Enter'); frames(4);
+    capturedText.length = 0; captureText = true; frames(1); captureText = false;
+    const band = vm.runInContext('({level:S.level,mode:S.mode,near:atExitPortal()})', ctxVm);
+    const bandPrompt = capturedText.some(t => t.includes('PRESS ENTER TO ADVANCE'));
+    expect('Enter on a different floor band does not advance or show confirmation',
+      band.level === bandLevel && band.mode === 'play' && !band.near && !bandPrompt &&
+      bandControl.playerFloor !== bandControl.exitFloor, JSON.stringify({ bandControl, band, bandPrompt }));
+    vm.runInContext('MAP.fz.set(window.__portalConfirmFz); linkBoundaries(); delete window.__portalConfirmFz;', ctxVm);
   }
 
   /* #1157: X shoves one crate one cell, opens the vacated cell for a return trip, and refuses
