@@ -2327,6 +2327,88 @@ const release = () => fire('mouseup', { button: 0 });
     }
   }
 
+  /* #1142: a health kit is worth 25 only when all of it fits. Drive the real key listeners and
+     frame loop in one flat lane, then take damage and return over the same preserved kit. */
+  {
+    let health;
+    sandbox.__healthKey = (code, down) => fire(down ? 'keydown' : 'keyup',
+      { code, preventDefault: noop, repeat: false });
+    try {
+      health = vm.runInContext(`(() => {
+        startLevel(0, true); S.mode = 'play'; S.locked = false; S.diff = 1; S.exitOpen = false;
+        ENEMIES.length = 0; PROJ.length = 0; PICKUPS.length = 0; PROPS.length = 0; PARTS.length = 0;
+        for (const k in keys) delete keys[k];
+        mouse.dx = mouse.dy = 0; mouse.down = false; mouse.rdown = false;
+        let lane = null;
+        for (let y = 2; y < MH - 2 && !lane; y++) for (let x = 2; x < MW - 8 && !lane; x++) {
+          let open = true;
+          for (let k = 0; k < 7; k++) {
+            const i = y * MW + x + k;
+            if (isSolid(x + k + 0.5, y + 0.5) || MAP.fz[i] !== MAP.fz[y * MW + x]) { open = false; break; }
+          }
+          if (open) lane = { x, y };
+        }
+        if (!lane) return { skip: 'no flat seven-cell lane for the health-kit row' };
+        const startX = lane.x + 0.5, kitX = lane.x + 2.5, py = lane.y + 0.5;
+        let clock = 1000; last = 0;
+        const tick = () => { clock += 1000 / 60; frameInner(clock); };
+        const walk = (code, n) => {
+          window.__healthKey(code, true);
+          for (let i = 0; i < n; i++) tick();
+          window.__healthKey(code, false);
+        };
+        const setup = value => {
+          P.x = startX; P.y = py; P.z = floorAt(P.x, P.y); P.ang = 0; P.pitch = 0;
+          P.vx = P.vy = P.vz = 0; P.air = false; P.crouch = 0; P.ads = 0;
+          P.hp = value; P.armor = 0; P.deadT = 0; P.fireT = 0; P.reloadT = 0; P.swapT = 0;
+          PICKUPS.length = 0;
+          const kit = { type: 'health', x: kitX, y: py, bob: 0, dead: false };
+          PICKUPS.push(kit); window.__healthKit = kit; feed.length = 0;
+        };
+        const snap = () => {
+          const texts = [], oldFill = ctx.fillText;
+          ctx.fillText = text => texts.push(String(text));
+          try { renderOverlay(); } finally { ctx.fillText = oldFill; }
+          return { hp: P.hp, dead: window.__healthKit.dead, x: P.x,
+            hud: texts.includes(String(Math.ceil(P.hp)).padStart(3, '0')),
+            feed: feed.map(f => f.text), texts };
+        };
+        setup(90); walk('KeyW', 60);
+        const near = snap();
+        damagePlayer(30);
+        walk('KeyS', 60);
+        const recovered = snap();
+        setup(50); walk('KeyW', 60);
+        const normal = snap();
+        setup(100); walk('KeyW', 60);
+        const full = snap();
+        return { startX, kitX, near, recovered, normal, full };
+      })()`, ctxVm);
+    } catch (e) {
+      expect('health-kit movement regression setup (#1142)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      delete sandbox.__healthKey;
+    }
+    if (health && !health.skip) {
+      const summary = r => `hp ${r.hp}, kit ${r.dead ? 'consumed' : 'left'}, x ${r.x.toFixed(2)}, HUD ${r.hud}, feed ${JSON.stringify(r.feed)}`;
+      expect('a health kit at 90 HP is preserved when only part of it fits (#1142)',
+        health.near.hp === 90 && !health.near.dead && health.near.x > health.kitX &&
+        health.near.hud && !health.near.feed.includes('+25 HEALTH'), summary(health.near));
+      expect('the same preserved kit gives the full +25 after damage (#1142)',
+        health.recovered.hp === 85 && health.recovered.dead && health.recovered.x < health.kitX &&
+        health.recovered.hud && health.recovered.feed.includes('+25 HEALTH'), summary(health.recovered));
+      expect('an open-lane kit at 50 HP still restores 25 to 75 (#1142)',
+        health.normal.hp === 75 && health.normal.dead && health.normal.x > health.kitX &&
+        health.normal.hud && health.normal.feed.includes('+25 HEALTH'), summary(health.normal));
+      expect('a health kit at 100 HP remains on the floor (#1142)',
+        health.full.hp === 100 && !health.full.dead && health.full.x > health.kitX &&
+        health.full.hud && !health.full.feed.includes('+25 HEALTH'), summary(health.full));
+    } else {
+      expect('health-kit movement regression found a clear lane (#1142)', false,
+        health && health.skip ? health.skip : 'no result');
+    }
+  }
+
   /* #1133: exploration is visibility, not distance. Use a generated open lane with a solid
      column behind the arrival seat and an open cell beyond it. The player walks forward along
      the lane, turns and returns; the cell beyond the wall must stay hidden while the clear-lane
