@@ -7013,6 +7013,16 @@ function drawHUD(U) {
   ctx.font = `600 ${11 * U}px ui-monospace,monospace`; ctx.fillStyle = 'rgba(120,145,175,.75)';
   const mm = Math.floor(S.runT / 60), ss = Math.floor(S.runT % 60);
   ctx.fillText(`${LEVELS[S.level].name}  ·  T+${mm}:${String(ss).padStart(2, '0')}  ·  ACC ${P.shots ? Math.round(P.hits / P.shots * 100) : 0}%`, pad, pad + 14 * U);
+  if (S.returnMark) {
+    const dx = S.returnMark.x + 0.5 - P.x, dy = S.returnMark.y + 0.5 - P.y;
+    const raw = Math.atan2(dy, dx) - P.ang, a = Math.atan2(Math.sin(raw), Math.cos(raw)), d = Math.hypot(dx, dy);
+    const dir = d < 0.05 ? 'HERE' : Math.abs(a) < Math.PI / 4 ? 'AHEAD' : Math.abs(a) > Math.PI * 0.75 ? 'BEHIND' : a > 0 ? 'RIGHT' : 'LEFT';
+    ctx.save(); ctx.translate(pad + 7 * U, pad + 34 * U); ctx.rotate(a);
+    ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.moveTo(10 * U, 0); ctx.lineTo(-5 * U, -5 * U);
+    ctx.lineTo(-2 * U, 0); ctx.lineTo(-5 * U, 5 * U); ctx.closePath(); ctx.fill(); ctx.restore();
+    ctx.textAlign = 'left'; ctx.font = `700 ${11 * U}px ui-monospace,monospace`; ctx.fillStyle = '#ffd166';
+    ctx.fillText(`RETURN ${dir} ${d.toFixed(1)}m`, pad + 20 * U, pad + 38 * U);
+  }
 }
 
 function drawFeed(U) {
@@ -7026,6 +7036,14 @@ function drawFeed(U) {
     ctx.fillStyle = f.col; ctx.fillText(f.text, DW - 26 * U, y0 + 12 * U + i * 18 * U);
   }
   ctx.globalAlpha = 1; ctx.textAlign = 'left';
+}
+
+function drawReturnMark(U, x0, y0, s) {
+  if (!S.returnMark) return;
+  const mx = x0 + (S.returnMark.x + 0.5) * s, my = y0 + (S.returnMark.y + 0.5) * s;
+  ctx.fillStyle = '#ffd166';
+  ctx.beginPath(); ctx.moveTo(mx, my - 3 * U); ctx.lineTo(mx + 3 * U, my);
+  ctx.lineTo(mx, my + 3 * U); ctx.lineTo(mx - 3 * U, my); ctx.closePath(); ctx.fill();
 }
 
 let mmLayer = null, mmCtx = null, mmKey = '', mmRevealed = -1, mmBuild = -1;
@@ -7076,6 +7094,7 @@ function drawMinimap(U) {
   // exit
   ctx.fillStyle = S.exitOpen ? '#7ff0ff' : 'rgba(120,140,160,.6)';
   ctx.beginPath(); ctx.arc(x0 + exitX * s, y0 + exitY * s, Math.max(2, s * 0.7), 0, TAU); ctx.fill();
+  drawReturnMark(U, x0, y0, s);
   // player
   ctx.save();
   ctx.translate(x0 + P.x * s, y0 + P.y * s); ctx.rotate(P.ang);

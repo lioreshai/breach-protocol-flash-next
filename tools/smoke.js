@@ -3357,6 +3357,80 @@ const release = () => fire('mouseup', { button: 0 });
     }
   }
 
+  /* #1174: drive the real K and M handlers, then use the normal movement/update path to leave and
+     return to the marked cell. Keep this at the end so its synthetic combat-free seat cannot change
+     any earlier encounter or render reference. */
+  {
+    let marker = null;
+    try {
+      const setup = vm.runInContext(`(() => {
+        startGame(); S.mode='play'; S.locked=true; S.showMap=true; S.exitOpen=false;
+        ENEMIES.length=0; PROPS.length=0; PROJ.length=0; PICKUPS.length=0; PARTS.length=0;
+        for (const k in keys) delete keys[k]; mouse.down=mouse.rdown=false; mouse.dx=mouse.dy=0;
+        P.hp=100; P.deadT=0; P.vx=P.vy=P.vz=0; P.air=false; P.pitch=0;
+        const cx=P.x|0, cy=P.y|0, dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+        const d=dirs.find(([dx,dy])=>{
+          const x=cx+dx, y=cy+dy;
+          return x>0 && y>0 && x<MW-1 && y<MH-1 && !MAP.cell[y*MW+x] &&
+            MAP.fz[y*MW+x]===MAP.fz[cy*MW+cx];
+        });
+        if (!d) return false;
+        P.x=cx+0.5; P.y=cy+0.5; P.z=floorAt(P.x,P.y); P.ang=Math.atan2(d[1],d[0]);
+        return true;
+      })()`, ctxVm);
+      if (!setup) throw new Error('no open adjacent cell for the return-marker lane');
+      const hud = () => {
+        capturedText.length=0; captureText=true;
+        try { vm.runInContext('renderOverlay()', ctxVm); }
+        finally { captureText=false; }
+        return capturedText.find(t => t.startsWith('RETURN ')) || '';
+      };
+      press('KeyK');
+      const placed = vm.runInContext('({mark:S.returnMark,cell:[P.x|0,P.y|0],map:S.showMap,banner:S.banner})', ctxVm);
+      const placedHud = hud();
+      fire('keydown', { code:'KeyW', preventDefault:noop, repeat:false });
+      vm.runInContext('for(let i=0;i<24;i++) update(1/60)', ctxVm);
+      fire('keyup', { code:'KeyW', preventDefault:noop, repeat:false });
+      const away = vm.runInContext('({cell:[P.x|0,P.y|0],distance:Math.hypot(S.returnMark.x+0.5-P.x,S.returnMark.y+0.5-P.y)})', ctxVm);
+      press('KeyM');
+      const mapOff = vm.runInContext('({mark:S.returnMark,map:S.showMap})', ctxVm);
+      press('KeyM');
+      const mapOn = vm.runInContext('({mark:S.returnMark,map:S.showMap})', ctxVm);
+      const awayHud = hud();
+      fire('keydown', { code:'KeyW', preventDefault:noop, repeat:false });
+      vm.runInContext(`P.ang=Math.atan2(S.returnMark.y+0.5-P.y,S.returnMark.x+0.5-P.x);
+        for(let i=0;i<90;i++){update(1/60);if(Math.hypot(S.returnMark.x+0.5-P.x,S.returnMark.y+0.5-P.y)<0.25)break;}`, ctxVm);
+      fire('keyup', { code:'KeyW', preventDefault:noop, repeat:false });
+      const returned = vm.runInContext('({cell:[P.x|0,P.y|0],distance:Math.hypot(S.returnMark.x+0.5-P.x,S.returnMark.y+0.5-P.y),solid:isSolid(P.x,P.y)})', ctxVm);
+      press('KeyK');
+      const cleared = vm.runInContext('({mark:S.returnMark,banner:S.banner})', ctxVm);
+      press('KeyK');
+      el('retry').onclick();
+      const restarted = vm.runInContext('({mark:S.returnMark,mode:S.mode})', ctxVm);
+      press('KeyK');
+      el('again2').onclick();
+      const newRun = vm.runInContext('({mark:S.returnMark,mode:S.mode})', ctxVm);
+      marker = { placed, placedHud, away, mapOff, mapOn, awayHud, returned, cleared, restarted, newRun };
+    } catch (e) {
+      expect('return marker regression setup (#1174)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally { captureText=false; }
+    if (marker) {
+      expect('K places one return marker at the current cell and draws its HUD cue (#1174)',
+        !!marker.placed.mark && marker.placed.mark.x===marker.placed.cell[0] && marker.placed.mark.y===marker.placed.cell[1] &&
+        marker.placed.map && marker.placedHud.startsWith('RETURN '), JSON.stringify(marker.placed) + ' ' + marker.placedHud);
+      expect('return marker survives M toggles and updates direction/distance (#1174)',
+        marker.mapOff.map===false && marker.mapOn.map===true &&
+        JSON.stringify(marker.mapOff.mark)===JSON.stringify(marker.placed.mark) && JSON.stringify(marker.mapOn.mark)===JSON.stringify(marker.placed.mark) &&
+        marker.awayHud.startsWith('RETURN ') && marker.awayHud!==marker.placedHud, JSON.stringify({away:marker.away,off:marker.mapOff,on:marker.mapOn,hud:marker.awayHud}));
+      expect('the marked cell is reachable through normal movement and collision (#1174)',
+        marker.returned.cell[0]===marker.placed.mark.x && marker.returned.cell[1]===marker.placed.mark.y &&
+        !marker.returned.solid && marker.returned.distance<0.8, JSON.stringify(marker.returned));
+      expect('K clears the return marker (#1174)', marker.cleared.mark===null && marker.cleared.banner==='RETURN MARKER CLEARED', JSON.stringify(marker.cleared));
+      expect('sector restart and a new run clear the return marker (#1174)',
+        marker.restarted.mark===null && marker.newRun.mark===null && marker.restarted.mode==='play' && marker.newRun.mode==='play', JSON.stringify({restart:marker.restarted,run:marker.newRun}));
+    }
+  }
+
   if (RASTER_SUMMARY) console.log(RASTER_SUMMARY);
   console.log(`${failed} assertion(s) failed`);
   console.log(process.exitCode ? 'SMOKE FAILED' : 'SMOKE PASSED');
