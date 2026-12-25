@@ -3440,6 +3440,68 @@ const release = () => fire('mouseup', { button: 0 });
     }
   }
 
+  /* #1173: the original weapon key is a cancellation choice, not a way around the swap lockout. */
+  {
+    const swapState = () => vm.runInContext(`({weapon:P.weapon,swapT:P.swapT,swapFrom:P.swapFrom,
+      mag:P.mag.slice(),reserve:P.reserve.slice(),shots:P.shots})`, ctxVm);
+    const setupSwap = () => {
+      vm.runInContext(`startGame(); S.mode='play'; S.locked=true; S.exitOpen=false;
+        ENEMIES.length=0; PROPS.length=0; PROJ.length=0; PICKUPS.length=0; PARTS.length=0;
+        for(const k in keys) delete keys[k]; mouse.down=false; mouse.rdown=false;
+        P.weapon=0; P.mag=[12,6,34]; P.reserve=[150,66,280]; P.gren=4;
+        P.fireT=0; P.reloadT=0; P.swapT=0; P.swapFrom=-1; P.deadT=0; P.semiLock=false; P.shots=0;
+        P.hp=100; P.armor=0;`, ctxVm);
+      press('Digit2');
+    };
+    const fireOnce = () => { fire('mousedown', { button: 0 }); frames(1); release(); };
+    const unchanged = s => JSON.stringify(s.mag) === JSON.stringify([12,6,34]) &&
+      JSON.stringify(s.reserve) === JSON.stringify([150,66,280]) && s.shots === 0;
+
+    setupSwap();
+    const cancelStarted = swapState();
+    press('Digit1');
+    const cancelled = swapState();
+    fireOnce();
+    const cancelFired = swapState();
+
+    setupSwap();
+    frames(30);
+    const committed = swapState();
+    fireOnce();
+    const commitFired = swapState();
+
+    setupSwap();
+    press('Digit3');
+    const differentKey = swapState();
+    fireOnce();
+    const differentFire = swapState();
+    frames(30);
+    const differentSettled = swapState();
+    fireOnce();
+    const differentSettledFire = swapState();
+
+    expect('original weapon key cancels an in-flight swap without moving ammunition (#1173)',
+      cancelStarted.weapon === 1 && cancelStarted.swapT > 0 && cancelled.weapon === 0 && cancelled.swapT === 0 &&
+      cancelled.swapFrom === -1 && unchanged(cancelled), JSON.stringify({cancelStarted,cancelled}));
+    expect('pistol fires on the next normal update after cancellation (#1173)',
+      cancelFired.weapon === 0 && cancelFired.mag[0] === 11 && cancelFired.mag[1] === 6 &&
+      JSON.stringify(cancelFired.reserve) === JSON.stringify([150,66,280]) && cancelFired.shots === 1,
+      JSON.stringify(cancelFired));
+    expect('letting the swap finish still equips and fires the shotgun (#1173)',
+      committed.weapon === 1 && committed.swapT === 0 && committed.swapFrom === -1 && unchanged(committed) &&
+      commitFired.weapon === 1 && commitFired.mag[1] === 5 && commitFired.mag[0] === 12 &&
+      JSON.stringify(commitFired.reserve) === JSON.stringify([150,66,280]) && commitFired.shots === 1,
+      JSON.stringify({committed,commitFired}));
+    expect('a different weapon key cannot bypass the swap lockout (#1173)',
+      differentKey.weapon === 1 && differentKey.swapT > 0 && unchanged(differentKey) &&
+      differentFire.weapon === 1 && differentFire.swapT > 0 && unchanged(differentFire),
+      JSON.stringify({differentKey,differentFire}));
+    expect('the locked swap still commits normally after a different key (#1173)',
+      differentSettled.weapon === 1 && differentSettled.swapT === 0 && unchanged(differentSettled) &&
+      differentSettledFire.mag[1] === 5 && differentSettledFire.shots === 1,
+      JSON.stringify({differentSettled,differentSettledFire}));
+  }
+
   /* #1174: drive the real K and M handlers, then use the normal movement/update path to leave and
      return to the marked cell. Keep this at the end so its synthetic combat-free seat cannot change
      any earlier encounter or render reference. */
