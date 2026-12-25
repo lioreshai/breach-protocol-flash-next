@@ -22,6 +22,7 @@ function setDiff(i) {
 
 function resetRun() {
   clearLean();
+  S.returnMark = null;
   P.hp = 100; P.armor = 0; P.armorPolicy = 'AUTO'; P.mag = WEAPONS.map(w => w.mag); P.reserve = WEAPONS.map(w => w.cap); P.gren = 4;
   P.weapon = 0; P.vkMode = 'AUTO'; P.semiLock = false; P.vx = P.vy = 0; P.pitch = 0; P.deadT = 0; P.reloadT = 0; P.fireT = 0; P.swapT = 0; P.swapFrom = -1; P.meleeQueued = false; P.shoveQueued = false;
   P.ads = 0; P.crouch = 0; P.sprint = 0; P.stamina = 1; P.sprintLocked = false;
@@ -35,6 +36,7 @@ function resetRun() {
 }
 function startLevel(i, fresh) {
   S.level = i;
+  S.returnMark = null;
   S.exitOpen = false; S.dmgDirT = 0; PARTS.length = 0; PROJ.length = 0;
   genLevel(i);
   clearLean();
@@ -169,6 +171,10 @@ addEventListener('keydown', e => {
     P.vkMode = P.vkMode === 'SEMI' ? 'AUTO' : 'SEMI';
     if (P.vkMode === 'SEMI' && mouse.down) P.semiLock = true;
     banner('VK-36 FIRE: ' + P.vkMode, 1.4);
+  }
+  else if (c === 'KeyK') {
+    S.returnMark = S.returnMark ? null : { x: P.x | 0, y: P.y | 0 };
+    banner(S.returnMark ? 'RETURN MARKER SET' : 'RETURN MARKER CLEARED', 1.2);
   }
   else if (c === 'KeyM') S.showMap = !S.showMap;
   else if (c === 'KeyY') P.armorPolicy = P.armorPolicy === 'AUTO' ? 'PRESERVE' : 'AUTO';
