@@ -288,10 +288,26 @@ function tryFire() {
 }
 function tryMelee() {
   if (S.mode !== 'play' || P.deadT > 0 || P.fireT > 0 || P.reloadT > 0 || P.swapT > 0) return;
+  let deflected = false;
+  for (const p of PROJ) {
+    if (p.kind !== 'orb' || p.deflected) continue;
+    const dx = P.x - p.x, dy = P.y - p.y, dist = Math.hypot(dx, dy);
+    const speed = Math.hypot(p.vx, p.vy);
+    if (dist > 1.25 || dist < 1e-6 || speed < 1e-6 || dx * p.vx + dy * p.vy <= 0) continue;
+    // Only an orb that will reach the existing 0.45 m hit radius within 0.18 s is in the parry
+    // window. An early press remains an ordinary melee action and does not protect the player.
+    if ((dist - 0.45) / speed > 0.18) continue;
+    const inZ = p.z > P.z + (P.crouch ? 0.16 : 0.02) && p.z < playerTop();
+    if (!inZ || !los(P.x, P.y, p.x, p.y)) continue;
+    // Reverse the orb away from the player, preserving its speed. The flag also prevents a
+    // deflected orb from damaging the player if later motion brings it back through the hit radius.
+    p.vx = -dx / dist * speed; p.vy = -dy / dist * speed; p.deflected = true;
+    deflected = true;
+  }
   const h = hitscan(P.ang, 0, 1.35, 0);
-  if (!h.enemy) return;
+  if (!h.enemy && !deflected) return;
   P.fireT = 0.3;
-  damageEnemy(h.enemy, 18, false, Math.cos(P.ang), Math.sin(P.ang));
+  if (h.enemy) damageEnemy(h.enemy, 18, false, Math.cos(P.ang), Math.sin(P.ang));
 }
 function reload() {
   const w = WEAPONS[P.weapon];
@@ -304,13 +320,20 @@ function finishReload() {
   const w = WEAPONS[P.weapon], need = w.mag - P.mag[P.weapon], take = Math.min(need, P.reserve[P.weapon]);
   P.mag[P.weapon] += take; P.reserve[P.weapon] -= take;
 }
-function switchWeapon(i) {
-  if (i === P.weapon || i < 0 || i >= WEAPONS.length || P.swapT > 0) return;
+function switchWeapon(i, allowCancel = false) {
+  if (i === P.weapon || i < 0 || i >= WEAPONS.length) return;
+  if (P.swapT > 0) {
+    if (allowCancel && i === P.swapFrom) {
+      P.weapon = i; P.swapT = 0; P.swapFrom = -1; SND.ui(520);
+    }
+    return;
+  }
+  P.swapFrom = P.weapon;
   P.weapon = i; P.swapT = 0.34; P.reloadT = 0; SND.ui(520);
 }
 function throwGrenade() {
   if (P.gren <= 0 || P.swapT > 0 || P.deadT > 0) return;
-  P.gren--; P.swapT = 0.35; P.reloadT = 0; SND.reload(0);
+  P.gren--; P.swapT = 0.35; P.swapFrom = -1; P.reloadT = 0; SND.reload(0);
   const dx = Math.cos(P.ang), dy = Math.sin(P.ang);
   PROJ.push({
     kind: 'gren', x: P.x + dx * 0.4, y: P.y + dy * 0.4, z: eyeH() - 0.1,
@@ -895,6 +918,7 @@ function updatePlayer(dt) {
   // weapon timers
   P.fireT = Math.max(0, P.fireT - dt);
   P.swapT = Math.max(0, P.swapT - dt);
+  if (P.swapT === 0) P.swapFrom = -1;
   P.hurtT = Math.max(0, P.hurtT - dt);
   P.kick *= Math.pow(0.0006, dt);
   P.recoil *= Math.pow(0.06, dt);                // shots climb, then settle - never the player's own aim
@@ -1273,7 +1297,7 @@ function updateProjectiles(dt) {
       // a raised band registered as a hit at their legs. The window is the body now: feet plus a
       // crouch allowance up to playerTop(), which already carries P.z.
       const inZ = p.z > P.z + (P.crouch ? 0.16 : 0.02) && p.z < playerTop();
-      if (dd < 0.45 && inZ && P.deadT === 0) {
+      if (!p.deflected && dd < 0.45 && inZ && P.deadT === 0) {
         damagePlayer(p.dmg * (1 + S.level * LVL_RAMP), Math.atan2(p.y - P.y, p.x - P.x));   // #358 ramp
         burstParts(p.x, p.y, p.z, 12, 2.2, '#b6ff7a', 0.4, 0.08, true, 1);
         SND.enemyShot(0); PROJ.splice(i, 1); continue;

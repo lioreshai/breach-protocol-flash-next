@@ -3093,13 +3093,16 @@ const release = () => fire('mouseup', { button: 0 });
           P.ang = 0; P.pitch = 0; P.recoil = 0; P.kick = 0; P.ads = 0;
           P.fireT = 0; P.reloadT = 0; P.swapT = 0; P.semiLock = false; P.weapon = 0;
           const e = makeEnemy('grunt', P.x + 0.8, P.y);
-          e.hp = e.maxhp = 34; e.state = 'sleep'; e.alert = false; e.cd = 999; e.atkT = 0;
+          e.hp = e.maxhp = 34; e.state = action === 'melee' ? 'chase' : 'sleep';
+          e.alert = action === 'melee'; e.cd = 999; e.atkT = action === 'melee' ? 0.2 : 0; e.atkMode = 'melee';
           e.vx = e.vy = e.svx = e.svy = 0; e.air = false; ENEMIES.push(e); window.__meleeEnemy = e;
-          const before = { mag: P.mag.slice(), reserve: P.reserve.slice(), shots: P.shots, hp: e.hp, alert: e.alert };
+          const before = { mag: P.mag.slice(), reserve: P.reserve.slice(), shots: P.shots, hp: e.hp, alert: e.alert,
+            windup: e.atkT };
           if (action === 'melee') { window.__keyDown('KeyF'); window.__keyUp('KeyF'); update(1 / 60); update(1 / 60); }
           else { window.__mouseDown(); update(1 / 60); window.__mouseUp(); }
           const out = { action, before, after: { mag: P.mag.slice(), reserve: P.reserve.slice(), shots: P.shots,
-            hp: __meleeEnemy.hp, alert: __meleeEnemy.alert, stagger: __meleeEnemy.stagger, damage: P.dmg } };
+            hp: __meleeEnemy.hp, alert: __meleeEnemy.alert, stagger: __meleeEnemy.stagger, damage: P.dmg,
+            atkT: __meleeEnemy.atkT } };
           for (const k in keys) delete keys[k]; mouse.down = false; mouse.rdown = false;
           return out;
         };
@@ -3121,10 +3124,84 @@ const release = () => fire('mouseup', { button: 0 });
         JSON.stringify(a.before.reserve) === JSON.stringify(a.after.reserve);
       expect('KeyF lands one close-range hit and preserves every ammunition count (#1152)',
         !!(m && p && !m.skip && !p.skip && m.after.hp === 16 && m.after.damage === 18 &&
-          m.after.shots === 0 && sameAmmo(m) && m.after.alert && m.after.stagger > 0), JSON.stringify(encounter));
+          m.after.shots === 0 && sameAmmo(m) && m.after.alert && m.after.stagger > 0 &&
+          m.before.windup > 0 && m.after.atkT === 0), JSON.stringify(encounter));
       expect('the pistol control keeps its ammunition, shot, damage and alert behavior (#1152)',
         !!(m && p && !m.skip && !p.skip && p.after.hp === 18 && p.after.damage === 16 &&
           p.after.shots === 1 && p.after.mag[0] === 11 && p.after.alert && p.after.stagger > 0), JSON.stringify(encounter));
+    }
+  }
+
+  /* #1177: F turns an orb that is about to hit back without spending ammunition. The same real-key
+     encounter also checks that an early press and no input still take damage, and that strafing remains
+     an independent dodge. Enemy wind-up interruption is covered by the #1152 melee regression above. */
+  {
+    sandbox.__orbKey = (code, down) => fire(down ? 'keydown' : 'keyup',
+      { code, preventDefault: noop, repeat: false });
+    let encounter;
+    try {
+      encounter = vm.runInContext(`(() => {
+        const R0 = Math.random;
+        const arm = action => {
+          Math.random = () => 0.5;
+          startLevel(0, true); S.mode = 'play'; S.locked = true; S.diff = 1; S.exitOpen = false;
+          const x0 = 2, y0 = 2, SZ = 12;
+          for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++) {
+            const i = y * MW + x;
+            MAP.cell[i] = 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+          }
+          linkBoundaries();
+          const reach = bfsReach(MAP.cell, MAP.fz, MW, (y0 + 2) * MW + x0 + 2, MAP.vb, MAP.feat);
+          for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++)
+            if (reach[y * MW + x] < 0) { Math.random = R0; return { skip: 'unreachable synthetic orb lane' }; }
+          ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0;
+          for (const k in keys) delete keys[k];
+          mouse.down = false; mouse.rdown = false; mouse.dx = mouse.dy = 0;
+          P.x = x0 + 2.5; P.y = y0 + 2.5; P.z = floorAt(P.x, P.y); P.air = false; P.vz = 0;
+          P.vx = P.vy = 0; P.hp = 100; P.armor = 0; P.deadT = 0; P.crouch = 0;
+          P.ang = 0; P.pitch = 0; P.fireT = 0; P.reloadT = 0; P.swapT = 0; P.weapon = 0;
+          const before = { mag: P.mag.slice(), reserve: P.reserve.slice(), shots: P.shots };
+          const startX = P.x, startY = P.y;
+          if (action === 'strafe') {
+            window.__orbKey('KeyD', true);
+            for (let f = 0; f < 30; f++) update(1 / 60);
+          }
+          const orbDistance = action === 'deflect' || action === 'idle' ? 1 : 3;
+          PROJ.push({ kind: 'orb', x: P.x + orbDistance,
+            y: P.y, z: P.z + 0.6, vx: -8.6, vy: 0, vz: 0, t: 4.5, tex: PROP.orb[0], scale: 0.42, dmg: 9 });
+          if (action === 'deflect' || action === 'early') window.__orbKey('KeyF', true);
+          for (let f = 0; f < 20; f++) update(1 / 60);
+          window.__orbKey('KeyF', false); window.__orbKey('KeyD', false);
+          const out = { action, before, hp: P.hp, px: P.x, py: P.y, moved: Math.abs(P.x - startX), movedY: Math.abs(P.y - startY),
+            orbs: PROJ.filter(p => p.kind === 'orb').map(p => ({ x: p.x, y: p.y, vx: p.vx, vy: p.vy })),
+            mag: P.mag.slice(), reserve: P.reserve.slice(), shots: P.shots };
+          for (const k in keys) delete keys[k];
+          Math.random = R0;
+          return out;
+        };
+        return { deflect: arm('deflect'), early: arm('early'), idle: arm('idle'), strafe: arm('strafe') };
+      })()`, ctxVm);
+    } catch (e) {
+      expect('orb deflection regression setup (#1177)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      delete sandbox.__orbKey;
+    }
+    if (encounter) {
+      const sameAmmo = a => JSON.stringify(a.before.mag) === JSON.stringify(a.mag) &&
+        JSON.stringify(a.before.reserve) === JSON.stringify(a.reserve) && a.before.shots === a.shots;
+      const d = encounter.deflect;
+      expect('real KeyF deflects an incoming close orb without damage or ammunition (#1177)',
+        !!(d && !d.skip && d.hp === 100 && d.orbs.length === 1 && d.orbs[0].vx > 0 &&
+          d.orbs[0].x > d.px + 0.45 && sameAmmo(d)),
+        JSON.stringify(encounter.deflect));
+      expect('early and missed F presses retain normal orb damage (#1177)',
+        ['early', 'idle'].every(k => {
+          const a = encounter[k];
+          return a && !a.skip && a.hp < 100 && a.orbs.length === 0;
+        }), JSON.stringify({ early: encounter.early, idle: encounter.idle }));
+      expect('strafe still dodges an orb without an F press (#1177)',
+        !!(encounter.strafe && !encounter.strafe.skip && encounter.strafe.hp === 100 &&
+          encounter.strafe.movedY > 0.5 && encounter.strafe.orbs.length === 1), JSON.stringify(encounter.strafe));
     }
   }
 
@@ -3519,6 +3596,142 @@ const release = () => fire('mouseup', { button: 0 });
       expect('VK-36 AUTO keeps the existing automatic rate (#1169)',
         vk.autoHold.shots - vk.semiSecond.shots === 5 && vk.autoHold.mag === vk.semiSecond.mag - 5,
         JSON.stringify(vk));
+    }
+  }
+
+  /* #1173: the original weapon key is a cancellation choice, not a way around the swap lockout. */
+  {
+    const swapState = () => vm.runInContext(`({weapon:P.weapon,swapT:P.swapT,swapFrom:P.swapFrom,
+      mag:P.mag.slice(),reserve:P.reserve.slice(),shots:P.shots})`, ctxVm);
+    const setupSwap = () => {
+      vm.runInContext(`startGame(); S.mode='play'; S.locked=true; S.exitOpen=false;
+        ENEMIES.length=0; PROPS.length=0; PROJ.length=0; PICKUPS.length=0; PARTS.length=0;
+        for(const k in keys) delete keys[k]; mouse.down=false; mouse.rdown=false;
+        P.weapon=0; P.mag=[12,6,34]; P.reserve=[150,66,280]; P.gren=4;
+        P.fireT=0; P.reloadT=0; P.swapT=0; P.swapFrom=-1; P.deadT=0; P.semiLock=false; P.shots=0;
+        P.hp=100; P.armor=0;`, ctxVm);
+      press('Digit2');
+    };
+    const fireOnce = () => { fire('mousedown', { button: 0 }); frames(1); release(); };
+    const unchanged = s => JSON.stringify(s.mag) === JSON.stringify([12,6,34]) &&
+      JSON.stringify(s.reserve) === JSON.stringify([150,66,280]) && s.shots === 0;
+
+    setupSwap();
+    const cancelStarted = swapState();
+    press('Digit1');
+    const cancelled = swapState();
+    fireOnce();
+    const cancelFired = swapState();
+
+    setupSwap();
+    frames(30);
+    const committed = swapState();
+    fireOnce();
+    const commitFired = swapState();
+
+    setupSwap();
+    press('Digit3');
+    const differentKey = swapState();
+    fireOnce();
+    const differentFire = swapState();
+    frames(30);
+    const differentSettled = swapState();
+    fireOnce();
+    const differentSettledFire = swapState();
+
+    expect('original weapon key cancels an in-flight swap without moving ammunition (#1173)',
+      cancelStarted.weapon === 1 && cancelStarted.swapT > 0 && cancelled.weapon === 0 && cancelled.swapT === 0 &&
+      cancelled.swapFrom === -1 && unchanged(cancelled), JSON.stringify({cancelStarted,cancelled}));
+    expect('pistol fires on the next normal update after cancellation (#1173)',
+      cancelFired.weapon === 0 && cancelFired.mag[0] === 11 && cancelFired.mag[1] === 6 &&
+      JSON.stringify(cancelFired.reserve) === JSON.stringify([150,66,280]) && cancelFired.shots === 1,
+      JSON.stringify(cancelFired));
+    expect('letting the swap finish still equips and fires the shotgun (#1173)',
+      committed.weapon === 1 && committed.swapT === 0 && committed.swapFrom === -1 && unchanged(committed) &&
+      commitFired.weapon === 1 && commitFired.mag[1] === 5 && commitFired.mag[0] === 12 &&
+      JSON.stringify(commitFired.reserve) === JSON.stringify([150,66,280]) && commitFired.shots === 1,
+      JSON.stringify({committed,commitFired}));
+    expect('a different weapon key cannot bypass the swap lockout (#1173)',
+      differentKey.weapon === 1 && differentKey.swapT > 0 && unchanged(differentKey) &&
+      differentFire.weapon === 1 && differentFire.swapT > 0 && unchanged(differentFire),
+      JSON.stringify({differentKey,differentFire}));
+    expect('the locked swap still commits normally after a different key (#1173)',
+      differentSettled.weapon === 1 && differentSettled.swapT === 0 && unchanged(differentSettled) &&
+      differentSettledFire.mag[1] === 5 && differentSettledFire.shots === 1,
+      JSON.stringify({differentSettled,differentSettledFire}));
+  }
+
+  /* #1174: drive the real K and M handlers, then use the normal movement/update path to leave and
+     return to the marked cell. Keep this at the end so its synthetic combat-free seat cannot change
+     any earlier encounter or render reference. */
+  {
+    let marker = null;
+    try {
+      const setup = vm.runInContext(`(() => {
+        startGame(); S.mode='play'; S.locked=true; S.showMap=true; S.exitOpen=false;
+        ENEMIES.length=0; PROPS.length=0; PROJ.length=0; PICKUPS.length=0; PARTS.length=0;
+        for (const k in keys) delete keys[k]; mouse.down=mouse.rdown=false; mouse.dx=mouse.dy=0;
+        P.hp=100; P.deadT=0; P.vx=P.vy=P.vz=0; P.air=false; P.pitch=0;
+        const cx=P.x|0, cy=P.y|0, dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+        const d=dirs.find(([dx,dy])=>{
+          const x=cx+dx, y=cy+dy;
+          return x>0 && y>0 && x<MW-1 && y<MH-1 && !MAP.cell[y*MW+x] &&
+            MAP.fz[y*MW+x]===MAP.fz[cy*MW+cx];
+        });
+        if (!d) return false;
+        P.x=cx+0.5; P.y=cy+0.5; P.z=floorAt(P.x,P.y); P.ang=Math.atan2(d[1],d[0]);
+        return true;
+      })()`, ctxVm);
+      if (!setup) throw new Error('no open adjacent cell for the return-marker lane');
+      const hud = () => {
+        capturedText.length=0; captureText=true;
+        try { vm.runInContext('renderOverlay()', ctxVm); }
+        finally { captureText=false; }
+        return capturedText.find(t => t.startsWith('RETURN ')) || '';
+      };
+      press('KeyK');
+      const placed = vm.runInContext('({mark:S.returnMark,cell:[P.x|0,P.y|0],map:S.showMap,banner:S.banner})', ctxVm);
+      const placedHud = hud();
+      fire('keydown', { code:'KeyW', preventDefault:noop, repeat:false });
+      vm.runInContext('for(let i=0;i<24;i++) update(1/60)', ctxVm);
+      fire('keyup', { code:'KeyW', preventDefault:noop, repeat:false });
+      const away = vm.runInContext('({cell:[P.x|0,P.y|0],distance:Math.hypot(S.returnMark.x+0.5-P.x,S.returnMark.y+0.5-P.y)})', ctxVm);
+      press('KeyM');
+      const mapOff = vm.runInContext('({mark:S.returnMark,map:S.showMap})', ctxVm);
+      press('KeyM');
+      const mapOn = vm.runInContext('({mark:S.returnMark,map:S.showMap})', ctxVm);
+      const awayHud = hud();
+      fire('keydown', { code:'KeyW', preventDefault:noop, repeat:false });
+      vm.runInContext(`P.ang=Math.atan2(S.returnMark.y+0.5-P.y,S.returnMark.x+0.5-P.x);
+        for(let i=0;i<90;i++){update(1/60);if(Math.hypot(S.returnMark.x+0.5-P.x,S.returnMark.y+0.5-P.y)<0.25)break;}`, ctxVm);
+      fire('keyup', { code:'KeyW', preventDefault:noop, repeat:false });
+      const returned = vm.runInContext('({cell:[P.x|0,P.y|0],distance:Math.hypot(S.returnMark.x+0.5-P.x,S.returnMark.y+0.5-P.y),solid:isSolid(P.x,P.y)})', ctxVm);
+      press('KeyK');
+      const cleared = vm.runInContext('({mark:S.returnMark,banner:S.banner})', ctxVm);
+      press('KeyK');
+      el('retry').onclick();
+      const restarted = vm.runInContext('({mark:S.returnMark,mode:S.mode})', ctxVm);
+      press('KeyK');
+      el('again2').onclick();
+      const newRun = vm.runInContext('({mark:S.returnMark,mode:S.mode})', ctxVm);
+      marker = { placed, placedHud, away, mapOff, mapOn, awayHud, returned, cleared, restarted, newRun };
+    } catch (e) {
+      expect('return marker regression setup (#1174)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally { captureText=false; }
+    if (marker) {
+      expect('K places one return marker at the current cell and draws its HUD cue (#1174)',
+        !!marker.placed.mark && marker.placed.mark.x===marker.placed.cell[0] && marker.placed.mark.y===marker.placed.cell[1] &&
+        marker.placed.map && marker.placedHud.startsWith('RETURN '), JSON.stringify(marker.placed) + ' ' + marker.placedHud);
+      expect('return marker survives M toggles and updates direction/distance (#1174)',
+        marker.mapOff.map===false && marker.mapOn.map===true &&
+        JSON.stringify(marker.mapOff.mark)===JSON.stringify(marker.placed.mark) && JSON.stringify(marker.mapOn.mark)===JSON.stringify(marker.placed.mark) &&
+        marker.awayHud.startsWith('RETURN ') && marker.awayHud!==marker.placedHud, JSON.stringify({away:marker.away,off:marker.mapOff,on:marker.mapOn,hud:marker.awayHud}));
+      expect('the marked cell is reachable through normal movement and collision (#1174)',
+        marker.returned.cell[0]===marker.placed.mark.x && marker.returned.cell[1]===marker.placed.mark.y &&
+        !marker.returned.solid && marker.returned.distance<0.8, JSON.stringify(marker.returned));
+      expect('K clears the return marker (#1174)', marker.cleared.mark===null && marker.cleared.banner==='RETURN MARKER CLEARED', JSON.stringify(marker.cleared));
+      expect('sector restart and a new run clear the return marker (#1174)',
+        marker.restarted.mark===null && marker.newRun.mark===null && marker.restarted.mode==='play' && marker.newRun.mode==='play', JSON.stringify({restart:marker.restarted,run:marker.newRun}));
     }
   }
 

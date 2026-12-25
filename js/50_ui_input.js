@@ -22,8 +22,9 @@ function setDiff(i) {
 
 function resetRun() {
   clearLean();
+  S.returnMark = null;
   P.hp = 100; P.armor = 0; P.armorPolicy = 'AUTO'; P.mag = WEAPONS.map(w => w.mag); P.reserve = WEAPONS.map(w => w.cap); P.gren = 4;
-  P.weapon = 0; P.vkMode = 'AUTO'; P.semiLock = false; P.vx = P.vy = 0; P.pitch = 0; P.deadT = 0; P.reloadT = 0; P.fireT = 0; P.swapT = 0; P.meleeQueued = false; P.shoveQueued = false;
+  P.weapon = 0; P.vkMode = 'AUTO'; P.semiLock = false; P.vx = P.vy = 0; P.pitch = 0; P.deadT = 0; P.reloadT = 0; P.fireT = 0; P.swapT = 0; P.swapFrom = -1; P.meleeQueued = false; P.shoveQueued = false;
   P.ads = 0; P.crouch = 0; P.sprint = 0; P.stamina = 1; P.sprintLocked = false;
   P.z = floorAt(P.x, P.y); P.vz = 0; P.air = false; P.hurtT = 0; P.kick = 0; P.recoil = 0;
   P.landT = -1; P.landV = 0; P.dzV = 0;         // no carried-over knee from the last run's last landing (#634)
@@ -35,6 +36,7 @@ function resetRun() {
 }
 function startLevel(i, fresh) {
   S.level = i;
+  S.returnMark = null;
   S.exitOpen = false; S.dmgDirT = 0; PARTS.length = 0; PROJ.length = 0;
   genLevel(i);
   clearLean();
@@ -162,13 +164,17 @@ addEventListener('keydown', e => {
   }
   else if (c === 'KeyX') P.shoveQueued = true;
   else if (c === 'KeyF') P.meleeQueued = true;
-  else if (c === 'Digit1') switchWeapon(0);
-  else if (c === 'Digit2') switchWeapon(1);
-  else if (c === 'Digit3') switchWeapon(2);
+  else if (c === 'Digit1') switchWeapon(0, true);
+  else if (c === 'Digit2') switchWeapon(1, true);
+  else if (c === 'Digit3') switchWeapon(2, true);
   else if (c === 'KeyH' && P.weapon === 2) {
     P.vkMode = P.vkMode === 'SEMI' ? 'AUTO' : 'SEMI';
     if (P.vkMode === 'SEMI' && mouse.down) P.semiLock = true;
     banner('VK-36 FIRE: ' + P.vkMode, 1.4);
+  }
+  else if (c === 'KeyK') {
+    S.returnMark = S.returnMark ? null : { x: P.x | 0, y: P.y | 0 };
+    banner(S.returnMark ? 'RETURN MARKER SET' : 'RETURN MARKER CLEARED', 1.2);
   }
   else if (c === 'KeyM') S.showMap = !S.showMap;
   else if (c === 'KeyY') P.armorPolicy = P.armorPolicy === 'AUTO' ? 'PRESERVE' : 'AUTO';

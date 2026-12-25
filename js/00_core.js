@@ -274,7 +274,7 @@ const S = {
   level: 0, diff: 1, t: 0, dt: 0, fps: 0, frames: 0, fpsT: 0,
   locked: false, exitOpen: false, shake: 0, flash: 0, muzzle: 0, flashCol: [255, 90, 40],
   err: '', audioBroken: false, dmgDir: 0, dmgDirT: 0,
-  hitMark: 0, headMark: 0, banner: '', bannerT: 0, showMap: true, revealed: 0,
+  hitMark: 0, headMark: 0, banner: '', bannerT: 0, showMap: true, revealed: 0, returnMark: null,
   sound: true, perf: false, runT: 0, gfx: 1
 };
 const P = {
@@ -296,7 +296,7 @@ const P = {
   // Boot-time defaults only: resetRun() derives these from WEAPONS, which is the
   // source of truth. The old literals here had drifted from the weapon caps.
   weapon: 0, mag: [12, 6, 34], reserve: [150, 66, 280], gren: 4, semiLock: false, vkMode: 'AUTO',
-  fireT: 0, reloadT: 0, swapT: 0, meleeQueued: false, shoveQueued: false, ads: 0, hurtT: 0, kick: 0, deadT: 0,
+  fireT: 0, reloadT: 0, swapT: 0, swapFrom: -1, meleeQueued: false, shoveQueued: false, ads: 0, hurtT: 0, kick: 0, deadT: 0,
   kills: 0, shots: 0, hits: 0, dmg: 0, stepT: 0
 };
 const keys = Object.create(null);
