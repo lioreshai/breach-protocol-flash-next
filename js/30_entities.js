@@ -81,6 +81,31 @@ function makeEnemy(kind, x, y) {
   };
 }
 const eyeH = () => cfg.eye + P.z - P.crouch * 0.19;
+/* Ground lean moves the eye, never the collision body. Positive lean is the player's right;
+   at heading zero that is +y, matching the renderer's camera plane. */
+const LEAN_MAX = 0.34;
+const playerEyeX = () => P.x - Math.sin(P.ang) * P.lean;
+const playerEyeY = () => P.y + Math.cos(P.ang) * P.lean;
+function leanEyeClear(x, y) {
+  if (isSolid(x, y) || floorAt(x, y) !== floorAt(P.x, P.y)) return false;
+  if (propBlocks(x, y, 0.06, P.z)) return false;
+  if (!canEnter(P.x, P.y, x, y, P.z) || edgeStop(P.x, P.y, x, y, eyeH())) return false;
+  return losZ(P.x, P.y, eyeH(), x, y, eyeH());
+}
+function updateLean() {
+  const dir = P.deadT > 0 || P.air || S.mode !== 'play' || onLadder(P.x, P.y) ? 0 :
+    (keys['KeyV'] ? 1 : 0) - (keys['KeyZ'] ? 1 : 0);
+  const want = dir * LEAN_MAX;
+  if (!want) { P.lean = 0; return; }
+  const rx = -Math.sin(P.ang), ry = Math.cos(P.ang);
+  if (leanEyeClear(P.x + rx * want, P.y + ry * want)) { P.lean = want; return; }
+  let lo = 0, hi = want;
+  for (let i = 0; i < 8; i++) {
+    const mid = (lo + hi) / 2;
+    if (leanEyeClear(P.x + rx * mid, P.y + ry * mid)) lo = mid; else hi = mid;
+  }
+  P.lean = Math.abs(lo) < 1e-4 ? 0 : lo;
+}
 /* #1135: the projectile window is the body, not the camera. Standing still reaches P.z + 1;
    a fully crouched body reaches about P.z + 0.49, below the ordinary grunt arc at combat range. */
 const playerTop = () => eyeH() + (0.5 - P.crouch * 0.32);
@@ -143,7 +168,7 @@ function castRayDist(ox, oy, rx, ry, maxD) {
 
 /* analytic hitscan against cylinder-ish enemies */
 function hitscan(ang, tanP, range, minHitT = 0.25) {
-  const dx = Math.cos(ang), dy = Math.sin(ang), ox = P.x, oy = P.y, oz = eyeH();
+  const dx = Math.cos(ang), dy = Math.sin(ang), ox = playerEyeX(), oy = playerEyeY(), oz = eyeH();
   const wall = castRayDist(ox, oy, dx, dy, range);
   /* #125: a shot stops where it leaves the band it travels through, so a ray pitched above its own ceiling no
      longer reaches the wall behind it - and no longer paints a hole along that wall's top edge. #128 adds the
@@ -263,14 +288,31 @@ function tryFire() {
 }
 function tryMelee() {
   if (S.mode !== 'play' || P.deadT > 0 || P.fireT > 0 || P.reloadT > 0 || P.swapT > 0) return;
+  let deflected = false;
+  for (const p of PROJ) {
+    if (p.kind !== 'orb' || p.deflected) continue;
+    const dx = P.x - p.x, dy = P.y - p.y, dist = Math.hypot(dx, dy);
+    const speed = Math.hypot(p.vx, p.vy);
+    if (dist > 1.25 || dist < 1e-6 || speed < 1e-6 || dx * p.vx + dy * p.vy <= 0) continue;
+    // Only an orb that will reach the existing 0.45 m hit radius within 0.18 s is in the parry
+    // window. An early press remains an ordinary melee action and does not protect the player.
+    if ((dist - 0.45) / speed > 0.18) continue;
+    const inZ = p.z > P.z + (P.crouch ? 0.16 : 0.02) && p.z < playerTop();
+    if (!inZ || !los(P.x, P.y, p.x, p.y)) continue;
+    // Reverse the orb away from the player, preserving its speed. The flag also prevents a
+    // deflected orb from damaging the player if later motion brings it back through the hit radius.
+    p.vx = -dx / dist * speed; p.vy = -dy / dist * speed; p.deflected = true;
+    deflected = true;
+  }
   const h = hitscan(P.ang, 0, 1.35, 0);
-  if (!h.enemy) return;
+  if (!h.enemy && !deflected) return;
   P.fireT = 0.3;
-  damageEnemy(h.enemy, 18, false, Math.cos(P.ang), Math.sin(P.ang));
+  if (h.enemy) damageEnemy(h.enemy, 18, false, Math.cos(P.ang), Math.sin(P.ang));
 }
 function reload() {
   const w = WEAPONS[P.weapon];
-  if (P.reloadT > 0 || P.mag[P.weapon] >= w.mag || P.reserve[P.weapon] <= 0) return;
+  if (P.reloadT > 0) { P.reloadT = 0; SND.ui(520); return; }
+  if (P.mag[P.weapon] >= w.mag || P.reserve[P.weapon] <= 0) return;
   P.reloadT = w.reload; SND.reload(0);
   setTimeout(() => { if (P.reloadT > 0 && S.mode === 'play') SND.reload(1); }, Math.min(600, w.reload * 620));
 }
@@ -278,13 +320,20 @@ function finishReload() {
   const w = WEAPONS[P.weapon], need = w.mag - P.mag[P.weapon], take = Math.min(need, P.reserve[P.weapon]);
   P.mag[P.weapon] += take; P.reserve[P.weapon] -= take;
 }
-function switchWeapon(i) {
-  if (i === P.weapon || i < 0 || i >= WEAPONS.length || P.swapT > 0) return;
+function switchWeapon(i, allowCancel = false) {
+  if (i === P.weapon || i < 0 || i >= WEAPONS.length) return;
+  if (P.swapT > 0) {
+    if (allowCancel && i === P.swapFrom) {
+      P.weapon = i; P.swapT = 0; P.swapFrom = -1; SND.ui(520);
+    }
+    return;
+  }
+  P.swapFrom = P.weapon;
   P.weapon = i; P.swapT = 0.34; P.reloadT = 0; SND.ui(520);
 }
 function throwGrenade() {
   if (P.gren <= 0 || P.swapT > 0 || P.deadT > 0) return;
-  P.gren--; P.swapT = 0.35; P.reloadT = 0; SND.reload(0);
+  P.gren--; P.swapT = 0.35; P.swapFrom = -1; P.reloadT = 0; SND.reload(0);
   const dx = Math.cos(P.ang), dy = Math.sin(P.ang);
   PROJ.push({
     kind: 'gren', x: P.x + dx * 0.4, y: P.y + dy * 0.4, z: eyeH() - 0.1,
@@ -396,7 +445,7 @@ function explode(x, y, z, radius, dmg, ownDmg) {
 function damagePlayer(dmg, srcAng, ignoreArmor) {
   if (P.deadT > 0 || S.mode !== 'play') return;
   let d = dmg * DIFFS[S.diff].dmg;
-  if (!ignoreArmor && P.armor > 0) { const abs = Math.min(P.armor, d * 0.6); P.armor -= abs; d -= abs; }
+  if (!ignoreArmor && P.armor > 0 && P.armorPolicy !== 'PRESERVE') { const abs = Math.min(P.armor, d * 0.6); P.armor -= abs; d -= abs; }
   P.hp -= d; P.hurtT = 0.5; S.shake += Math.min(6, d * 0.5);
   S.flash = Math.max(S.flash, 0.4); S.flashCol = [255, 40, 30];
   SND.pain();
@@ -648,6 +697,45 @@ function eyeGive() {
   if (P.landT < 0) return 0;
   return -P.landV * P.landT * Math.exp(-LAND_GIVE_W * P.landT);
 }
+/* The same open exit is both the HUD's confirmation cue and the key handler's transition gate. Keep
+   the established same-floor/radius rule in one place so rendering and input cannot disagree. */
+function atExitPortal() {
+  return !!S.exitOpen && floorAt(P.x, P.y) === floorAt(exitX, exitY) &&
+    dist2(P.x, P.y, exitX, exitY) < 0.55;
+}
+
+/* X is a one-shot action, consumed by the next simulation frame. A crate must be in the
+   adjacent cell the player is facing; its destination must be open terrain on the same band
+   and clear of every other live prop. No terrain or random stream is touched. */
+function shoveCrate() {
+  const fx = Math.cos(P.ang), fy = Math.sin(P.ang);
+  const sx = Math.abs(fx) >= Math.abs(fy) ? (fx < 0 ? -1 : 1) : 0;
+  const sy = sx ? 0 : (fy < 0 ? -1 : 1);
+  const px = P.x | 0, py = P.y | 0;
+  let target = null, best = Infinity;
+  for (const p of PROPS) {
+    if (p.kind !== 'crate' || !propSolid(p) || !propBand(p, floorAt(P.x, P.y))) continue;
+    if ((p.x | 0) - px !== sx || (p.y | 0) - py !== sy) continue;
+    const dx = p.x - P.x, dy = p.y - P.y, d = Math.hypot(dx, dy);
+    if (d < 0.01 || d > 2) continue;
+    const along = dx * fx + dy * fy, across = Math.abs(dx * fy - dy * fx);
+    if (along <= 0 || across > propFootR(p) + 0.28) continue;
+    if (!canEnter(P.x, P.y, p.x, p.y, P.z)) continue;
+    if (d < best) { best = d; target = p; }
+  }
+  if (!target) return false;
+  const nx = target.x + sx, ny = target.y + sy;
+  const dx = nx | 0, dy = ny | 0;
+  if (dx < 0 || dy < 0 || dx >= MW || dy >= MH) return true;
+  if (dx !== (target.x | 0) + sx || dy !== (target.y | 0) + sy) return true;
+  if (Math.abs(floorAt(nx, ny) - floorAt(target.x, target.y)) >= ZQ) return true;
+  if (isSolid(nx, ny) || !canEnter(target.x, target.y, nx, ny, floorAt(target.x, target.y))) return true;
+  for (const q of PROPS) {
+    if (q !== target && propSolid(q) && propOver(q, nx, ny, propFootR(target))) return true;
+  }
+  target.x = nx; target.y = ny; target.z = floorAt(nx, ny);
+  return true;
+}
 function updatePlayer(dt) {
   const dead = P.deadT > 0;
   const f = dead ? 0 : 1;
@@ -678,6 +766,11 @@ function updatePlayer(dt) {
     P.pitch = clamp(P.pitch - mouse.dy * s * focalPx(), -BH * 0.62, BH * 0.62);
   }
   mouse.dx = 0; mouse.dy = 0;
+  let shoveFrame = false;
+  if (P.shoveQueued) {
+    P.shoveQueued = false;
+    if (!dead && (keys['KeyW'] || keys['ArrowUp'])) shoveFrame = shoveCrate();
+  }
   if (dead) { P.vx *= 0.9; P.vy *= 0.9; }
   else {
     let fw = 0, sd = 0;
@@ -809,7 +902,9 @@ function updatePlayer(dt) {
     }
   }
   const spdNow = Math.hypot(P.vx, P.vy);
-  tryMove(P, P.vx * dt, P.vy * dt, 0.28);
+  // The action frame changes only the crate. The next frame can walk through the vacated cell.
+  if (!shoveFrame) tryMove(P, P.vx * dt, P.vy * dt, 0.28);
+  updateLean();
   // view bob + footsteps
   P.bobPhase += spdNow * dt * 2.4;
   P.bob = Math.sin(P.bobPhase * 2) * (0.5 + 0.5 * P.sprint) * Math.min(1, spdNow / 3.4);
@@ -823,6 +918,7 @@ function updatePlayer(dt) {
   // weapon timers
   P.fireT = Math.max(0, P.fireT - dt);
   P.swapT = Math.max(0, P.swapT - dt);
+  if (P.swapT === 0) P.swapFrom = -1;
   P.hurtT = Math.max(0, P.hurtT - dt);
   P.kick *= Math.pow(0.0006, dt);
   P.recoil *= Math.pow(0.06, dt);                // shots climb, then settle - never the player's own aim
@@ -830,10 +926,11 @@ function updatePlayer(dt) {
   if (P.reloadT > 0) { P.reloadT -= dt; if (P.reloadT <= 0) { P.reloadT = 0; finishReload(); } }
   if (P.meleeQueued) { P.meleeQueued = false; if (!dead) tryMelee(); }
   const w = WEAPONS[P.weapon];
+  const automatic = w.auto && (P.weapon !== 2 || P.vkMode !== 'SEMI');
   P.ads = lerp(P.ads, (mouse.rdown && P.reloadT <= 0) ? 1 : 0, 1 - Math.pow(0.0005, dt));
-  if (!dead && mouse.down && (w.auto || P.fireT === 0)) {
-    if (w.auto) { if (P.fireT <= 0) tryFire(); }
-    else if (!w.auto && !P.semiLock) { tryFire(); P.semiLock = true; }
+  if (!dead && mouse.down && (automatic || P.fireT === 0)) {
+    if (automatic) { if (P.fireT <= 0) tryFire(); }
+    else if (!P.semiLock) { tryFire(); P.semiLock = true; }
   }
   if (!mouse.down) P.semiLock = false;
   if (dead) return;
@@ -846,9 +943,7 @@ function updatePlayer(dt) {
     if (dist2(k.x, k.y, P.x, P.y) < 0.5 && Math.abs(P.z - floorAt(k.x, k.y)) < 0.6 &&
         (k.type !== 'health' || !healthPickupCovered(k))) takePickup(k);
   }
-  // exit: the portal stands ON a band, so being in its column is not enough. It used to be an xy
-  // test alone, which changed level from a cell whose floor was a unit below (#105).
-  if (S.exitOpen && floorAt(P.x, P.y) === floorAt(exitX, exitY) && dist2(P.x, P.y, exitX, exitY) < 0.55) nextLevel();
+  // The open portal never advances the player by itself. Enter confirms from atExitPortal().
   // explored map: a nearby open cell is not visible through a solid column. Aim at the centre of
   // open floor, but at the near edge of a wall so its face can still be drawn when it is seen.
   const px0 = P.x | 0, py0 = P.y | 0;
@@ -1003,7 +1098,8 @@ function updateEnemies(dt) {
        new look at you, it keeps walking to where it last saw you and sees you when it lands. The other
        three #830 consumers (hit volume, muzzle, melee) still read `bodyAlt`, because those are about
        where the body IS, not about what it can see. */
-    const see = !e.air && d < e.type.sight && losZ(e.x, e.y, bodyAlt(e) + e.scale * 0.62, P.x, P.y, eyeH()) && P.deadT === 0;
+    const px = playerEyeX(), py = playerEyeY(), sightD = Math.hypot(px - e.x, py - e.y);
+    const see = !e.air && sightD < e.type.sight && losZ(e.x, e.y, bodyAlt(e) + e.scale * 0.62, px, py, eyeH()) && P.deadT === 0;
     if (see) { e.alert = true; e.lx = P.x; e.ly = P.y; e.loseT = 1.6; }
     else if (e.alert) {
       e.loseT -= dt;
@@ -1199,7 +1295,7 @@ function updateProjectiles(dt) {
       // a raised band registered as a hit at their legs. The window is the body now: feet plus a
       // crouch allowance up to playerTop(), which already carries P.z.
       const inZ = p.z > P.z + (P.crouch ? 0.16 : 0.02) && p.z < playerTop();
-      if (dd < 0.45 && inZ && P.deadT === 0) {
+      if (!p.deflected && dd < 0.45 && inZ && P.deadT === 0) {
         damagePlayer(p.dmg * (1 + S.level * LVL_RAMP), Math.atan2(p.y - P.y, p.x - P.x));   // #358 ramp
         burstParts(p.x, p.y, p.z, 12, 2.2, '#b6ff7a', 0.4, 0.08, true, 1);
         SND.enemyShot(0); PROJ.splice(i, 1); continue;

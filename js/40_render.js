@@ -1020,7 +1020,7 @@ function renderWorld() {
   planeLen = cfg.plane * (1 - P.ads * 0.55);
   dirX = Math.cos(P.ang); dirY = Math.sin(P.ang);
   planeX = -dirY * planeLen; planeY = dirX * planeLen;
-  camX = P.x; camY = P.y;
+  camX = playerEyeX(); camY = playerEyeY();
   eyeZ = eyeAltitude();
   AMB = MAP && MAP.amb !== undefined ? MAP.amb : 0.13;
   FLOORB = MAP ? MAP.floorBias || 0 : 0;
@@ -6909,8 +6909,8 @@ function drawViewModel() {
   const Ly = -(HP.d + (VMSIT.ad - HP.d) * ads) - (bobY + VM.vy + k * 1.5 * (DH / 900) + swap * 300 * (DH / 900) +
     P.crouch * 13 * (DH / 900) - ads * DH * 0.05 + rlDrop) * MPPY;
   const Lz = HP.f + (VMSIT.af - HP.f) * ads - k * 0.0016;      // recoil travels the gun straight back
-  const ax = P.x + X0 * Lx + Y0 * Ly + bx * Lz;
-  const ay = P.y + X1 * Lx + Y1 * Ly + by * Lz;
+  const ax = playerEyeX() + X0 * Lx + Y0 * Ly + bx * Lz;
+  const ay = playerEyeY() + X1 * Lx + Y1 * Ly + by * Lz;
   const az = eyeZ + X2 * Lx + Y2 * Ly + bz * Lz;
   VMPOS[0] = ax; VMPOS[1] = ay; VMPOS[2] = az;
 
@@ -6950,6 +6950,7 @@ function drawHUD(U) {
   ctx.font = `600 ${11 * U}px ui-monospace,monospace`; ctx.fillStyle = '#8fa6bf';
   ctx.fillText('VITALS', pad + 96 * U, baseY - bh * 2.7);
   ctx.fillText('ARMOR ' + Math.round(P.armor), pad + 96 * U, baseY - bh * 1.35);
+  ctx.fillText(P.armorPolicy, pad + 184 * U, baseY - bh * 1.35);
   const staminaPct = clamp(P.stamina, 0, 1);
   ctx.fillStyle = 'rgba(6,10,16,.72)'; ctx.fillRect(pad - 6 * U, pad + 20 * U, bw + 12 * U, 32 * U);
   ctx.fillStyle = P.sprintLocked ? '#ff8a6a' : '#8fa6bf';
@@ -7008,10 +7009,30 @@ function drawHUD(U) {
     ctx.fillStyle = 'rgba(127,240,255,.8)'; ctx.font = `700 ${11 * U}px ui-monospace,monospace`;
     ctx.fillText(d.toFixed(1) + 'm', DW / 2 + 46 * U, pad + 78 * U);
   }
+  if (S.mode === 'play' && atExitPortal()) {
+    const y = DH * 0.72;
+    ctx.fillStyle = 'rgba(5,10,16,.78)';
+    ctx.fillRect(DW / 2 - 220 * U, y - 30 * U, 440 * U, 58 * U);
+    ctx.textAlign = 'center';
+    ctx.font = `800 ${16 * U}px ui-monospace,monospace`; ctx.fillStyle = '#7ff0ff';
+    ctx.fillText('PRESS ENTER TO ADVANCE', DW / 2, y);
+    ctx.font = `600 ${11 * U}px ui-monospace,monospace`; ctx.fillStyle = 'rgba(200,220,235,.9)';
+    ctx.fillText('STAY TO COLLECT SUPPLIES', DW / 2, y + 20 * U);
+  }
   ctx.textAlign = 'left';
   ctx.font = `600 ${11 * U}px ui-monospace,monospace`; ctx.fillStyle = 'rgba(120,145,175,.75)';
   const mm = Math.floor(S.runT / 60), ss = Math.floor(S.runT % 60);
   ctx.fillText(`${LEVELS[S.level].name}  ·  T+${mm}:${String(ss).padStart(2, '0')}  ·  ACC ${P.shots ? Math.round(P.hits / P.shots * 100) : 0}%`, pad, pad + 14 * U);
+  if (S.returnMark) {
+    const dx = S.returnMark.x + 0.5 - P.x, dy = S.returnMark.y + 0.5 - P.y;
+    const raw = Math.atan2(dy, dx) - P.ang, a = Math.atan2(Math.sin(raw), Math.cos(raw)), d = Math.hypot(dx, dy);
+    const dir = d < 0.05 ? 'HERE' : Math.abs(a) < Math.PI / 4 ? 'AHEAD' : Math.abs(a) > Math.PI * 0.75 ? 'BEHIND' : a > 0 ? 'RIGHT' : 'LEFT';
+    ctx.save(); ctx.translate(pad + 7 * U, pad + 34 * U); ctx.rotate(a);
+    ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.moveTo(10 * U, 0); ctx.lineTo(-5 * U, -5 * U);
+    ctx.lineTo(-2 * U, 0); ctx.lineTo(-5 * U, 5 * U); ctx.closePath(); ctx.fill(); ctx.restore();
+    ctx.textAlign = 'left'; ctx.font = `700 ${11 * U}px ui-monospace,monospace`; ctx.fillStyle = '#ffd166';
+    ctx.fillText(`RETURN ${dir} ${d.toFixed(1)}m`, pad + 20 * U, pad + 38 * U);
+  }
 }
 
 function drawFeed(U) {
@@ -7025,6 +7046,14 @@ function drawFeed(U) {
     ctx.fillStyle = f.col; ctx.fillText(f.text, DW - 26 * U, y0 + 12 * U + i * 18 * U);
   }
   ctx.globalAlpha = 1; ctx.textAlign = 'left';
+}
+
+function drawReturnMark(U, x0, y0, s) {
+  if (!S.returnMark) return;
+  const mx = x0 + (S.returnMark.x + 0.5) * s, my = y0 + (S.returnMark.y + 0.5) * s;
+  ctx.fillStyle = '#ffd166';
+  ctx.beginPath(); ctx.moveTo(mx, my - 3 * U); ctx.lineTo(mx + 3 * U, my);
+  ctx.lineTo(mx, my + 3 * U); ctx.lineTo(mx - 3 * U, my); ctx.closePath(); ctx.fill();
 }
 
 let mmLayer = null, mmCtx = null, mmKey = '', mmRevealed = -1, mmBuild = -1;
@@ -7075,6 +7104,7 @@ function drawMinimap(U) {
   // exit
   ctx.fillStyle = S.exitOpen ? '#7ff0ff' : 'rgba(120,140,160,.6)';
   ctx.beginPath(); ctx.arc(x0 + exitX * s, y0 + exitY * s, Math.max(2, s * 0.7), 0, TAU); ctx.fill();
+  drawReturnMark(U, x0, y0, s);
   // player
   ctx.save();
   ctx.translate(x0 + P.x * s, y0 + P.y * s); ctx.rotate(P.ang);
