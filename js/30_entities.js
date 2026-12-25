@@ -259,6 +259,7 @@ function tryFire() {
     } else if (h.info && h.info.prop) {
       /* #833: a crate or a lamp post takes the hit where it stands - sparks at the face the round died on,
          no decal, because a prop carries no marks. Before this branch there was nothing to hit. */
+      if (h.info.prop.kind === 'lamp') douseLamp(h.info.prop);
       burstParts(h.x, h.y, Math.max(0.05, h.z), 4, 1.3, h.info.prop.kind === 'crate' ? '#c9a15e' : '#b9c0cc', 0.26, 0.05, false, 0.5);
     } else {
       if (h.wall || h.t > 40) {
@@ -1101,7 +1102,10 @@ function updateEnemies(dt) {
        three #830 consumers (hit volume, muzzle, melee) still read `bodyAlt`, because those are about
        where the body IS, not about what it can see. */
     const px = playerEyeX(), py = playerEyeY(), sightD = Math.hypot(px - e.x, py - e.y);
-    const see = !e.air && sightD < e.type.sight && losZ(e.x, e.y, bodyAlt(e) + e.scale * 0.62, px, py, eyeH()) && P.deadT === 0;
+    /* A shot-created dark pool is a route, not just a darker picture. Naturally dark lanes and
+       cells still lit by another lamp keep their existing acquisition rules; noise and cover are unchanged. */
+    const see = !e.air && sightD < e.type.sight && !inDousedPool(px, py) &&
+      losZ(e.x, e.y, bodyAlt(e) + e.scale * 0.62, px, py, eyeH()) && P.deadT === 0;
     if (see) { e.alert = true; e.lx = P.x; e.ly = P.y; e.loseT = 1.6; }
     else if (e.alert) {
       e.loseT -= dt;
