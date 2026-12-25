@@ -1,7 +1,7 @@
 # Working on this repo
 
-Dependency-free browser FPS: software raycaster, every asset generated in JS at boot. `js/*.js` load in numeric
-filename order as plain scripts sharing globals — no build step, no dependencies, no network, no asset files.
+Dependency-free browser FPS: software raycaster, every shipped asset generated in JS at boot. Local image generation is available
+for textures, images, and other visual assets; use generated output as a reference or convert it to procedural JS. `js/*.js` load in numeric filename order as plain scripts sharing globals — no build step, dependencies, network, or asset files.
 Backlog and milestones are [issues](https://github.com/lioreshai/breach-protocol-flash-next/issues);
 [`docs/ROADMAP.md`](docs/ROADMAP.md) is the priority rubric, [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) the
 tools, [`docs/ENGINEERING.md`](docs/ENGINEERING.md) the traps already paid for.

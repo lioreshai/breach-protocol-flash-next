@@ -752,7 +752,7 @@ const release = () => fire('mouseup', { button: 0 });
   for (let li = 1; li <= NLW; li++) {
     step(`clear ${li}`, `for(const e of ENEMIES) damageEnemy(e,99999,${li % 2 === 0},1,0)`);
     frames(li === 1 ? 20 : 10);
-    step(`exit ${li}`, 'P.x=exitX;P.y=exitY'); frames(5);
+    step(`exit ${li}`, 'P.x=exitX;P.y=exitY'); frames(5); press('Enter'); frames(5);
     if (li < NLW) {
       const nxt = li + 1;
       step(`level ${nxt}`, 'for(const e of ENEMIES) e.alert=true' + (li === NLW - 1 ? '; damagePlayer(10,0)' : ''));
@@ -879,7 +879,7 @@ const release = () => fire('mouseup', { button: 0 });
     if (active) press('KeyR');
     const started = vm.runInContext('({level:S.level,mag:P.mag[0],reserve:P.reserve[0],reloadT:P.reloadT})', ctxVm);
     vm.runInContext('P.x=exitX; P.y=exitY; P.z=floorAt(P.x,P.y); P.vx=P.vy=0; P.air=false; S.exitOpen=true;', ctxVm);
-    frames(1);
+    frames(1); press('Enter'); frames(1);
     const afterTransition = vm.runInContext(`({level:S.level,mag:P.mag[0],reserve:P.reserve[0],reloadT:P.reloadT,
       enemies:ENEMIES.length,fresh:ENEMIES.length>0&&ENEMIES.every(e=>!e.__oldArm)})`, ctxVm);
     capturedText.length = 0; captureText = true;
@@ -905,28 +905,44 @@ const release = () => fire('mouseup', { button: 0 });
     vm.runInContext(`(()=>{let a=(${SEED})>>>0;Math.random=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^t>>>15,t|1);t^=Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296};})()`, ctxVm);
     vm.runInContext(`startGame(); S.locked=true; S.mode='play';
       P.hp=100; P.armor=0; P.weapon=0; P.mag=[3,6,34]; P.reserve=[100,66,280]; P.gren=4;
-      P.reloadT=0; P.fireT=0; P.swapT=0; P.deadT=0;
+      P.reloadT=0; P.fireT=0; P.swapT=0; P.deadT=0; P.semiLock=false; P.shots=0;
       for(const k in keys) delete keys[k]; mouse.down=false; mouse.rdown=false;
       for(const e of ENEMIES){e.state='sleep';e.cd=999;e.alert=false;}`, ctxVm);
     press('KeyR');
-    const started = vm.runInContext('({mag:P.mag[0],reserve:P.reserve[0],gren:P.gren,reloadT:P.reloadT})', ctxVm);
+    const started = vm.runInContext('({mag:P.mag[0],reserve:P.reserve[0],gren:P.gren,reloadT:P.reloadT,shots:P.shots})', ctxVm);
+    let beforeAbort = null, afterFire = null, idleSecondR = null;
     if (action === 'grenade') press('KeyG');
     else if (action === 'switch') press('Digit2');
+    else if (action === 'abort') {
+      frames(10);
+      beforeAbort = vm.runInContext('({mag:P.mag[0],reserve:P.reserve[0],reloadT:P.reloadT,shots:P.shots})', ctxVm);
+      press('KeyR');
+    }
     capturedText.length = 0; captureText = true;
     step('reload choice HUD after action', 'renderOverlay()');
     captureText = false;
     const afterAction = vm.runInContext(`({mag:P.mag[0],reserve:P.reserve[0],gren:P.gren,reloadT:P.reloadT,
-      weapon:P.weapon,swapT:P.swapT,projectiles:PROJ.filter(p=>p.kind==='gren').length})`, ctxVm);
+      weapon:P.weapon,swapT:P.swapT,shots:P.shots,projectiles:PROJ.filter(p=>p.kind==='gren').length})`, ctxVm);
     afterAction.hudReloading = capturedText.some(t => t.includes('RELOADING'));
+    if (action === 'abort') {
+      clickCanvas(); frames(1); release();
+      afterFire = vm.runInContext('({mag:P.mag[0],reserve:P.reserve[0],reloadT:P.reloadT,shots:P.shots})', ctxVm);
+    }
     frames(120);
     capturedText.length = 0; captureText = true;
     step('reload choice HUD after two seconds', 'renderOverlay()');
     captureText = false;
-    const final = vm.runInContext('({mag:P.mag[0],reserve:P.reserve[0],gren:P.gren,reloadT:P.reloadT,weapon:P.weapon,level:S.level})', ctxVm);
+    const final = vm.runInContext('({mag:P.mag[0],reserve:P.reserve[0],gren:P.gren,reloadT:P.reloadT,weapon:P.weapon,level:S.level,shots:P.shots})', ctxVm);
     final.hudReloading = capturedText.some(t => t.includes('RELOADING'));
-    return { started, afterAction, final };
+    if (action === 'reload') {
+      press('KeyR');
+      idleSecondR = vm.runInContext('({mag:P.mag[0],reserve:P.reserve[0],reloadT:P.reloadT,shots:P.shots})', ctxVm);
+      clickCanvas(); frames(1); release();
+      afterFire = vm.runInContext('({mag:P.mag[0],reserve:P.reserve[0],reloadT:P.reloadT,shots:P.shots})', ctxVm);
+    }
+    return { started, beforeAbort, afterAction, afterFire, idleSecondR, final };
   };
-  for (const action of ['grenade', 'reload', 'switch']) {
+  for (const action of ['grenade', 'reload', 'switch', 'abort']) {
     const r = reloadChoiceArm(action);
     console.log(`reload choice ${action}:`, JSON.stringify(r));
     expect(`${action} starts the pistol reload with R`, r.started.mag === 3 && r.started.reserve === 100 && r.started.gren === 4 && r.started.reloadT > 0, JSON.stringify(r.started));
@@ -938,11 +954,23 @@ const release = () => fire('mouseup', { button: 0 });
     } else if (action === 'reload') {
       expect('ordinary in-sector reload still finishes without consuming grenades',
         r.final.level === 0 && r.final.mag === 12 && r.final.reserve === 91 && r.final.gren === 4 && r.final.reloadT === 0 && r.final.weapon === 0 && !r.final.hudReloading, JSON.stringify(r.final));
-    } else {
+      expect('R with no active reload and a full magazine is inert',
+        r.idleSecondR.mag === 12 && r.idleSecondR.reserve === 91 && r.idleSecondR.reloadT === 0 && r.idleSecondR.shots === 0, JSON.stringify(r.idleSecondR));
+      expect('ordinary reload still fires normally afterward',
+        r.afterFire.mag === 11 && r.afterFire.reserve === 91 && r.afterFire.reloadT === 0 && r.afterFire.shots === 1, JSON.stringify(r.afterFire));
+    } else if (action === 'switch') {
       expect('weapon switch still cancels the reload without consuming grenades',
         r.afterAction.weapon === 1 && r.afterAction.reloadT === 0 && !r.afterAction.hudReloading &&
         r.final.level === 0 && r.final.weapon === 1 && r.final.mag === 3 && r.final.reserve === 100 && r.final.gren === 4 && r.final.reloadT === 0 && !r.final.hudReloading,
         JSON.stringify(r));
+    } else {
+      expect('second R cancels an in-flight reload without moving ammunition or leaving the HUD reloading',
+        r.beforeAbort.reloadT > 0 && r.beforeAbort.reloadT < r.started.reloadT && r.afterAction.mag === 3 && r.afterAction.reserve === 100 &&
+        r.afterAction.reloadT === 0 && r.afterAction.shots === 0 && !r.afterAction.hudReloading, JSON.stringify(r));
+      expect('firing after abort consumes one remaining round and records one shot',
+        r.afterFire.mag === 2 && r.afterFire.reserve === 100 && r.afterFire.reloadT === 0 && r.afterFire.shots === 1, JSON.stringify(r.afterFire));
+      expect('cancelled reload does not refill during the following second',
+        r.final.level === 0 && r.final.mag === 2 && r.final.reserve === 100 && r.final.reloadT === 0 && r.final.shots === 1 && !r.final.hudReloading, JSON.stringify(r.final));
     }
   }
   /* #1147: G is a choice between an immediate tap and a held, aimed release. Use the
@@ -1161,7 +1189,7 @@ const release = () => fire('mouseup', { button: 0 });
         S1(`{P.x=exitX-0.52;P.y=exitY;P.vx=P.vy=P.vz=0;P.air=false;P.crouch=0;
             P.z=floorAt(P.x,P.y);return 0}`);
         const lv = S1('{S.level}'), pz = S1('{P.z}'), md = S1('{S.mode}');
-        frames(4);
+        press('Enter'); frames(4);
         vknownRow('the portal does not trigger from a band below', S1('{S.level}') === lv && S1('{S.mode}') === 'play',
           `player z ${pz.toFixed(2)}, portal floor ${S1('{floorAt(exitX,exitY)}').toFixed(2)}, 0.52 m away in xy: level ${lv} -> ${S1('{S.level}')}, mode ${md} -> ${S1('{S.mode}')}`, '#105');
         vrestore();
@@ -1764,6 +1792,10 @@ const release = () => fire('mouseup', { button: 0 });
       // call update() themselves at a fixed dt: DEV is not loaded in this harness and frames() left the
       // world un-advanced, which is how both controls first answered "nothing happened".
       const step = n => V('{ for (let i = 0; i < ' + n + '; i++) update(0.016); }');
+      const confirmExit = () => {
+        V('S.mode = "play"'); press('Enter');
+        if (S1('S.mode') !== 'win') V('S.mode = "playing"');
+      };
       const pair = S1(`{
         for (let y = 1; y < MH - 1; y++) for (let x = 1; x < MW - 2; x++) {
           if (isSolid(x + 0.5, y + 0.5) || isSolid(x + 1.5, y + 0.5) || isSolid(x + 2.5, y + 0.5)) continue;
@@ -1790,12 +1822,12 @@ const release = () => fire('mouseup', { button: 0 });
         // measured afterwards describes the aftermath rather than the pose
         const rFloor = +S1('floorAt(P.x, P.y)'), xFloor = +S1('floorAt(exitX, exitY)');
         const dmin = +S1('Math.sqrt(dist2(P.x, P.y, exitX, exitY))');
-        step(20);
+        confirmExit(); step(20);
         const raised = S1('{ return S.level }'), raisedWin = S1('{ return S.mode === "win" }');
         vrestore(); pose(); V('P.z = floorAt(P.x, P.y)');                  // same pose, both floors flat
         const gate = S1('{ return { mode: S.mode, locked: !!S.locked, open: !!S.exitOpen, hp: Math.round(P.hp),'
           + ' band: floorAt(P.x, P.y) === floorAt(exitX, exitY), near: dist2(P.x, P.y, exitX, exitY) < 0.55 } }');
-        step(20);
+        confirmExit(); step(20);
         // "advanced" is not always a level number: on the last level nextLevel() ends the run instead of
         // incrementing S.level, and #105's band test is the same line of code either way
         const flat = S1('{ return S.level }'), flatWin = S1('{ return S.mode === "win" }');
@@ -2569,21 +2601,39 @@ const release = () => fire('mouseup', { button: 0 });
         const reach = bfsReach(MAP.cell, MAP.fz, MW, (y0 + 2) * MW + x0 + 2, MAP.vb, MAP.feat);
         for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++)
           if (reach[y * MW + x] < 0) return {skip: 'synthetic crouch lane failed reachability'};
-        const arm = action => {
+        const hud = () => {
+          const texts = [], old = ctx.fillText;
+          ctx.fillText = text => texts.push(String(text));
+          try { drawHUD(1); } finally { ctx.fillText = old; }
+          return texts;
+        };
+        const arm = (action, armored = false) => {
           rs = 0x1135; Math.random = seed;
           ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0;
           for (const k in keys) delete keys[k];
           mouse.down = false; mouse.rdown = false; mouse.dx = 0; mouse.dy = 0;
           P.x = x0 + 2.5; P.y = y0 + 2.5; P.z = floorAt(P.x, P.y); P.air = false; P.vz = 0;
-          P.vx = P.vy = 0; P.crouch = 0; P.hp = 100; P.armor = 0; P.deadT = 0;
+          P.vx = P.vy = 0; P.crouch = 0; P.hp = 100; P.armor = armored ? 100 : 0; P.armorPolicy = 'AUTO'; P.deadT = 0;
           P.ang = 0; P.pitch = 0; P.recoil = 0; P.fireT = 0; P.reloadT = 0; P.swapT = 0;
           S.mode = 'play'; S.locked = false; S.dmgDirT = 0;
           const e = makeEnemy('grunt', x0 + 10.5, y0 + 2.5);
           e.state = 'chase'; e.alert = true; e.cd = 999; e.atkT = e.type.wind; e.atkMode = 'range';
           e.lx = P.x; e.ly = P.y; e.loseT = 9; e.vx = e.vy = 0; e.air = false;
           ENEMIES.push(e);
+          let toggleHud = null;
+          if (action === 'preserveArmor') {
+            window.__keyDown('KeyY'); window.__keyUp('KeyY');
+            const preserve = hud();
+            window.__keyDown('KeyY'); window.__keyUp('KeyY');
+            const auto = hud();
+            window.__keyDown('KeyY'); window.__keyUp('KeyY');
+            toggleHud = { preserve, auto, preserveAgain: hud() };
+          } else if (action === 'preserveStrafe') {
+            window.__keyDown('KeyY'); window.__keyUp('KeyY');
+          }
           if (action === 'crouch') window.__keyDown('KeyC');
-          if (action === 'strafe') window.__keyDown('KeyD');
+          if (action === 'strafe' || action === 'preserveStrafe') window.__keyDown('KeyD');
+          const policyHud = armored ? hud() : null;
           let orbSeen = 0, hitFrame = 0, minDd = Infinity, maxCrouch = 0;
           for (let f = 0; f < 180; f++) {
             update(1 / 60);
@@ -2594,15 +2644,19 @@ const release = () => fire('mouseup', { button: 0 });
               minDd = Math.min(minDd, Math.hypot(P.x - orb.x, P.y - orb.y));
             }
             maxCrouch = Math.max(maxCrouch, P.crouch);
-            if (P.hp < 100) { hitFrame = f + 1; break; }
+            if (P.hp < 100 || (armored && P.armor < 100)) { hitFrame = f + 1; break; }
             if (orbSeen && !PROJ.some(q => q.kind === 'orb')) break;
           }
-          const out = {action, orbSeen, hitFrame, hp: P.hp, crouch: P.crouch, maxCrouch, minDd,
+          const out = {action, orbSeen, hitFrame, hp: P.hp, armor: P.armor, policy: P.armorPolicy,
+            policyHud, toggleHud, hud: armored ? hud() : null, crouch: P.crouch, maxCrouch, minDd,
             moved: Math.hypot(P.x - (x0 + 2.5), P.y - (y0 + 2.5))};
-          window.__keyUp('KeyC'); window.__keyUp('KeyD');
+          window.__keyUp('KeyC'); window.__keyUp('KeyD'); window.__keyUp('KeyY');
           return out;
         };
-        const out = {standing: arm('standing'), crouch: arm('crouch'), strafe: arm('strafe')};
+        const out = {standing: arm('standing'), crouch: arm('crouch'), strafe: arm('strafe'),
+          autoArmor: arm('autoArmor', true), preserveArmor: arm('preserveArmor', true), preserveStrafe: arm('preserveStrafe', true)};
+        startGame(); S.mode = 'play'; S.locked = false;
+        out.newRun = { policy: P.armorPolicy, hud: hud() };
         Math.random = R0;
         for (const k in keys) delete keys[k];
         return out;
@@ -2617,6 +2671,18 @@ const release = () => fire('mouseup', { button: 0 });
       arc.crouch.orbSeen && arc.crouch.hp === 100 && arc.crouch.hitFrame === 0 && arc.crouch.minDd < 0.45 &&
       arc.crouch.maxCrouch > 0.99 && arc.strafe.orbSeen && arc.strafe.hp === 100 && arc.strafe.moved > 1;
     expect('KeyC dodges the ordinary 8 m grunt orb while standing and strafing controls hold (#1135)', !!ok,
+      JSON.stringify(arc));
+    const armorOK = arc && !arc.skip && arc.autoArmor && arc.preserveArmor && arc.preserveStrafe && arc.newRun &&
+      arc.autoArmor.orbSeen && arc.autoArmor.hp === 96.4 && arc.autoArmor.armor === 94.6 &&
+      arc.autoArmor.policy === 'AUTO' && arc.autoArmor.policyHud.includes('AUTO') &&
+      arc.preserveArmor.orbSeen && arc.preserveArmor.hp === 91 && arc.preserveArmor.armor === 100 &&
+      arc.preserveArmor.policy === 'PRESERVE' && arc.preserveArmor.policyHud.includes('PRESERVE') &&
+      arc.preserveArmor.toggleHud && arc.preserveArmor.toggleHud.preserve.includes('PRESERVE') &&
+      arc.preserveArmor.toggleHud.auto.includes('AUTO') && arc.preserveArmor.toggleHud.preserveAgain.includes('PRESERVE') &&
+      arc.preserveStrafe.orbSeen && arc.preserveStrafe.hp === 100 && arc.preserveStrafe.armor === 100 &&
+      arc.preserveStrafe.policy === 'PRESERVE' && arc.preserveStrafe.moved > 1 &&
+      arc.newRun.policy === 'AUTO' && arc.newRun.hud.includes('AUTO');
+    expect('Y chooses AUTO or PRESERVE armor with immediate HUD feedback and a new-run reset (#1170)', !!armorOK,
       JSON.stringify(arc));
   }
 
@@ -2945,13 +3011,16 @@ const release = () => fire('mouseup', { button: 0 });
           P.ang = 0; P.pitch = 0; P.recoil = 0; P.kick = 0; P.ads = 0;
           P.fireT = 0; P.reloadT = 0; P.swapT = 0; P.semiLock = false; P.weapon = 0;
           const e = makeEnemy('grunt', P.x + 0.8, P.y);
-          e.hp = e.maxhp = 34; e.state = 'sleep'; e.alert = false; e.cd = 999; e.atkT = 0;
+          e.hp = e.maxhp = 34; e.state = action === 'melee' ? 'chase' : 'sleep';
+          e.alert = action === 'melee'; e.cd = 999; e.atkT = action === 'melee' ? 0.2 : 0; e.atkMode = 'melee';
           e.vx = e.vy = e.svx = e.svy = 0; e.air = false; ENEMIES.push(e); window.__meleeEnemy = e;
-          const before = { mag: P.mag.slice(), reserve: P.reserve.slice(), shots: P.shots, hp: e.hp, alert: e.alert };
+          const before = { mag: P.mag.slice(), reserve: P.reserve.slice(), shots: P.shots, hp: e.hp, alert: e.alert,
+            windup: e.atkT };
           if (action === 'melee') { window.__keyDown('KeyF'); window.__keyUp('KeyF'); update(1 / 60); update(1 / 60); }
           else { window.__mouseDown(); update(1 / 60); window.__mouseUp(); }
           const out = { action, before, after: { mag: P.mag.slice(), reserve: P.reserve.slice(), shots: P.shots,
-            hp: __meleeEnemy.hp, alert: __meleeEnemy.alert, stagger: __meleeEnemy.stagger, damage: P.dmg } };
+            hp: __meleeEnemy.hp, alert: __meleeEnemy.alert, stagger: __meleeEnemy.stagger, damage: P.dmg,
+            atkT: __meleeEnemy.atkT } };
           for (const k in keys) delete keys[k]; mouse.down = false; mouse.rdown = false;
           return out;
         };
@@ -2973,11 +3042,164 @@ const release = () => fire('mouseup', { button: 0 });
         JSON.stringify(a.before.reserve) === JSON.stringify(a.after.reserve);
       expect('KeyF lands one close-range hit and preserves every ammunition count (#1152)',
         !!(m && p && !m.skip && !p.skip && m.after.hp === 16 && m.after.damage === 18 &&
-          m.after.shots === 0 && sameAmmo(m) && m.after.alert && m.after.stagger > 0), JSON.stringify(encounter));
+          m.after.shots === 0 && sameAmmo(m) && m.after.alert && m.after.stagger > 0 &&
+          m.before.windup > 0 && m.after.atkT === 0), JSON.stringify(encounter));
       expect('the pistol control keeps its ammunition, shot, damage and alert behavior (#1152)',
         !!(m && p && !m.skip && !p.skip && p.after.hp === 18 && p.after.damage === 16 &&
           p.after.shots === 1 && p.after.mag[0] === 11 && p.after.alert && p.after.stagger > 0), JSON.stringify(encounter));
     }
+  }
+
+  /* #1177: F turns an orb that is about to hit back without spending ammunition. The same real-key
+     encounter also checks that an early press and no input still take damage, and that strafing remains
+     an independent dodge. Enemy wind-up interruption is covered by the #1152 melee regression above. */
+  {
+    sandbox.__orbKey = (code, down) => fire(down ? 'keydown' : 'keyup',
+      { code, preventDefault: noop, repeat: false });
+    let encounter;
+    try {
+      encounter = vm.runInContext(`(() => {
+        const R0 = Math.random;
+        const arm = action => {
+          Math.random = () => 0.5;
+          startLevel(0, true); S.mode = 'play'; S.locked = true; S.diff = 1; S.exitOpen = false;
+          const x0 = 2, y0 = 2, SZ = 12;
+          for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++) {
+            const i = y * MW + x;
+            MAP.cell[i] = 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+          }
+          linkBoundaries();
+          const reach = bfsReach(MAP.cell, MAP.fz, MW, (y0 + 2) * MW + x0 + 2, MAP.vb, MAP.feat);
+          for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++)
+            if (reach[y * MW + x] < 0) { Math.random = R0; return { skip: 'unreachable synthetic orb lane' }; }
+          ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0;
+          for (const k in keys) delete keys[k];
+          mouse.down = false; mouse.rdown = false; mouse.dx = mouse.dy = 0;
+          P.x = x0 + 2.5; P.y = y0 + 2.5; P.z = floorAt(P.x, P.y); P.air = false; P.vz = 0;
+          P.vx = P.vy = 0; P.hp = 100; P.armor = 0; P.deadT = 0; P.crouch = 0;
+          P.ang = 0; P.pitch = 0; P.fireT = 0; P.reloadT = 0; P.swapT = 0; P.weapon = 0;
+          const before = { mag: P.mag.slice(), reserve: P.reserve.slice(), shots: P.shots };
+          const startX = P.x, startY = P.y;
+          if (action === 'strafe') {
+            window.__orbKey('KeyD', true);
+            for (let f = 0; f < 30; f++) update(1 / 60);
+          }
+          const orbDistance = action === 'deflect' || action === 'idle' ? 1 : 3;
+          PROJ.push({ kind: 'orb', x: P.x + orbDistance,
+            y: P.y, z: P.z + 0.6, vx: -8.6, vy: 0, vz: 0, t: 4.5, tex: PROP.orb[0], scale: 0.42, dmg: 9 });
+          if (action === 'deflect' || action === 'early') window.__orbKey('KeyF', true);
+          for (let f = 0; f < 20; f++) update(1 / 60);
+          window.__orbKey('KeyF', false); window.__orbKey('KeyD', false);
+          const out = { action, before, hp: P.hp, px: P.x, py: P.y, moved: Math.abs(P.x - startX), movedY: Math.abs(P.y - startY),
+            orbs: PROJ.filter(p => p.kind === 'orb').map(p => ({ x: p.x, y: p.y, vx: p.vx, vy: p.vy })),
+            mag: P.mag.slice(), reserve: P.reserve.slice(), shots: P.shots };
+          for (const k in keys) delete keys[k];
+          Math.random = R0;
+          return out;
+        };
+        return { deflect: arm('deflect'), early: arm('early'), idle: arm('idle'), strafe: arm('strafe') };
+      })()`, ctxVm);
+    } catch (e) {
+      expect('orb deflection regression setup (#1177)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      delete sandbox.__orbKey;
+    }
+    if (encounter) {
+      const sameAmmo = a => JSON.stringify(a.before.mag) === JSON.stringify(a.mag) &&
+        JSON.stringify(a.before.reserve) === JSON.stringify(a.reserve) && a.before.shots === a.shots;
+      const d = encounter.deflect;
+      expect('real KeyF deflects an incoming close orb without damage or ammunition (#1177)',
+        !!(d && !d.skip && d.hp === 100 && d.orbs.length === 1 && d.orbs[0].vx > 0 &&
+          d.orbs[0].x > d.px + 0.45 && sameAmmo(d)),
+        JSON.stringify(encounter.deflect));
+      expect('early and missed F presses retain normal orb damage (#1177)',
+        ['early', 'idle'].every(k => {
+          const a = encounter[k];
+          return a && !a.skip && a.hp < 100 && a.orbs.length === 0;
+        }), JSON.stringify({ early: encounter.early, idle: encounter.idle }));
+      expect('strafe still dodges an orb without an F press (#1177)',
+        !!(encounter.strafe && !encounter.strafe.skip && encounter.strafe.hp === 100 &&
+          encounter.strafe.movedY > 0.5 && encounter.strafe.orbs.length === 1), JSON.stringify(encounter.strafe));
+    }
+  }
+
+  /* #1163: an open portal is a confirmation, not an automatic level transition. Each arm rebuilds
+     the same seeded, empty level and uses the real key listeners plus the normal frame loop. */
+  const portalConfirmSetup = () => {
+    vm.runInContext(`(()=>{let a=(${SEED})>>>0;Math.random=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^t>>>15,t|1);t^=Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296};})()`, ctxVm);
+    vm.runInContext(`startLevel(0, true); S.mode='play'; S.locked=true;
+      ENEMIES.length=0; PROPS.length=0; PICKUPS.length=0; PROJ.length=0; PARTS.length=0; DECALS.length=0;
+      S.exitOpen=true; P.x=exitX; P.y=exitY; P.z=floorAt(P.x,P.y);
+      P.vx=P.vy=P.vz=0; P.air=false; P.crouch=0; P.hp=100; P.deadT=0;
+      for(const k in keys) delete keys[k]; mouse.down=false; mouse.rdown=false; mouse.dx=mouse.dy=0;`, ctxVm);
+  };
+  const portalDirection = () => vm.runInContext(`(()=>{
+    const ds=[[1,0],[-1,0],[0,1],[0,-1]], gx=Math.floor(exitX), gy=Math.floor(exitY);
+    for(const [dx,dy] of ds){const x=gx+dx,y=gy+dy;
+      if(!isSolid(x+0.5,y+0.5)&&floorAt(x+0.5,y+0.5)===floorAt(exitX,exitY)&&
+        canEnter(exitX,exitY,x+0.5,y+0.5,floorAt(exitX,exitY)))return {dx,dy};}
+    return null;
+  })()`, ctxVm);
+
+  portalConfirmSetup();
+  const idleLevel = vm.runInContext('S.level', ctxVm);
+  capturedText.length = 0; captureText = true; frames(60); captureText = false;
+  const idle = vm.runInContext('({level:S.level,mode:S.mode,near:atExitPortal()})', ctxVm);
+  const idlePrompt = capturedText.some(t => t.includes('PRESS ENTER TO ADVANCE'));
+  expect('open portal stays in sector for 60 idle frames and shows Enter confirmation',
+    idle.level === idleLevel && idle.mode === 'play' && idle.near && idlePrompt, JSON.stringify({ idle, idlePrompt }));
+
+  portalConfirmSetup();
+  const enterLevel = vm.runInContext('S.level', ctxVm);
+  press('Enter');
+  const entered = vm.runInContext('({level:S.level,mode:S.mode})', ctxVm);
+  vm.runInContext('ENEMIES.length=0; PROJ.length=0;', ctxVm);
+  frames(60);
+  const later = vm.runInContext('({level:S.level,mode:S.mode})', ctxVm);
+  expect('one Enter press advances exactly once with no later duplicate',
+    entered.level === enterLevel + 1 && later.level === entered.level && later.mode === 'play',
+    JSON.stringify({ enterLevel, entered, later }));
+
+  portalConfirmSetup();
+  const awayDir = portalDirection();
+  if (!awayDir) expect('portal walk-away setup found an open same-floor neighbor', false);
+  else {
+    vm.runInContext(`P.ang=Math.atan2(${awayDir.dy},${awayDir.dx});`, ctxVm);
+    const awayLevel = vm.runInContext('S.level', ctxVm);
+    fire('keydown', { code: 'KeyW', preventDefault: noop, repeat: false });
+    frames(45);
+    fire('keyup', { code: 'KeyW', preventDefault: noop });
+    capturedText.length = 0; captureText = true; frames(1); captureText = false;
+    const away = vm.runInContext('({level:S.level,mode:S.mode,near:atExitPortal(),distance:Math.sqrt(dist2(P.x,P.y,exitX,exitY))})', ctxVm);
+    const awayPrompt = capturedText.some(t => t.includes('PRESS ENTER TO ADVANCE'));
+    expect('walking away without Enter stays in sector and removes confirmation',
+      away.level === awayLevel && away.mode === 'play' && !away.near && away.distance > 0.74 && !awayPrompt,
+      JSON.stringify({ away, awayPrompt }));
+  }
+
+  portalConfirmSetup();
+  const bandControl = vm.runInContext(`(()=>{
+    const ds=[[1,0],[-1,0],[0,1],[0,-1]], gx=Math.floor(exitX), gy=Math.floor(exitY);
+    for(const [dx,dy] of ds){const x=gx+dx,y=gy+dy,px=exitX+dx*0.52,py=exitY+dy*0.52;
+      if(isSolid(x+0.5,y+0.5)||Math.floor(px)===gx&&Math.floor(py)===gy)continue;
+      window.__portalConfirmFz=MAP.fz.slice(); MAP.fz[y*MW+x]+=4; linkBoundaries();
+      P.x=px; P.y=py; P.z=floorAt(px,py); P.vx=P.vy=P.vz=0; P.air=false;
+      const reach=bfsReach(MAP.cell,MAP.fz,MW,gy*MW+gx,MAP.vb,MAP.feat);
+      return {playerFloor:floorAt(px,py),exitFloor:floorAt(exitX,exitY),reachStart:reach[gy*MW+gx]};
+    } return null;
+  })()`, ctxVm);
+  if (!bandControl || bandControl.reachStart < 0) expect('different-floor portal control has a reachable start', false,
+    JSON.stringify(bandControl));
+  else {
+    const bandLevel = vm.runInContext('S.level', ctxVm);
+    press('Enter'); frames(4);
+    capturedText.length = 0; captureText = true; frames(1); captureText = false;
+    const band = vm.runInContext('({level:S.level,mode:S.mode,near:atExitPortal()})', ctxVm);
+    const bandPrompt = capturedText.some(t => t.includes('PRESS ENTER TO ADVANCE'));
+    expect('Enter on a different floor band does not advance or show confirmation',
+      band.level === bandLevel && band.mode === 'play' && !band.near && !bandPrompt &&
+      bandControl.playerFloor !== bandControl.exitFloor, JSON.stringify({ bandControl, band, bandPrompt }));
+    vm.runInContext('MAP.fz.set(window.__portalConfirmFz); linkBoundaries(); delete window.__portalConfirmFz;', ctxVm);
   }
 
   /* #1157: X shoves one crate one cell, opens the vacated cell for a return trip, and refuses
@@ -3221,6 +3443,303 @@ const release = () => fire('mouseup', { button: 0 });
       expect('ground lean clears on pause restart and new run (#1159)',
         !!(lean.resets && Object.values(lean.resets).every(v => v === 0)), JSON.stringify(lean.resets));
     } else expect('ground lean regression returned a result (#1159)', false, 'no result');
+  }
+
+  /* #1169: H is a real key event, and the trigger is a real mouse event. Keep the target alive and
+     stationary so the shot count, ammunition and normal body damage measure the trigger rather than
+     the encounter ending or the enemy moving. The banner is read from the overlay's draw calls. */
+  {
+    const random = vm.runInContext('Math.random', ctxVm);
+    let vk = null;
+    try {
+      vm.runInContext(`(() => {
+        startGame(); S.mode = 'play'; S.locked = true; S.diff = 1; S.exitOpen = false;
+        Math.random = () => 0.5;
+        const x0 = 2, y0 = 2, SZ = 12;
+        for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++) {
+          const i = y * MW + x; MAP.cell[i] = 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+        }
+        linkBoundaries();
+        ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0;
+        for (const k in keys) delete keys[k]; mouse.down = mouse.rdown = false; mouse.dx = mouse.dy = 0;
+        P.x = x0 + 2.5; P.y = y0 + 2.5; P.z = floorAt(P.x, P.y); P.air = false; P.vz = 0; P.vx = P.vy = 0;
+        P.hp = 100; P.armor = 0; P.deadT = 0; P.ang = 0; P.pitch = 0; P.recoil = 0; P.kick = 0; P.ads = 0;
+        P.fireT = 0; P.reloadT = 0; P.swapT = 0; P.semiLock = false; P.weapon = 2; P.mag[2] = 34;
+        P.shots = 0; P.dmg = 0;
+        const e = makeEnemy('grunt', P.x + 2.6, P.y);
+        e.hp = e.maxhp = 1000; e.state = 'sleep'; e.alert = false; e.cd = 999; e.atkT = 0;
+        e.type = Object.assign({}, e.type, { spd: 0, sight: 0, reach: 0 });
+        e.vx = e.vy = e.svx = e.svy = 0; e.air = false; ENEMIES.push(e);
+      })()`, ctxVm);
+      const freshMode = vm.runInContext('P.vkMode', ctxVm);
+      const hold = () => {
+        fire('mousedown', { button: 0 });
+        vm.runInContext('for (let i = 0; i < 30; i++) update(1 / 60)', ctxVm);
+        release();
+        return vm.runInContext('({mag:P.mag[2],shots:P.shots,damage:P.dmg,hp:ENEMIES[0].hp})', ctxVm);
+      };
+      const bannerText = () => {
+        capturedText.length = 0; captureText = true;
+        vm.runInContext('renderOverlay()', ctxVm);
+        captureText = false;
+        return capturedText.some(t => t.includes('VK-36 FIRE:'));
+      };
+      press('KeyH');
+      const semiBanner = bannerText();
+      const semiHold = hold();
+      vm.runInContext('P.recoil = 0; P.pitch = 0', ctxVm);
+      fire('mousedown', { button: 0 });
+      vm.runInContext('for (let i = 0; i < 30; i++) update(1 / 60)', ctxVm);
+      release();
+      const semiSecond = vm.runInContext('({mag:P.mag[2],shots:P.shots,damage:P.dmg,hp:ENEMIES[0].hp})', ctxVm);
+      press('KeyH');
+      const autoBanner = bannerText();
+      vm.runInContext('P.recoil = 0; P.pitch = 0', ctxVm);
+      const autoHold = hold();
+      vm.runInContext('resetRun()', ctxVm);
+      const newRunMode = vm.runInContext('P.vkMode', ctxVm);
+      vk = { freshMode, semiBanner, autoBanner, semiHold, semiSecond, autoHold, newRunMode };
+    } catch (e) {
+      expect('VK-36 fire-mode regression setup (#1169)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      sandbox.Math.random = random;
+    }
+    if (vk) {
+      expect('VK-36 starts in AUTO and H draws SEMI and AUTO banners (#1169)',
+        vk.freshMode === 'AUTO' && vk.semiBanner && vk.autoBanner && vk.newRunMode === 'AUTO', JSON.stringify(vk));
+      expect('VK-36 SEMI holds once per press and release rearms the trigger (#1169)',
+        vk.semiHold.mag === 33 && vk.semiHold.shots === 1 && vk.semiHold.damage === 9 && vk.semiHold.hp === 991 &&
+        vk.semiSecond.mag === 32 && vk.semiSecond.shots === 2 && vk.semiSecond.damage === 18 && vk.semiSecond.hp === 982,
+        JSON.stringify(vk));
+      expect('VK-36 AUTO keeps the existing automatic rate (#1169)',
+        vk.autoHold.shots - vk.semiSecond.shots === 5 && vk.autoHold.mag === vk.semiSecond.mag - 5,
+        JSON.stringify(vk));
+    }
+  }
+
+  /* #1173: the original weapon key is a cancellation choice, not a way around the swap lockout. */
+  {
+    const swapState = () => vm.runInContext(`({weapon:P.weapon,swapT:P.swapT,swapFrom:P.swapFrom,
+      mag:P.mag.slice(),reserve:P.reserve.slice(),shots:P.shots})`, ctxVm);
+    const setupSwap = () => {
+      vm.runInContext(`startGame(); S.mode='play'; S.locked=true; S.exitOpen=false;
+        ENEMIES.length=0; PROPS.length=0; PROJ.length=0; PICKUPS.length=0; PARTS.length=0;
+        for(const k in keys) delete keys[k]; mouse.down=false; mouse.rdown=false;
+        P.weapon=0; P.mag=[12,6,34]; P.reserve=[150,66,280]; P.gren=4;
+        P.fireT=0; P.reloadT=0; P.swapT=0; P.swapFrom=-1; P.deadT=0; P.semiLock=false; P.shots=0;
+        P.hp=100; P.armor=0;`, ctxVm);
+      press('Digit2');
+    };
+    const fireOnce = () => { fire('mousedown', { button: 0 }); frames(1); release(); };
+    const unchanged = s => JSON.stringify(s.mag) === JSON.stringify([12,6,34]) &&
+      JSON.stringify(s.reserve) === JSON.stringify([150,66,280]) && s.shots === 0;
+
+    setupSwap();
+    const cancelStarted = swapState();
+    press('Digit1');
+    const cancelled = swapState();
+    fireOnce();
+    const cancelFired = swapState();
+
+    setupSwap();
+    frames(30);
+    const committed = swapState();
+    fireOnce();
+    const commitFired = swapState();
+
+    setupSwap();
+    press('Digit3');
+    const differentKey = swapState();
+    fireOnce();
+    const differentFire = swapState();
+    frames(30);
+    const differentSettled = swapState();
+    fireOnce();
+    const differentSettledFire = swapState();
+
+    expect('original weapon key cancels an in-flight swap without moving ammunition (#1173)',
+      cancelStarted.weapon === 1 && cancelStarted.swapT > 0 && cancelled.weapon === 0 && cancelled.swapT === 0 &&
+      cancelled.swapFrom === -1 && unchanged(cancelled), JSON.stringify({cancelStarted,cancelled}));
+    expect('pistol fires on the next normal update after cancellation (#1173)',
+      cancelFired.weapon === 0 && cancelFired.mag[0] === 11 && cancelFired.mag[1] === 6 &&
+      JSON.stringify(cancelFired.reserve) === JSON.stringify([150,66,280]) && cancelFired.shots === 1,
+      JSON.stringify(cancelFired));
+    expect('letting the swap finish still equips and fires the shotgun (#1173)',
+      committed.weapon === 1 && committed.swapT === 0 && committed.swapFrom === -1 && unchanged(committed) &&
+      commitFired.weapon === 1 && commitFired.mag[1] === 5 && commitFired.mag[0] === 12 &&
+      JSON.stringify(commitFired.reserve) === JSON.stringify([150,66,280]) && commitFired.shots === 1,
+      JSON.stringify({committed,commitFired}));
+    expect('a different weapon key cannot bypass the swap lockout (#1173)',
+      differentKey.weapon === 1 && differentKey.swapT > 0 && unchanged(differentKey) &&
+      differentFire.weapon === 1 && differentFire.swapT > 0 && unchanged(differentFire),
+      JSON.stringify({differentKey,differentFire}));
+    expect('the locked swap still commits normally after a different key (#1173)',
+      differentSettled.weapon === 1 && differentSettled.swapT === 0 && unchanged(differentSettled) &&
+      differentSettledFire.mag[1] === 5 && differentSettledFire.shots === 1,
+      JSON.stringify({differentSettled,differentSettledFire}));
+  }
+
+  /* #1180: a pistol round douses the lamp it hits, not the level's lighting or its collision.
+     Drive the trigger through the real mouse listeners. The first arm is the lit control; the
+     second resets the identical lane before firing. A third reset proves sight works again. */
+  {
+    const random = vm.runInContext('Math.random', ctxVm);
+    let lamp = null, lit, before, afterShot, afterSight, resetLit, noise, cover;
+    try {
+      lamp = vm.runInContext(`(() => {
+        startGame(); S.mode='play'; S.locked=true; S.diff=1; S.exitOpen=false;
+        globalThis.__lampLane = function() {
+          const x0=2, y0=2, SZ=22;
+          for (let y=y0; y<y0+SZ; y++) for (let x=x0; x<x0+SZ; x++) {
+            const i=y*MW+x; MAP.cell[i]=0; MAP.fz[i]=0; MAP.cz[i]=CZ_DEF; MAP.feat[i]=0; MAP.vb[i]=0;
+          }
+          linkBoundaries();
+          ENEMIES.length=0; PROPS.length=0; LIGHTS.length=0; PROJ.length=0; PICKUPS.length=0; PARTS.length=0;
+          for (const a of [MAP.light,MAP.lR,MAP.lG,MAP.lB,MAP.lw]) a.fill(0);
+          MAP.lt.fill(128); MAP.tintDirty=false;
+          for (const k in keys) delete keys[k]; mouse.down=mouse.rdown=false; mouse.dx=mouse.dy=0;
+          P.x=4.5; P.y=6.5; P.z=floorAt(P.x,P.y); P.air=false; P.vz=0; P.vx=P.vy=0;
+          P.hp=100; P.armor=0; P.deadT=0; P.ang=Math.PI/2; P.pitch=0; P.recoil=0; P.kick=0; P.ads=0; P.crouch=0;
+          P.fireT=0; P.reloadT=0; P.swapT=0; P.semiLock=false; P.weapon=0; P.mag=[12,6,34]; P.reserve=[150,66,280];
+          P.shots=0; P.hits=0; P.dmg=0;
+          const lamp={tex:PROP.lamp,x:4.5,y:8.5,z:0,scale:0.95,kind:'lamp',yaw:0};
+          PROPS.push(lamp);
+          const L={x:4.5,y:8.5,z:LHOVER,r:7.2,str:1.05,col:LEVELS[S.level].lampCol,stat:1};
+          LIGHTS.push(L); splatLight(L,L.str); blurLight(); floorLampField(); buildTint();
+          const e=makeEnemy('grunt',16.5,6.5);
+          e.state='sleep'; e.alert=false; e.cd=999; e.atkT=0; e.loseT=1.6; e.search=0;
+          e.type=Object.assign({},e.type,{spd:0,reach:0,proj:0,cd:999});
+          e.vx=e.vy=e.svx=e.svy=0; e.air=false; ENEMIES.push(e);
+          P.pitch=((propTopZ(lamp)*0.55-eyeH())/2)*BH;
+          return {light:cellLightAt(P.x,P.y),ambient:MAP.amb,top:propTopZ(lamp),pitch:P.pitch};
+        };
+        return __lampLane();
+      })()`, ctxVm);
+      vm.runInContext('updateEnemies(1/60)', ctxVm);
+      lit = vm.runInContext('({alert:ENEMIES[0].alert,state:ENEMIES[0].state,light:cellLightAt(P.x,P.y)})', ctxVm);
+      vm.runInContext('__lampLane()', ctxVm);
+      before = vm.runInContext('({mag:P.mag[0],shots:P.shots,light:cellLightAt(P.x,P.y),solid:propSolid(PROPS[0]),alert:ENEMIES[0].alert})', ctxVm);
+      fire('mousedown', { button: 0 });
+      vm.runInContext('updatePlayer(1/60)', ctxVm);
+      release();
+      afterShot = vm.runInContext('({mag:P.mag[0],shots:P.shots,light:cellLightAt(P.x,P.y),solid:propSolid(PROPS[0]),doused:!!PROPS[0].doused})', ctxVm);
+      vm.runInContext('updateEnemies(1/60)', ctxVm);
+      afterSight = vm.runInContext('({alert:ENEMIES[0].alert,state:ENEMIES[0].state,light:cellLightAt(P.x,P.y)})', ctxVm);
+      vm.runInContext('__lampLane(); updateEnemies(1/60)', ctxVm);
+      resetLit = vm.runInContext('({alert:ENEMIES[0].alert,state:ENEMIES[0].state,light:cellLightAt(P.x,P.y)})', ctxVm);
+      /* Noise is a separate rule from sight: put the grunt two metres to the side, with sight
+         disabled, so the same real pistol shot must still wake it through alertEnemies. */
+      vm.runInContext(`__lampLane(); ENEMIES[0].x=6.5; ENEMIES[0].y=6.5;
+        ENEMIES[0].type=Object.assign({},ENEMIES[0].type,{sight:0,spd:0,reach:0,proj:0,cd:999});`, ctxVm);
+      const noiseRandom = vm.runInContext('Math.random', ctxVm);
+      sandbox.Math.random = () => 0.5;
+      fire('mousedown', { button: 0 });
+      vm.runInContext('updatePlayer(1/60)', ctxVm);
+      release();
+      sandbox.Math.random = noiseRandom;
+      noise = vm.runInContext('({alert:ENEMIES[0].alert,state:ENEMIES[0].state,mag:P.mag[0],shots:P.shots})', ctxVm);
+      /* Cover remains the existing losZ/propSolid path, before and after a douse. */
+      cover = vm.runInContext(`(() => {
+        __lampLane(); const e=ENEMIES[0]; e.x=8.5; e.y=6.5;
+        const crate={tex:PROP.crate,x:6.5,y:6.5,z:0,scale:0.72,kind:'crate',yaw:0};
+        PROPS.push(crate); const blocked=losZ(P.x,P.y,eyeH(),e.x,e.y,bodyAlt(e)+e.scale*.62);
+        douseLamp(PROPS[0]); const after=losZ(P.x,P.y,eyeH(),e.x,e.y,bodyAlt(e)+e.scale*.62);
+        return {blocked,after,solid:propSolid(crate)};
+      })()`, ctxVm);
+    } catch (e) {
+      expect('lamp douse regression setup (#1180)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      sandbox.Math.random = random;
+      delete sandbox.__lampLane;
+    }
+    if (lamp) {
+      expect('lamp douse lit control acquires and reset restores it (#1180)',
+        lit.alert && lit.state === 'chase' && lit.light > lamp.ambient && resetLit.alert && resetLit.state === 'chase' && resetLit.light > lamp.ambient,
+        JSON.stringify({lamp,lit,resetLit}));
+      expect('lamp douse real pistol input consumes one round and removes light but keeps post solid (#1180)',
+        before.mag === 12 && before.shots === 0 && before.solid && afterShot.mag === 11 && afterShot.shots === 1 &&
+        afterShot.doused && afterShot.light === 0 && afterShot.solid, JSON.stringify({before,afterShot}));
+      expect('lamp douse dark pool prevents fresh sight acquisition (#1180)',
+        !afterSight.alert && afterSight.state === 'sleep' && afterSight.light === 0, JSON.stringify(afterSight));
+      expect('lamp douse leaves ordinary gunfire noise alert intact (#1180)',
+        noise.alert && noise.state === 'chase' && noise.mag === 11 && noise.shots === 1, JSON.stringify(noise));
+      expect('lamp douse leaves existing cover solid and sight blocking unchanged (#1180)',
+        cover.blocked === false && cover.after === false && cover.solid, JSON.stringify(cover));
+    }
+  }
+
+  /* #1174: drive the real K and M handlers, then use the normal movement/update path to leave and
+     return to the marked cell. Keep this at the end so its synthetic combat-free seat cannot change
+     any earlier encounter or render reference. */
+  {
+    let marker = null;
+    try {
+      const setup = vm.runInContext(`(() => {
+        startGame(); S.mode='play'; S.locked=true; S.showMap=true; S.exitOpen=false;
+        ENEMIES.length=0; PROPS.length=0; PROJ.length=0; PICKUPS.length=0; PARTS.length=0;
+        for (const k in keys) delete keys[k]; mouse.down=mouse.rdown=false; mouse.dx=mouse.dy=0;
+        P.hp=100; P.deadT=0; P.vx=P.vy=P.vz=0; P.air=false; P.pitch=0;
+        const cx=P.x|0, cy=P.y|0, dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+        const d=dirs.find(([dx,dy])=>{
+          const x=cx+dx, y=cy+dy;
+          return x>0 && y>0 && x<MW-1 && y<MH-1 && !MAP.cell[y*MW+x] &&
+            MAP.fz[y*MW+x]===MAP.fz[cy*MW+cx];
+        });
+        if (!d) return false;
+        P.x=cx+0.5; P.y=cy+0.5; P.z=floorAt(P.x,P.y); P.ang=Math.atan2(d[1],d[0]);
+        return true;
+      })()`, ctxVm);
+      if (!setup) throw new Error('no open adjacent cell for the return-marker lane');
+      const hud = () => {
+        capturedText.length=0; captureText=true;
+        try { vm.runInContext('renderOverlay()', ctxVm); }
+        finally { captureText=false; }
+        return capturedText.find(t => t.startsWith('RETURN ')) || '';
+      };
+      press('KeyK');
+      const placed = vm.runInContext('({mark:S.returnMark,cell:[P.x|0,P.y|0],map:S.showMap,banner:S.banner})', ctxVm);
+      const placedHud = hud();
+      fire('keydown', { code:'KeyW', preventDefault:noop, repeat:false });
+      vm.runInContext('for(let i=0;i<24;i++) update(1/60)', ctxVm);
+      fire('keyup', { code:'KeyW', preventDefault:noop, repeat:false });
+      const away = vm.runInContext('({cell:[P.x|0,P.y|0],distance:Math.hypot(S.returnMark.x+0.5-P.x,S.returnMark.y+0.5-P.y)})', ctxVm);
+      press('KeyM');
+      const mapOff = vm.runInContext('({mark:S.returnMark,map:S.showMap})', ctxVm);
+      press('KeyM');
+      const mapOn = vm.runInContext('({mark:S.returnMark,map:S.showMap})', ctxVm);
+      const awayHud = hud();
+      fire('keydown', { code:'KeyW', preventDefault:noop, repeat:false });
+      vm.runInContext(`P.ang=Math.atan2(S.returnMark.y+0.5-P.y,S.returnMark.x+0.5-P.x);
+        for(let i=0;i<90;i++){update(1/60);if(Math.hypot(S.returnMark.x+0.5-P.x,S.returnMark.y+0.5-P.y)<0.25)break;}`, ctxVm);
+      fire('keyup', { code:'KeyW', preventDefault:noop, repeat:false });
+      const returned = vm.runInContext('({cell:[P.x|0,P.y|0],distance:Math.hypot(S.returnMark.x+0.5-P.x,S.returnMark.y+0.5-P.y),solid:isSolid(P.x,P.y)})', ctxVm);
+      press('KeyK');
+      const cleared = vm.runInContext('({mark:S.returnMark,banner:S.banner})', ctxVm);
+      press('KeyK');
+      el('retry').onclick();
+      const restarted = vm.runInContext('({mark:S.returnMark,mode:S.mode})', ctxVm);
+      press('KeyK');
+      el('again2').onclick();
+      const newRun = vm.runInContext('({mark:S.returnMark,mode:S.mode})', ctxVm);
+      marker = { placed, placedHud, away, mapOff, mapOn, awayHud, returned, cleared, restarted, newRun };
+    } catch (e) {
+      expect('return marker regression setup (#1174)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally { captureText=false; }
+    if (marker) {
+      expect('K places one return marker at the current cell and draws its HUD cue (#1174)',
+        !!marker.placed.mark && marker.placed.mark.x===marker.placed.cell[0] && marker.placed.mark.y===marker.placed.cell[1] &&
+        marker.placed.map && marker.placedHud.startsWith('RETURN '), JSON.stringify(marker.placed) + ' ' + marker.placedHud);
+      expect('return marker survives M toggles and updates direction/distance (#1174)',
+        marker.mapOff.map===false && marker.mapOn.map===true &&
+        JSON.stringify(marker.mapOff.mark)===JSON.stringify(marker.placed.mark) && JSON.stringify(marker.mapOn.mark)===JSON.stringify(marker.placed.mark) &&
+        marker.awayHud.startsWith('RETURN ') && marker.awayHud!==marker.placedHud, JSON.stringify({away:marker.away,off:marker.mapOff,on:marker.mapOn,hud:marker.awayHud}));
+      expect('the marked cell is reachable through normal movement and collision (#1174)',
+        marker.returned.cell[0]===marker.placed.mark.x && marker.returned.cell[1]===marker.placed.mark.y &&
+        !marker.returned.solid && marker.returned.distance<0.8, JSON.stringify(marker.returned));
+      expect('K clears the return marker (#1174)', marker.cleared.mark===null && marker.cleared.banner==='RETURN MARKER CLEARED', JSON.stringify(marker.cleared));
+      expect('sector restart and a new run clear the return marker (#1174)',
+        marker.restarted.mark===null && marker.newRun.mark===null && marker.restarted.mode==='play' && marker.newRun.mode==='play', JSON.stringify({restart:marker.restarted,run:marker.newRun}));
+    }
   }
 
   if (RASTER_SUMMARY) console.log(RASTER_SUMMARY);

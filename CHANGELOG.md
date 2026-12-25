@@ -1,5 +1,27 @@
 # Changelog
 
+## [v1.4.58] - 2026-12-25
+
+### Added
+
+- **Lean around cover** (#1159, PR #1162). Hold **Z** left or **V** right to shift your view and aim without moving your collision body; release to recenter. Ladder controls stay **Q/E**.
+- **Shove a facing crate** (#1157, PR #1158). Hold forward and press **X** to move a same-band crate one cell into clear space. Occupied destinations refuse the shove; barrels and other props are excluded.
+- **Choose the VK-36 fire mode** (#1169, PR #1171). Press **H** to toggle **AUTO/SEMI**. SEMI fires once per trigger press; new runs start in AUTO.
+- **Choose an armor policy** (#1170, PR #1172). Press **Y** to switch **AUTO/PRESERVE**. AUTO keeps 60% absorption; PRESERVE takes the full hit to health and leaves armor untouched. New runs start in AUTO.
+- **Place a return marker** (#1174, PR #1176). Press **K** to place one marker shown on the minimap with a HUD direction and distance cue. Press **K** again to clear it; restarting a sector or starting a run also clears it.
+- **Deflect incoming orbs with melee** (#1177, PR #1179). A timely close-range **F** strike sends an incoming hostile orb away without spending ammunition or counting a shot.
+
+### Changed
+
+- **Confirm sector exits** (#1163, PR #1167). Standing in an exit no longer advances automatically; press **Enter** once, or walk away to remain and collect supplies.
+- **Abort an active reload** (#1165, PR #1168). Press **R** during a reload to cancel it without adding ammunition, then fire the rounds already loaded.
+- **Cancel a weapon swap** (#1173, PR #1175). Press the original weapon key during a swap to restore that weapon immediately without changing either magazine or reserve.
+
+### Still open
+
+- **Leaning changes view and sight, not your collision body** (#1159). It does not move you through cover or replace ladder movement.
+- **Orb deflection is timing-based** (#1177). Early presses and ordinary movement retain their existing behavior; it is not a universal attack block.
+
 ## [v1.4.57] - 2026-12-24
 
 ### Added
