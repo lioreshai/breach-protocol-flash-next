@@ -3492,6 +3492,44 @@ function placeSeatFan(cfgL, seat) {
   return 0;
 }
 
+/* ARCHIVE roll 0 deals its arrival seat at (11,7), but the structure pass later turns the
+   three faces below into visible walls. Ask them only after that final grid exists, in the
+   issue's order and through the ordinary sconce mount. The new source is added to the existing
+   lightmap directly: re-baking every lamp would move unrelated light in this deal. */
+function placeArchiveRoll0Rescue(cfgL, seat) {
+  const cens = MAP.seatFan;
+  if (!cens || cens.got || cens.already || !seatFanEnabled || !wallFixEnabled() ||
+      !ceilFixEnabled() || !WFIX_USED || !seat) return 0;
+  const sx = seat[0] | 0, sy = seat[1] | 0;
+  if (cfgL.name !== 'ARCHIVE SUBLEVEL' || sx !== 11 || sy !== 7 ||
+      !MAP.rooms[0] || MAP.rooms[0].x !== 8 || MAP.rooms[0].y !== 3) return 0;
+  const eyeZ = floorAt(seat[0], seat[1]) + cfg.eye;
+  const rescue = [[9, 7, 1], [9, 9, 1], [10, 10, 2]];
+  for (const f of rescue) {
+    const why = {};
+    const z = mountSconceFace(cfgL, f[0], f[1], f[2], why, true, true);
+    if (z === false) {
+      cens.reason += (cens.reason ? ', ' : '') + why.refuse + ' at rescue ' + f.join(',');
+      continue;
+    }
+    const lx = f[0] + 0.5 + DIRX[f[2]] * 0.32, ly = f[1] + 0.5 + DIRY[f[2]] * 0.32;
+    if (!losZ(sx, sy, eyeZ, lx, ly, z)) {
+      cens.reason += (cens.reason ? ', ' : '') + 'hidden at rescue ' + f.join(',');
+      continue;
+    }
+    const before = LIGHTS.length;
+    if (mountSconceFace(cfgL, f[0], f[1], f[2], null, false, true) === false) continue;
+    const source = LIGHTS[before];
+    cens.got = 1; cens.reason = ''; cens.fallback = f.join(',');
+    cens.at = { x: lx, y: ly, z: z, band: floorAt(f[0] + 0.5, f[1] + 0.5),
+      rad: Math.hypot(f[0] - sx, f[1] - sy) };
+    splatLight(source, source.str);
+    buildTint();
+    return 1;
+  }
+  return 0;
+}
+
 function placeWallFixtures(cfgL, seat, ang) {
   const kinds = (cfgL.fixtures || ['PIPE', 'STRIPE', 'VENT']).filter(k => WFIX[k]);
   if (!kinds.length) return;
@@ -7587,6 +7625,7 @@ function genLevel(li) {
     // neighbour grid, and a pier is a new neighbour of four cells.
     }                                        // end levelWall scope (#631)
     if (placed) linkBoundaries();
+    placeArchiveRoll0Rescue(cfgL, seat);
     /* #400: and the new cells are walls, so they get furnished here - nowhere else can reach them, see
        furnishFreeFaces. It writes DECOR only, so it cannot move a boundary, a light or a roll. */
     if (placed) furnishFreeFaces(cfgL);
