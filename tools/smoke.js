@@ -824,6 +824,46 @@ const release = () => fire('mouseup', { button: 0 });
       expect('Restart sector adds no ammunition without R', r.final.mag === 3 && r.final.reserve === 100 && r.final.reloadT === 0, JSON.stringify(r.final));
     }
   }
+  // #1185: ARCHIVE SUBLEVEL offers a same-deal retry beside the fresh-deal restart.
+  // Drive the real input and button handlers, and compare the dealt world as well as
+  // the living-restart resource rules. Resume must retain the current play state.
+  const retryLayout = el('retry-layout');
+  const layoutSignature = () => vm.runInContext(`({
+    map: Array.from(MAP.cell).join(','), heights: Array.from(MAP.fz).join(','),
+    enemies: ENEMIES.map(e => [e.kind,e.x,e.y,e.hp]),
+    props: PROPS.map(p => [p.kind,p.x,p.y,p.z]),
+    player: [P.x,P.y,P.ang,P.hp,P.mag[0],P.reserve[0],P.reloadT], mode: S.mode
+  })`, ctxVm);
+  const sameWorld = (a, b) => JSON.stringify({map:a.map,heights:a.heights,enemies:a.enemies,props:a.props}) ===
+    JSON.stringify({map:b.map,heights:b.heights,enemies:b.enemies,props:b.props});
+  const layoutArm = button => {
+    vm.runInContext(`(()=>{let a=(${SEED})>>>0;Math.random=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^t>>>15,t|1);t^=Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296};})()`, ctxVm);
+    vm.runInContext(`startGame(); S.locked=true; S.mode='play';
+      P.hp=37; P.armor=11; P.weapon=0; P.mag=[3,6,34]; P.reserve=[100,66,280];
+      P.reloadT=0; P.fireT=0; P.swapT=0;
+      for(const k in keys) delete keys[k]; mouse.down=false; mouse.rdown=false;
+      for(const e of ENEMIES){e.state='sleep';e.cd=999;e.alert=false;}`, ctxVm);
+    const initial = layoutSignature();
+    press('KeyR');
+    vm.runInContext('P.x+=2; P.y+=1; if(ENEMIES[0]) ENEMIES[0].x+=1; if(PROPS[0]) PROPS[0].x+=1;', ctxVm);
+    const beforePause = layoutSignature();
+    press('Escape');
+    const paused = { mode: vm.runInContext('S.mode', ctxVm), retryDisplay: retryLayout.style.display };
+    if (button === 'retry-layout') retryLayout.onclick(); else el(button).onclick();
+    const after = layoutSignature();
+    const state = vm.runInContext('({mode:S.mode,hp:P.hp,mag:P.mag[0],reserve:P.reserve[0],reloadT:P.reloadT})', ctxVm);
+    return { initial, beforePause, after, paused, state };
+  };
+  const retry = layoutArm('retry-layout');
+  expect('Retry layout is offered on ARCHIVE SUBLEVEL', retry.paused.mode === 'pause' && retry.paused.retryDisplay === '', JSON.stringify(retry.paused));
+  expect('Retry layout restores the map and initial hostile/prop placements', sameWorld(retry.initial, retry.after), JSON.stringify({initial:retry.initial,after:retry.after}));
+  expect('Retry layout keeps living health/ammo and cancels reload', retry.state.mode === 'play' && retry.state.hp === 37 && retry.state.mag === 3 && retry.state.reserve === 100 && retry.state.reloadT === 0, JSON.stringify(retry.state));
+  const redeal = layoutArm('retry');
+  expect('Restart sector still deals a fresh layout', !sameWorld(redeal.initial, redeal.after), JSON.stringify({initial:redeal.initial,after:redeal.after}));
+  expect('Restart sector keeps living health/ammo and cancels reload', redeal.state.mode === 'play' && redeal.state.hp === 37 && redeal.state.mag === 3 && redeal.state.reserve === 100 && redeal.state.reloadT === 0, JSON.stringify(redeal.state));
+  const resumed = layoutArm('resume');
+  expect('Resume preserves the current play state', JSON.stringify(resumed.beforePause) === JSON.stringify(resumed.after), JSON.stringify({before:resumed.beforePause,after:resumed.after}));
+
   // #1137: Escape during the death animation must not turn Restart sector into a playable 0 HP state.
   // Use the real key and button handlers, then read the health text drawn by the HUD.
   const deathRestartArm = () => {
