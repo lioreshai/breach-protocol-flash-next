@@ -979,7 +979,9 @@ function healthPickupCovered(k) {
 function takePickup(k) {
   k.dead = true;
   if (k.type === 'health') {
-    if (P.hp >= 100) { k.dead = false; return; }
+    // Save the kit unless the whole +25 refill fits. A partial top-up used to consume it while
+    // the message promised +25, taking away the player's choice to spend it now or later.
+    if (P.hp > 75) { k.dead = false; return; }
     P.hp = Math.min(100, P.hp + 25); killfeed('+25 HEALTH', '#7ee08a');
   } else if (k.type === 'armor') {
     // A kit is saved for later unless the whole 45 points fit. Partial top-ups used to consume it
