@@ -674,6 +674,13 @@ function eyeGive() {
   if (P.landT < 0) return 0;
   return -P.landV * P.landT * Math.exp(-LAND_GIVE_W * P.landT);
 }
+/* The same open exit is both the HUD's confirmation cue and the key handler's transition gate. Keep
+   the established same-floor/radius rule in one place so rendering and input cannot disagree. */
+function atExitPortal() {
+  return !!S.exitOpen && floorAt(P.x, P.y) === floorAt(exitX, exitY) &&
+    dist2(P.x, P.y, exitX, exitY) < 0.55;
+}
+
 /* X is a one-shot action, consumed by the next simulation frame. A crate must be in the
    adjacent cell the player is facing; its destination must be open terrain on the same band
    and clear of every other live prop. No terrain or random stream is touched. */
@@ -912,9 +919,7 @@ function updatePlayer(dt) {
     if (dist2(k.x, k.y, P.x, P.y) < 0.5 && Math.abs(P.z - floorAt(k.x, k.y)) < 0.6 &&
         (k.type !== 'health' || !healthPickupCovered(k))) takePickup(k);
   }
-  // exit: the portal stands ON a band, so being in its column is not enough. It used to be an xy
-  // test alone, which changed level from a cell whose floor was a unit below (#105).
-  if (S.exitOpen && floorAt(P.x, P.y) === floorAt(exitX, exitY) && dist2(P.x, P.y, exitX, exitY) < 0.55) nextLevel();
+  // The open portal never advances the player by itself. Enter confirms from atExitPortal().
   // explored map: a nearby open cell is not visible through a solid column. Aim at the centre of
   // open floor, but at the near edge of a wall so its face can still be drawn when it is seen.
   const px0 = P.x | 0, py0 = P.y | 0;

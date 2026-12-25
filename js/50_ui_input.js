@@ -154,6 +154,7 @@ addEventListener('keydown', e => {
   if (S.mode === 'pause') { if (c === 'Escape' || c === 'Enter') resume(); if (c === 'KeyQ') toMenu(); return; }
   if (S.mode !== 'play') return;
   if (c === 'Escape') { pauseGame(); return; }
+  if (c === 'Enter' && atExitPortal()) { nextLevel(); return; }
   if (c === 'KeyR') reload();
   else if (c === 'KeyG') {
     // A normal throw waits for release so the player can aim first. During a reload,
