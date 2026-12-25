@@ -1165,6 +1165,59 @@ const cellLightAt = (x, y) => {
   if (ix < 0 || iy < 0 || ix >= MW || iy >= MH) return 0;
   return MAP.light[iy * MW + ix];
 };
+/* Only a pool made dark by a shot lamp changes sight. Naturally dark lanes keep their existing
+   acquisition rules; another lamp still lighting the cell also keeps the player visible. */
+function inDousedPool(x, y) {
+  const doused = MAP.dousedLights;
+  if (!doused || !doused.length || cellLightAt(x, y) > 0.05) return false;
+  const gx = x | 0, gy = y | 0;
+  for (const L of doused) {
+    if (Math.hypot(gx + 0.5 - L.x, gy + 0.5 - L.y) >= L.r) continue;
+    if (Math.abs(lightBand(L) - floorAt(x, y)) > ZQ + 1e-9) continue;
+    return true;
+  }
+  return false;
+}
+/* A shot lamp keeps its post, but its source no longer contributes to the field. Rebuild from the
+   LIVE sources rather than subtracting after the generator's blur/floor/knee passes: those passes are
+   nonlinear, and a late negative splat cannot restore the ambient baseline or preserve other lamps.
+   Transient lights are re-splatted at their current contribution, after the static field is rebuilt. */
+function rebakeLightField() {
+  const authored = !!MAP.lightAuthored, transient = [];
+  for (const a of [MAP.light, MAP.lw]) a.fill(0);
+  for (const a of [MAP.lR, MAP.lG, MAP.lB]) a.fill(authored ? 0.6 : 0);
+  for (const L of LIGHTS) {
+    if (L.fade !== undefined) { transient.push(L); continue; }
+    if (!L.doused) splatLight(L, L.str);
+  }
+  if (authored) {
+    kneeLampField(); floorLampField();
+  } else {
+    blurLight(); floorLampField();
+  }
+  for (const L of transient) splatLight(L, L.lit === undefined ? L.str : L.lit);
+  buildTint();
+}
+function douseLamp(p) {
+  if (!p || p.kind !== 'lamp' || p.doused) return false;
+  let L = p.light;
+  if (!L && p.lightIndex !== undefined) L = LIGHTS[p.lightIndex];
+  if (!L) {
+    let best = Infinity;
+    for (const q of LIGHTS) {
+      if (q.doused || q.fade !== undefined) continue;
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (d < best && d <= 1.5) { best = d; L = q; }
+    }
+  }
+  if (!L) return false;
+  p.doused = true;
+  L.doused = true;
+  (MAP.dousedLights || (MAP.dousedLights = [])).push(L);
+  L.str = 0;
+  rebakeLightField();
+  return true;
+}
 /* #833: ONE predicate answers a prop. Movement, the shot solver and the sight march used to carry three
    separate opinions about whether a prop is there, and only one of them (`propBlocks`) said yes: a crate
    stopped your feet, let your round through and hid nothing from a hostile's eye. These three reads are the
@@ -2644,7 +2697,7 @@ function floorLampField() {
   const lm = MAP.light, N = MAP.w;
   if (!lm) return;
   for (const L of LIGHTS) {
-    if (!L.stat) continue;
+    if (!L.stat || L.doused) continue;
     const R = Math.ceil(L.r), lf = lightBand(L);
     for (let y = Math.max(0, (L.y - R) | 0); y < Math.min(N, L.y + R); y++)
       for (let x = Math.max(0, (L.x - R) | 0); x < Math.min(N, L.x + R); x++) {
@@ -4723,7 +4776,7 @@ function buildAuthored(li) {
   if (sx < 0) return bad('the plan has no spawn seat');
   if (ex < 0) return bad('the plan has no exit pad');
   MAP = {
-    w: N, h: N, cell, light: new Float32Array(N * N), rooms: A.rects,
+    w: N, h: N, cell, light: new Float32Array(N * N), rooms: A.rects, lightAuthored: true,
     lR: new Float32Array(N * N).fill(0.6), lG: new Float32Array(N * N).fill(0.6),
     lB: new Float32Array(N * N).fill(0.6), lw: new Float32Array(N * N),
     lt: new Uint8Array(N * N * 3).fill(128), amb: cfgL.amb, tintDirty: false,
@@ -4763,10 +4816,11 @@ function buildAuthored(li) {
             const ni = ny * N + nx; if (seen[ni] || fz[ni] !== f0 || cell[ni]) continue;
             seen[ni] = 1; st.push(ni); } } }
       const lstr = Math.max(TOPUP_MINF, Math.min(1, cov / TOPUP_TARGET));
-      LIGHTS.push({ x: px, y: py, z: fl + LHOVER, r: 7.2, str: lstr, col: cfgL.lampCol, stat: 1 });
+      const lampLight = { x: px, y: py, z: fl + LHOVER, r: 7.2, str: lstr, col: cfgL.lampCol, stat: 1 };
+      LIGHTS.push(lampLight);
       // #834 criterion 4: a plan's mark is a DESIGN decision, so the census names it as authored and
       // does not count it against the dealt population. THE STACK's lamps come from here.
-      PROPS.push({ tex: PROP.lamp, x: px, y: py, scale: 0.95, z: fl, kind: 'lamp', yaw: propYaw(px, py), plan: 1 });
+      PROPS.push({ tex: PROP.lamp, x: px, y: py, scale: 0.95, z: fl, kind: 'lamp', yaw: propYaw(px, py), plan: 1, light: lampLight });
     } else if (s[2] === 'B') PROPS.push({ tex: PROP.barrel, x: px, y: py, scale: 0.86, z: fl, kind: 'barrel', hp: BARREL_HP, dead: false, yaw: propYaw(px, py), plan: 1 });
     /* #386: one crate in the game. The plan glyph carried the scale THE STACK was DRAWN at, so the
        authored crate shipped at 1 while every generated crate ships at 0.72 - the same prop, a third
@@ -5209,11 +5263,12 @@ function lightUnauthoredDecks(cfgL, seatXY) {
         else body = false;                              // the whole deck is the seat's foreground
       }
       const si = (sy | 0) * N + (sx | 0);
-      LIGHTS.push({ x: sx, y: sy, z: fl + LHOVER, band: fl, r: OVL_LAMP_R, str: TOPUP_BASE * TOPUP_MINF,
-        col: cfgL.lampCol, stat: 1, ovl: 1, noglow: 1 });
+      const lampLight = { x: sx, y: sy, z: fl + LHOVER, band: fl, r: OVL_LAMP_R, str: TOPUP_BASE * TOPUP_MINF,
+        col: cfgL.lampCol, stat: 1, ovl: 1, noglow: 1 };
+      LIGHTS.push(lampLight);
       if (deckBodyEnabled() && body)
         PROPS.push({ tex: PROP.lamp, x: sx, y: sy, z: floorAt(sx, sy), scale: 0.95, kind: 'lamp',
-          yaw: propYaw(sx, sy), ovl: 1 });
+          yaw: propYaw(sx, sy), ovl: 1, light: lampLight });
       overlookLamps.push({ low: i, deck: j, at: si, own: +own.toFixed(3),
         why: body ? 'unserved-deck' : 'lit-no-body' });
       placed++;
@@ -5291,8 +5346,9 @@ function lightOverlookDecks(cfgL) {
     if (atBody >= 0) at = atBody;                                        // light and fixture agree where they can
     const x = (at % N) + 0.5, y = ((at / N) | 0) + 0.5;
     const tsc = Math.min(0.6, Math.max(TOPUP_MINF, order.length / TOPUP_TARGET));
-    LIGHTS.push({ x: x, y: y, z: fl + LHOVER, band: fl, r: OVL_LAMP_R, str: TOPUP_BASE * tsc,
-      col: cfgL.lampCol, stat: 1, ovl: 1, noglow: 1 });
+    const lampLight = { x: x, y: y, z: fl + LHOVER, band: fl, r: OVL_LAMP_R, str: TOPUP_BASE * tsc,
+      col: cfgL.lampCol, stat: 1, ovl: 1, noglow: 1 };
+    LIGHTS.push(lampLight);
     /* #353: the source's BODY. This is not a second light and it draws no RNG: it is the shipped
        `PROP.lamp` mesh - the same footprint the generator stands in every corridor (js/12_sprites.js
        authors the sheet, js/13_mesh.js parts it) - put on the deck cell the pass just chose, at the same
@@ -5302,7 +5358,7 @@ function lightOverlookDecks(cfgL) {
        by the two `every` tests above, so this cannot stand a lamp inside a crate. */
     if (deckBodyEnabled() && atBody >= 0) {
       PROPS.push({ tex: PROP.lamp, x: x, y: y, z: floorAt(x, y), scale: 0.95, kind: 'lamp',
-        yaw: propYaw(x, y), ovl: 1 });
+        yaw: propYaw(x, y), ovl: 1, light: lampLight });
       bodyPlaced++;
     }
     ledger(p, at, own, deckBodyEnabled() && atBody >= 0 ? 'lit' : 'lit-no-body');
@@ -5805,7 +5861,7 @@ function genLevel(li) {
     let openCells = 0; for (let i = 0; i < N * N; i++) if (cell[i] === 0) openCells++;
     if (reachable < openCells * 0.9) continue;              // too much of the map sealed off
 
-    MAP = { w: N, h: N, cell, light: new Float32Array(N * N), rooms,
+    MAP = { w: N, h: N, cell, light: new Float32Array(N * N), rooms, lightAuthored: false,
       lR: new Float32Array(N * N), lG: new Float32Array(N * N), lB: new Float32Array(N * N), lw: new Float32Array(N * N),
       lt: new Uint8Array(N * N * 3), amb: cfgL.amb === undefined ? 0.13 : cfgL.amb, tintDirty: true,
       floorBias: cfgL.floorBias || 0, ceilBias: cfgL.ceilBias || 0, ceilLead: cfgL.ceilLead,
@@ -5980,8 +6036,9 @@ function genLevel(li) {
       // come off the same pick, so no deal can seat a lamp's light and its body in different worlds.
       const c = clearSpot(takeNear(1));
       const b = bodySpot(c);
-      LIGHTS.push({ x: c[0] + 0.5, y: c[1] + 0.5, z: floorAt(c[0] + 0.5, c[1] + 0.5) + LHOVER, r: 7.2 + Math.random() * 2.8, str: 1.05, col: cfgL.lampCol, stat: 1 });
-      PROPS.push({ tex: PROP.lamp, x: b[0] + 0.5, y: b[1] + 0.5, scale: 0.95, z: floorAt(b[0] + 0.5, b[1] + 0.5), kind: 'lamp', yaw: propYaw(b[0] + 0.5, b[1] + 0.5), bodyMoved: b[0] !== c[0] || b[1] !== c[1] });
+      const lampLight = { x: c[0] + 0.5, y: c[1] + 0.5, z: floorAt(c[0] + 0.5, c[1] + 0.5) + LHOVER, r: 7.2 + Math.random() * 2.8, str: 1.05, col: cfgL.lampCol, stat: 1 };
+      LIGHTS.push(lampLight);
+      PROPS.push({ tex: PROP.lamp, x: b[0] + 0.5, y: b[1] + 0.5, scale: 0.95, z: floorAt(b[0] + 0.5, b[1] + 0.5), kind: 'lamp', yaw: propYaw(b[0] + 0.5, b[1] + 0.5), bodyMoved: b[0] !== c[0] || b[1] !== c[1], light: lampLight });
     }
     /* The pad light deliberately carries NO z: it is drawn as a glow AT the floor, so it
        emits from the floor of its own cell - the documented splatLight default, the same
@@ -6259,8 +6316,9 @@ function genLevel(li) {
         taken.add(sy * N + sx);           // the cell the SOURCE stands in is the one the pass scored
         taken.add(by * N + bx);           // and so is the cell the lamp STANDS in, when they differ
         const tsc = Math.min(1, Math.max(TOPUP_MINF, (bcov || 1) / TOPUP_TARGET));   // 0 coverage keeps a full lamp: a dim source that covers nothing would only darken the band
-        LIGHTS.push({ x: sx + 0.5, y: sy + 0.5, z: floorAt(sx + 0.5, sy + 0.5) + LHOVER, r, str: TOPUP_BASE * tsc, col: cfgL.lampCol, stat: 1 });
-        PROPS.push({ tex: PROP.lamp, x: bx + 0.5, y: by + 0.5, scale: 0.95, z: floorAt(bx + 0.5, by + 0.5), kind: 'lamp', yaw: propYaw(bx + 0.5, by + 0.5), bodyMoved: bx !== sx || by !== sy });
+        const lampLight = { x: sx + 0.5, y: sy + 0.5, z: floorAt(sx + 0.5, sy + 0.5) + LHOVER, r, str: TOPUP_BASE * tsc, col: cfgL.lampCol, stat: 1 };
+        LIGHTS.push(lampLight);
+        PROPS.push({ tex: PROP.lamp, x: bx + 0.5, y: by + 0.5, scale: 0.95, z: floorAt(bx + 0.5, by + 0.5), kind: 'lamp', yaw: propYaw(bx + 0.5, by + 0.5), bodyMoved: bx !== sx || by !== sy, light: lampLight });
       }
     }
     // #834: the two kinds with a CRATE-SIZED footprint go through the same resolver. A crate on a

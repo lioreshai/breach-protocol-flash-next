@@ -3579,6 +3579,95 @@ const release = () => fire('mouseup', { button: 0 });
       JSON.stringify({differentSettled,differentSettledFire}));
   }
 
+  /* #1180: a pistol round douses the lamp it hits, not the level's lighting or its collision.
+     Drive the trigger through the real mouse listeners. The first arm is the lit control; the
+     second resets the identical lane before firing. A third reset proves sight works again. */
+  {
+    const random = vm.runInContext('Math.random', ctxVm);
+    let lamp = null, lit, before, afterShot, afterSight, resetLit, noise, cover;
+    try {
+      lamp = vm.runInContext(`(() => {
+        startGame(); S.mode='play'; S.locked=true; S.diff=1; S.exitOpen=false;
+        globalThis.__lampLane = function() {
+          const x0=2, y0=2, SZ=22;
+          for (let y=y0; y<y0+SZ; y++) for (let x=x0; x<x0+SZ; x++) {
+            const i=y*MW+x; MAP.cell[i]=0; MAP.fz[i]=0; MAP.cz[i]=CZ_DEF; MAP.feat[i]=0; MAP.vb[i]=0;
+          }
+          linkBoundaries();
+          ENEMIES.length=0; PROPS.length=0; LIGHTS.length=0; PROJ.length=0; PICKUPS.length=0; PARTS.length=0;
+          for (const a of [MAP.light,MAP.lR,MAP.lG,MAP.lB,MAP.lw]) a.fill(0);
+          MAP.lt.fill(128); MAP.tintDirty=false;
+          for (const k in keys) delete keys[k]; mouse.down=mouse.rdown=false; mouse.dx=mouse.dy=0;
+          P.x=4.5; P.y=6.5; P.z=floorAt(P.x,P.y); P.air=false; P.vz=0; P.vx=P.vy=0;
+          P.hp=100; P.armor=0; P.deadT=0; P.ang=Math.PI/2; P.pitch=0; P.recoil=0; P.kick=0; P.ads=0; P.crouch=0;
+          P.fireT=0; P.reloadT=0; P.swapT=0; P.semiLock=false; P.weapon=0; P.mag=[12,6,34]; P.reserve=[150,66,280];
+          P.shots=0; P.hits=0; P.dmg=0;
+          const lamp={tex:PROP.lamp,x:4.5,y:8.5,z:0,scale:0.95,kind:'lamp',yaw:0};
+          PROPS.push(lamp);
+          const L={x:4.5,y:8.5,z:LHOVER,r:7.2,str:1.05,col:LEVELS[S.level].lampCol,stat:1};
+          LIGHTS.push(L); splatLight(L,L.str); blurLight(); floorLampField(); buildTint();
+          const e=makeEnemy('grunt',16.5,6.5);
+          e.state='sleep'; e.alert=false; e.cd=999; e.atkT=0; e.loseT=1.6; e.search=0;
+          e.type=Object.assign({},e.type,{spd:0,reach:0,proj:0,cd:999});
+          e.vx=e.vy=e.svx=e.svy=0; e.air=false; ENEMIES.push(e);
+          P.pitch=((propTopZ(lamp)*0.55-eyeH())/2)*BH;
+          return {light:cellLightAt(P.x,P.y),ambient:MAP.amb,top:propTopZ(lamp),pitch:P.pitch};
+        };
+        return __lampLane();
+      })()`, ctxVm);
+      vm.runInContext('updateEnemies(1/60)', ctxVm);
+      lit = vm.runInContext('({alert:ENEMIES[0].alert,state:ENEMIES[0].state,light:cellLightAt(P.x,P.y)})', ctxVm);
+      vm.runInContext('__lampLane()', ctxVm);
+      before = vm.runInContext('({mag:P.mag[0],shots:P.shots,light:cellLightAt(P.x,P.y),solid:propSolid(PROPS[0]),alert:ENEMIES[0].alert})', ctxVm);
+      fire('mousedown', { button: 0 });
+      vm.runInContext('updatePlayer(1/60)', ctxVm);
+      release();
+      afterShot = vm.runInContext('({mag:P.mag[0],shots:P.shots,light:cellLightAt(P.x,P.y),solid:propSolid(PROPS[0]),doused:!!PROPS[0].doused})', ctxVm);
+      vm.runInContext('updateEnemies(1/60)', ctxVm);
+      afterSight = vm.runInContext('({alert:ENEMIES[0].alert,state:ENEMIES[0].state,light:cellLightAt(P.x,P.y)})', ctxVm);
+      vm.runInContext('__lampLane(); updateEnemies(1/60)', ctxVm);
+      resetLit = vm.runInContext('({alert:ENEMIES[0].alert,state:ENEMIES[0].state,light:cellLightAt(P.x,P.y)})', ctxVm);
+      /* Noise is a separate rule from sight: put the grunt two metres to the side, with sight
+         disabled, so the same real pistol shot must still wake it through alertEnemies. */
+      vm.runInContext(`__lampLane(); ENEMIES[0].x=6.5; ENEMIES[0].y=6.5;
+        ENEMIES[0].type=Object.assign({},ENEMIES[0].type,{sight:0,spd:0,reach:0,proj:0,cd:999});`, ctxVm);
+      const noiseRandom = vm.runInContext('Math.random', ctxVm);
+      sandbox.Math.random = () => 0.5;
+      fire('mousedown', { button: 0 });
+      vm.runInContext('updatePlayer(1/60)', ctxVm);
+      release();
+      sandbox.Math.random = noiseRandom;
+      noise = vm.runInContext('({alert:ENEMIES[0].alert,state:ENEMIES[0].state,mag:P.mag[0],shots:P.shots})', ctxVm);
+      /* Cover remains the existing losZ/propSolid path, before and after a douse. */
+      cover = vm.runInContext(`(() => {
+        __lampLane(); const e=ENEMIES[0]; e.x=8.5; e.y=6.5;
+        const crate={tex:PROP.crate,x:6.5,y:6.5,z:0,scale:0.72,kind:'crate',yaw:0};
+        PROPS.push(crate); const blocked=losZ(P.x,P.y,eyeH(),e.x,e.y,bodyAlt(e)+e.scale*.62);
+        douseLamp(PROPS[0]); const after=losZ(P.x,P.y,eyeH(),e.x,e.y,bodyAlt(e)+e.scale*.62);
+        return {blocked,after,solid:propSolid(crate)};
+      })()`, ctxVm);
+    } catch (e) {
+      expect('lamp douse regression setup (#1180)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      sandbox.Math.random = random;
+      delete sandbox.__lampLane;
+    }
+    if (lamp) {
+      expect('lamp douse lit control acquires and reset restores it (#1180)',
+        lit.alert && lit.state === 'chase' && lit.light > lamp.ambient && resetLit.alert && resetLit.state === 'chase' && resetLit.light > lamp.ambient,
+        JSON.stringify({lamp,lit,resetLit}));
+      expect('lamp douse real pistol input consumes one round and removes light but keeps post solid (#1180)',
+        before.mag === 12 && before.shots === 0 && before.solid && afterShot.mag === 11 && afterShot.shots === 1 &&
+        afterShot.doused && afterShot.light === 0 && afterShot.solid, JSON.stringify({before,afterShot}));
+      expect('lamp douse dark pool prevents fresh sight acquisition (#1180)',
+        !afterSight.alert && afterSight.state === 'sleep' && afterSight.light === 0, JSON.stringify(afterSight));
+      expect('lamp douse leaves ordinary gunfire noise alert intact (#1180)',
+        noise.alert && noise.state === 'chase' && noise.mag === 11 && noise.shots === 1, JSON.stringify(noise));
+      expect('lamp douse leaves existing cover solid and sight blocking unchanged (#1180)',
+        cover.blocked === false && cover.after === false && cover.solid, JSON.stringify(cover));
+    }
+  }
+
   /* #1174: drive the real K and M handlers, then use the normal movement/update path to leave and
      return to the marked cell. Keep this at the end so its synthetic combat-free seat cannot change
      any earlier encounter or render reference. */
