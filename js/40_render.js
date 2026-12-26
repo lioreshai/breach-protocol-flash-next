@@ -6982,9 +6982,10 @@ function drawHUD(U) {
   }
   /* weapon slots */
   ctx.textAlign = 'right';
-  for (let i = 0; i < WEAPONS.length; i++) {
+  for (let slot = 0; slot < P.carried.length; slot++) {
+    const i = P.carried[slot];
     const on = i === P.weapon;
-    const y = baseY - bh * (3.9 + (WEAPONS.length - 1 - i) * 0.85);
+    const y = baseY - bh * (3.9 + (P.carried.length - 1 - slot) * 0.85);
     ctx.font = `700 ${12 * U}px ui-monospace,monospace`;
     ctx.fillStyle = on ? '#ffd9b0' : 'rgba(150,170,195,.55)';
     ctx.fillText((i + 1) + '  ' + WEAPONS[i].name + (on ? '  ' + P.mag[i] + '/' + P.reserve[i] : ''), DW - pad, y);

@@ -50,7 +50,10 @@ button.on{border-color:var(--acc2);box-shadow:0 0 0 1px var(--acc2) inset,0 0 18
     <button id="d0">Recruit</button><button id="d1" class="on">Marine</button><button id="d2">Nightmare</button>
   </div>
   <div class="row"><button class="primary" id="start">Click to deploy</button></div>
-  <div class="tag">Difficulty: <span id="dname">Marine</span></div>
+  <div class="row" aria-label="Weapon loadout">
+    <button id="l0" class="on">All weapons</button><button id="l1">Breach</button><button id="l2">Precision</button>
+  </div>
+  <div class="tag">Difficulty: <span id="dname">Marine</span> &nbsp;·&nbsp; Loadout: <span id="lname">All weapons</span></div>
   <div class="ctl">
     <b>WASD / arrows</b><span>move &nbsp;·&nbsp; <b>mouse</b> aim &nbsp;·&nbsp; <b>click</b> fire &nbsp;·&nbsp; <b>right-click</b> aim down sight</span>
     <b>Shift / C</b><span>sprint / crouch (crouch dodges fire)</span>

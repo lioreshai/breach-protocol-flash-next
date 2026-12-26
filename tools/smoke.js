@@ -34,6 +34,7 @@ function canvasStub() {
 }
 const elements = {};
 function elStub(id) {
+  if (elements[id]) return elements[id];
   const reg = {};
   const base = {
     id, classList: { add: noop, remove: noop, toggle: noop, contains: () => false }, textContent: '', onclick: null,
@@ -3596,6 +3597,90 @@ const release = () => fire('mouseup', { button: 0 });
       expect('VK-36 AUTO keeps the existing automatic rate (#1169)',
         vk.autoHold.shots - vk.semiSecond.shots === 5 && vk.autoHold.mag === vk.semiSecond.mag - 5,
         JSON.stringify(vk));
+    }
+  }
+
+  /* #1198: the title choice limits the weapons available to the run, not their ammunition. */
+  {
+    const loadoutState = () => vm.runInContext(`({loadout:S.loadout,carried:P.carried.slice(),weapon:P.weapon,
+      mag:P.mag.slice(),reserve:P.reserve.slice(),swapT:P.swapT})`, ctxVm);
+    const deploy = id => {
+      vm.runInContext('toMenu()', ctxVm);
+      el(id).onclick();
+      el('start').onclick();
+      vm.runInContext(`S.locked=true; ENEMIES.length=0; PROPS.length=0; PROJ.length=0;
+        PICKUPS.length=0; PARTS.length=0; P.hp=100; P.deadT=0;`, ctxVm);
+    };
+    const settleSwap = () => frames(25);
+    const wheel = deltaY => fire('wheel', { deltaY });
+    const hudSlots = () => {
+      capturedText.length = 0; captureText = true;
+      vm.runInContext('drawHUD(1)', ctxVm);
+      captureText = false;
+      return capturedText.filter(t => /^\d  /.test(t));
+    };
+    const initialAmmo = s => JSON.stringify(s.mag) === JSON.stringify([12,6,34]) &&
+      JSON.stringify(s.reserve) === JSON.stringify([150,66,280]);
+    const sameWeapon = (a, b) => a.weapon === b.weapon && a.swapT === b.swapT;
+    try {
+      const runs = {};
+      for (const [id, loadout, carried, digit, other] of [
+        ['l1', 1, [0,1], 'Digit3', 1],
+        ['l2', 2, [0,2], 'Digit2', 2]
+      ]) {
+        deploy(id);
+        const initial = loadoutState();
+        const slots = hudSlots();
+        press(digit);
+        const blocked = loadoutState();
+        press(other === 1 ? 'Digit2' : 'Digit3');
+        const selected = loadoutState();
+        settleSwap();
+        wheel(1);
+        const forward = loadoutState();
+        settleSwap();
+        wheel(-1);
+        const backward = loadoutState();
+        runs[id] = { initial, slots, blocked, selected, forward, backward };
+        expect(`${id} deploys only its carried weapons with normal ammunition (#1198)`,
+          initial.loadout === loadout && JSON.stringify(initial.carried) === JSON.stringify(carried) &&
+          initial.weapon === 0 && initialAmmo(initial) && sameWeapon(initial, blocked) &&
+          selected.weapon === other && selected.swapT > 0 && initialAmmo(selected) &&
+          forward.weapon === 0 && backward.weapon === other,
+          JSON.stringify(runs[id]));
+        expect(`${id} HUD lists only carried weapon slots (#1198)`,
+          slots.length === 2 && slots.some(t => t.includes('M9 SIDEARM')) &&
+          slots.some(t => t.includes(other === 1 ? 'M870 BREACHER' : 'VK-36 AUTOGUN')) &&
+          !slots.some(t => t.includes(other === 1 ? 'VK-36 AUTOGUN' : 'M870 BREACHER')),
+          JSON.stringify(slots));
+      }
+      deploy('l0');
+      const allInitial = loadoutState();
+      const allSlots = hudSlots();
+      press('Digit2'); settleSwap();
+      const allSecond = loadoutState();
+      press('Digit3'); settleSwap();
+      const allThird = loadoutState();
+      press('Digit1'); settleSwap();
+      const allFirst = loadoutState();
+      wheel(1); settleSwap();
+      const allWheelSecond = loadoutState();
+      wheel(1); settleSwap();
+      const allWheelThird = loadoutState();
+      wheel(1); settleSwap();
+      const allWheelWrap = loadoutState();
+      wheel(-1);
+      const allWheelBack = loadoutState();
+      expect('All weapons preserves number-key and wheel selection (#1198)',
+        JSON.stringify(allInitial.carried) === JSON.stringify([0,1,2]) && initialAmmo(allInitial) &&
+        allSecond.weapon === 1 && allThird.weapon === 2 && allFirst.weapon === 0 &&
+        allWheelSecond.weapon === 1 && allWheelThird.weapon === 2 && allWheelWrap.weapon === 0 &&
+        allWheelBack.weapon === 2 && allSlots.length === 3,
+        JSON.stringify({allInitial,allSecond,allThird,allFirst,allWheelSecond,allWheelThird,allWheelWrap,allWheelBack,allSlots}));
+    } catch (e) {
+      expect('loadout regression setup (#1198)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      el('l0').onclick();
     }
   }
 

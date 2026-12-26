@@ -20,10 +20,18 @@ function setDiff(i) {
   SND.ui(600 + i * 120);
 }
 
+function setLoadout(i) {
+  S.loadout = i;
+  ['l0', 'l1', 'l2'].forEach((id, k) => $(id).classList.toggle('on', k === i));
+  $('lname').textContent = ['All weapons', 'Breach', 'Precision'][i];
+  SND.ui(600 + i * 120);
+}
+
 function resetRun() {
   clearLean();
   S.returnMark = null;
   P.hp = 100; P.armor = 0; P.armorPolicy = 'AUTO'; P.mag = WEAPONS.map(w => w.mag); P.reserve = WEAPONS.map(w => w.cap); P.gren = 4;
+  P.carried = S.loadout === 1 ? [0, 1] : S.loadout === 2 ? [0, 2] : [0, 1, 2];
   P.weapon = 0; P.vkMode = 'AUTO'; P.semiLock = false; P.vx = P.vy = 0; P.pitch = 0; P.deadT = 0; P.reloadT = 0; P.fireT = 0; P.swapT = 0; P.swapFrom = -1; P.meleeQueued = false; P.shoveQueued = false;
   P.ads = 0; P.crouch = 0; P.sprint = 0; P.stamina = 1; P.sprintLocked = false;
   P.z = floorAt(P.x, P.y); P.vz = 0; P.air = false; P.hurtT = 0; P.kick = 0; P.recoil = 0;
@@ -103,6 +111,7 @@ function lockPointer() {
 /* ---------------- menus ---------------- */
 $('start').onclick = startGame;
 $('d0').onclick = () => setDiff(0); $('d1').onclick = () => setDiff(1); $('d2').onclick = () => setDiff(2);
+$('l0').onclick = () => setLoadout(0); $('l1').onclick = () => setLoadout(1); $('l2').onclick = () => setLoadout(2);
 $('resume').onclick = resume;
 $('retry').onclick = () => {
   // A restart during the death animation must redeploy, not resume a playable body at zero HP.
@@ -136,7 +145,7 @@ addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => {
   if (S.mode === 'play' && (S.locked || mouse.down)) { mouse.dx += e.movementX || 0; mouse.dy += e.movementY || 0; }
 });
-addEventListener('wheel', e => { if (S.mode === 'play') switchWeapon((P.weapon + (e.deltaY > 0 ? 1 : WEAPONS.length - 1)) % WEAPONS.length); }, { passive: true });
+addEventListener('wheel', e => { if (S.mode === 'play') cycleWeapon(e.deltaY > 0 ? 1 : -1); }, { passive: true });
 document.addEventListener('pointerlockchange', () => {
   S.locked = document.pointerLockElement === cv;
   if (!S.locked && S.mode === 'play') pauseGame();

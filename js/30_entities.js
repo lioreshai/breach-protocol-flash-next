@@ -321,8 +321,13 @@ function finishReload() {
   const w = WEAPONS[P.weapon], need = w.mag - P.mag[P.weapon], take = Math.min(need, P.reserve[P.weapon]);
   P.mag[P.weapon] += take; P.reserve[P.weapon] -= take;
 }
+function cycleWeapon(dir) {
+  const at = P.carried.indexOf(P.weapon);
+  const next = P.carried[(at + dir + P.carried.length) % P.carried.length];
+  switchWeapon(next);
+}
 function switchWeapon(i, allowCancel = false) {
-  if (i === P.weapon || i < 0 || i >= WEAPONS.length) return;
+  if (i === P.weapon || i < 0 || i >= WEAPONS.length || !P.carried.includes(i)) return;
   if (P.swapT > 0) {
     if (allowCancel && i === P.swapFrom) {
       P.weapon = i; P.swapT = 0; P.swapFrom = -1; SND.ui(520);
