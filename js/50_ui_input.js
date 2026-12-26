@@ -23,7 +23,7 @@ function setDiff(i) {
 function resetRun() {
   clearLean();
   S.returnMark = null;
-  P.hp = 100; P.armor = 0; P.armorPolicy = 'AUTO'; P.mag = WEAPONS.map(w => w.mag); P.reserve = WEAPONS.map(w => w.cap); P.gren = 4;
+  P.hp = 100; P.armor = 0; P.armorPolicy = 'AUTO'; P.bankedKit = false; P.mag = WEAPONS.map(w => w.mag); P.reserve = WEAPONS.map(w => w.cap); P.gren = 4;
   P.weapon = 0; P.vkMode = 'AUTO'; P.semiLock = false; P.vx = P.vy = 0; P.pitch = 0; P.deadT = 0; P.reloadT = 0; P.fireT = 0; P.swapT = 0; P.swapFrom = -1; P.meleeQueued = false; P.shoveQueued = false;
   P.ads = 0; P.crouch = 0; P.sprint = 0; P.stamina = 1; P.sprintLocked = false;
   P.z = floorAt(P.x, P.y); P.vz = 0; P.air = false; P.hurtT = 0; P.kick = 0; P.recoil = 0;
@@ -51,15 +51,16 @@ function startLevel(i, fresh) {
   banner('SECTOR ' + (i + 1) + ' · ' + LEVELS[i].name, 3.4);
   if (enemiesLeft() === 0) openExit();
 }
-function nextLevel() {
+function nextLevel(bankRecovery = false) {
   if (S.level + 1 >= LEVELS.length) {
     S.mode = 'win'; document.exitPointerLock && document.exitPointerLock();
     $('winStat').textContent = statsText();
     show('win'); SND.fanfare(true); return;
   }
   P.reloadT = 0;
+  if (bankRecovery) P.bankedKit = true;
   startLevel(S.level + 1, false);
-  P.hp = Math.min(100, P.hp + 15);
+  if (!bankRecovery) P.hp = Math.min(100, P.hp + 15);
   SND.portal(); S.flash = 0.6; S.flashCol = [140, 230, 255];
 }
 function showDead() {
@@ -155,6 +156,14 @@ addEventListener('keydown', e => {
   if (S.mode !== 'play') return;
   if (c === 'Escape') { pauseGame(); return; }
   if (c === 'Enter' && atExitPortal()) { nextLevel(); return; }
+  if (c === 'KeyN' && atExitPortal()) { nextLevel(true); return; }
+  if (c === 'KeyN' && P.bankedKit) {
+    const before = P.hp;
+    P.hp = Math.min(100, P.hp + 15);
+    P.bankedKit = false;
+    killfeed('+' + Math.round(P.hp - before) + ' HEALTH · FIELD KIT', '#7ee08a');
+    return;
+  }
   if (c === 'KeyR') reload();
   else if (c === 'KeyG') {
     // A normal throw waits for release so the player can aim first. During a reload,
