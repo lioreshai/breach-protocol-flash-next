@@ -23,6 +23,7 @@ function setDiff(i) {
 function resetRun() {
   clearLean();
   S.returnMark = null;
+  S.continueAvailable = false;
   P.hp = 100; P.armor = 0; P.armorPolicy = 'AUTO'; P.mag = WEAPONS.map(w => w.mag); P.reserve = WEAPONS.map(w => w.cap); P.gren = 4;
   P.weapon = 0; P.vkMode = 'AUTO'; P.semiLock = false; P.vx = P.vy = 0; P.pitch = 0; P.deadT = 0; P.reloadT = 0; P.fireT = 0; P.swapT = 0; P.swapFrom = -1; P.meleeQueued = false; P.shoveQueued = false;
   P.ads = 0; P.crouch = 0; P.sprint = 0; P.stamina = 1; P.sprintLocked = false;
@@ -53,6 +54,7 @@ function startLevel(i, fresh) {
 }
 function nextLevel() {
   if (S.level + 1 >= LEVELS.length) {
+    S.continueAvailable = false; updateContinueButton();
     S.mode = 'win'; document.exitPointerLock && document.exitPointerLock();
     $('winStat').textContent = statsText();
     show('win'); SND.fanfare(true); return;
@@ -63,6 +65,7 @@ function nextLevel() {
   SND.portal(); S.flash = 0.6; S.flashCol = [140, 230, 255];
 }
 function showDead() {
+  S.continueAvailable = false; updateContinueButton();
   S.mode = 'dead'; document.exitPointerLock && document.exitPointerLock();
   $('deadStat').textContent = statsText(); show('dead');
 }
@@ -75,8 +78,17 @@ function startGame() {
   // A throw inside init/startAmbient used to escape into this click handler with the
   // game not started and nothing on screen to say so.
   try { SND.init(); } catch (e) { S.audioBroken = true; noteError(e, 'audio init'); }
-  resetRun(); startLevel(0, true);
+  resetRun(); startLevel(0, true); updateContinueButton();
   S.mode = 'play'; hideOv(); lockPointer();
+}
+const continueButton = $('continueRun');
+function updateContinueButton() {
+  if (continueButton) continueButton.hidden = !S.continueAvailable;
+}
+function continueRun() {
+  if (!S.continueAvailable) return;
+  S.continueAvailable = false; updateContinueButton();
+  resume();
 }
 function resume() { clearLean(); S.mode = 'play'; hideOv(); lockPointer(); }
 
@@ -93,8 +105,15 @@ function pauseGame() {
 }
 function toMenu() {
   clearLean();
-  S.mode = 'title'; show('menu'); genLevel(0); S.exitOpen = false;
-  PROJ.length = 0; PARTS.length = 0;
+  // Only a living paused run is held for Continue. Death, victory, and other menu exits
+  // keep the old fresh-deal behavior and never expose a stale continue action.
+  const canContinue = S.mode === 'pause' && P.hp > 0 && P.deadT <= 0;
+  S.continueAvailable = canContinue;
+  S.mode = 'title'; show('menu'); updateContinueButton();
+  if (!canContinue) {
+    genLevel(0); S.exitOpen = false;
+    PROJ.length = 0; PARTS.length = 0;
+  }
 }
 function lockPointer() {
   try { const p = cv.requestPointerLock && cv.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
@@ -102,6 +121,7 @@ function lockPointer() {
 
 /* ---------------- menus ---------------- */
 $('start').onclick = startGame;
+if (continueButton) continueButton.onclick = continueRun;
 $('d0').onclick = () => setDiff(0); $('d1').onclick = () => setDiff(1); $('d2').onclick = () => setDiff(2);
 $('resume').onclick = resume;
 $('retry').onclick = () => {
@@ -149,7 +169,7 @@ addEventListener('keydown', e => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'F3'].includes(c)) e.preventDefault();
   if (e.repeat) { keys[c] = true; return; }
   keys[c] = true;
-  if (S.mode === 'title') { if (c === 'Enter' || c === 'Space') startGame(); return; }
+  if (S.mode === 'title') { if (c === 'Enter' || c === 'Space') { if (S.continueAvailable) continueRun(); else startGame(); } return; }
   if (S.mode === 'dead' || S.mode === 'win') { if (c === 'Enter' || c === 'KeyR') { resetRun(); startLevel(S.mode === 'win' ? 0 : S.level, false); resume(); } if (c === 'Escape') toMenu(); return; }
   if (S.mode === 'pause') { if (c === 'Escape' || c === 'Enter') resume(); if (c === 'KeyQ') toMenu(); return; }
   if (S.mode !== 'play') return;
@@ -349,12 +369,13 @@ function drawClimbCue(U) {
 function frameInner(ts) {
   const dt = Math.min(0.05, Math.max(0.001, (ts - last) / 1000 || 0.016));
   last = ts;
-  S.t += dt;
+  // A held aborted run is not a title-screen animation: preserve its camera, world, and clock.
+  if (!(S.mode === 'title' && S.continueAvailable)) S.t += dt;
   S.frames++; S.fpsT += dt;
   if (S.fpsT > 0.5) { S.fps = Math.round(S.frames / S.fpsT); S.frames = 0; S.fpsT = 0; }
   drawCalls = 0; reSolveBad = 0; gndOffMap = 0; gndWalkEdge = 0;
   if (S.mode === 'play') update(dt);
-  else if (S.mode === 'title') {
+  else if (S.mode === 'title' && !S.continueAvailable) {
     P.ang += dt * 0.09; P.bobPhase += dt * 1.2;
     P.pitch = Math.sin(S.t * 0.4) * BH * 0.04;
     for (const e of ENEMIES) e.anim += dt * 0.25;
@@ -377,5 +398,6 @@ addEventListener('resize', () => { resize(); });
 setDiff(1);
 genLevel(0);
 S.mode = 'title';
+updateContinueButton();
 banner('', 0);
 requestAnimationFrame(frame);
