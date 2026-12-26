@@ -1292,7 +1292,13 @@ function updateProjectiles(dt) {
     if (p.kind === 'gren') {
       p.trail = (p.trail || 0) + dt;
       if (p.trail > 0.03) { p.trail = 0; addPart(p.x, p.y, p.z, rnd(0.3), rnd(0.3), 0.2, 0.5, '#ffdd88', 0.05, true); }
-      if (p.t <= 0) { explode(p.x, p.y, p.z, 3.4, 95, 42); PROJ.splice(i, 1); continue; }
+      if (p.t <= 0) {
+        explode(p.x, p.y, p.z, 3.4, 95, 42);
+        // A grenade can draw unaware hostiles to its blast instead of the player. Run after the
+        // blast's damage and propagation so close hits keep their existing behavior; barrels do not cue here.
+        alertEnemies(p.x, p.y, 9, 1);
+        PROJ.splice(i, 1); continue;
+      }
     } else {
       addPart(p.x, p.y, p.z, rnd(0.4), rnd(0.4), 0, 0.22, '#9cff6a', 0.06, true);
       // hit player?

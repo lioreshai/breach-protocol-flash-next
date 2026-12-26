@@ -3886,6 +3886,108 @@ const release = () => fire('mouseup', { button: 0 });
     }
   }
 
+  /* #1188: a grenade blast is a local distraction, not a shot at the player. Use the real G
+     handlers and projectile update; the existing generated map supplies a sight-blocked seat and
+     remote cells outside both damage radii. The close-blast arm isolates unchanged enemy damage. */
+  {
+    let grenadeNoise;
+    sandbox.__grenadeNoiseKey = (code, down) => fire(down ? 'keydown' : 'keyup',
+      { code, preventDefault: noop, repeat: false });
+    try {
+      grenadeNoise = vm.runInContext(`(() => {
+        const R0 = Math.random;
+        let seat = null, cells = null;
+        for (let attempt = 0; attempt < 8 && !seat; attempt++) {
+          let rs = (0x1188 + attempt) >>> 0;
+          Math.random = () => { rs = (Math.imul(rs, 1664525) + 1013904223) >>> 0; return rs / 4294967296; };
+          startLevel(0, true); S.mode = 'play'; S.locked = false; S.diff = 1; S.exitOpen = false;
+          const open = [];
+          for (let y = 1; y < MH - 1; y++) for (let x = 1; x < MW - 1; x++) {
+            if (!MAP.cell[y * MW + x] && floorAt(x + 0.5, y + 0.5) === 0) open.push({ x: x + 0.5, y: y + 0.5 });
+          }
+          outer: for (const p of open) for (const ep of open) {
+            const pe = Math.hypot(p.x - ep.x, p.y - ep.y);
+            if (Math.abs(pe - 5.1) > 0.02 || losZ(p.x, p.y, eyeH(), ep.x, ep.y, 0.62)) continue;
+            const remote = open.find(b => {
+              const eb = Math.hypot(b.x - ep.x, b.y - ep.y), pb = Math.hypot(b.x - p.x, b.y - p.y);
+              return eb > 3.4 && eb < 9 && pb > 3.4 * 1.1;
+            });
+            const outside = open.find(b => Math.hypot(b.x - ep.x, b.y - ep.y) > 9 && Math.hypot(b.x - p.x, b.y - p.y) > 3.4 * 1.1);
+            const close = open.find(b => {
+              const eb = Math.hypot(b.x - ep.x, b.y - ep.y);
+              return eb > 0 && eb < 3.4 && Math.hypot(b.x - p.x, b.y - p.y) > 3.4 * 1.1 && (eb <= 1.2 || los(b.x, b.y, ep.x, ep.y));
+            });
+            if (remote && outside && close) { seat = { p, ep, pe }; cells = { remote, outside, close }; break outer; }
+          }
+        }
+        if (!seat) { Math.random = R0; return { setup: false }; }
+        const run = (name, engaged) => {
+          Math.random = () => 0.5;
+          ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0; LIGHTS.length = 0;
+          for (const k in keys) delete keys[k]; mouse.down = mouse.rdown = false;
+          Object.assign(P, { x: seat.p.x, y: seat.p.y, z: 0, vx: 0, vy: 0, vz: 0, air: false,
+            hp: 100, deadT: 0, gren: name === 'noGrenade' ? 0 : 4, swapT: 0, reloadT: 0, pitch: 0, ang: 0 });
+          const e = makeEnemy('grunt', seat.ep.x, seat.ep.y);
+          e.type = Object.assign({}, e.type, { sight: 0, spd: 0, reach: 0, proj: 0, cd: 999 });
+          if (engaged) { e.alert = true; e.state = 'chase'; e.lx = P.x; e.ly = P.y; }
+          ENEMIES.push(e); window.__grenadeNoiseEnemy = e;
+          window.__grenadeNoiseKey('KeyG', true);
+          const held = { gren: P.gren, projectiles: PROJ.length, aim: grenadeAim };
+          window.__grenadeNoiseKey('KeyG', false);
+          const thrown = { gren: P.gren, projectiles: PROJ.map(p => ({ x: p.x, y: p.y, t: p.t })), aim: grenadeAim };
+          if (PROJ.length) {
+            const b = cells[name] || cells.remote, g = PROJ[0];
+            Object.assign(g, { x: b.x, y: b.y, z: floorAt(b.x, b.y) + 0.08, vx: 0, vy: 0, vz: 0, t: 0 });
+            updateProjectiles(1 / 60);
+          }
+          const flash = LIGHTS[LIGHTS.length - 1];
+          const blast = flash && flash.col && flash.col[0] === 255 ? { x: flash.x, y: flash.y } : null;
+          return { held, thrown, blast, alert: e.alert, state: e.state, lx: e.lx, ly: e.ly, hp: e.hp, maxHp: e.maxhp,
+            playerHp: P.hp, gren: P.gren, projectiles: PROJ.length,
+            enemyDistance: blast ? Math.hypot(e.x - blast.x, e.y - blast.y) : null,
+            playerDistance: blast ? Math.hypot(P.x - blast.x, P.y - blast.y) : null,
+            targetError: blast ? Math.hypot(e.lx - blast.x, e.ly - blast.y) : null,
+            playerTargetError: Math.hypot(e.lx - seat.p.x, e.ly - seat.p.y) };
+        };
+        const out = { remote: run('remote'), outside: run('outside'), noGrenade: run('noGrenade'),
+          close: run('close'), engaged: run('engaged', true) };
+        Math.random = R0;
+        return { setup: true, seat, cells, out };
+      })()`, ctxVm);
+    } catch (e) {
+      expect('grenade-noise regression setup (#1188)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally { delete sandbox.__grenadeNoiseKey; }
+    if (grenadeNoise && grenadeNoise.setup) {
+      const g = grenadeNoise.out, remote = g.remote;
+      expect('grenade-noise encounter blocks sight and separates both damage radii (#1188)',
+        grenadeNoise.seat.pe === 5.099019513592785 && remote.enemyDistance > 3.4 && remote.enemyDistance < 9 && remote.playerDistance > 3.4 * 1.1,
+        JSON.stringify(grenadeNoise.seat) + ' ' + JSON.stringify(remote));
+      expect('real G hold/release preserves grenade count and fuse before detonation (#1188)',
+        remote.held.gren === 4 && remote.held.projectiles === 0 && remote.held.aim &&
+        remote.thrown.gren === 3 && remote.thrown.projectiles.length === 1 && remote.thrown.projectiles[0].t === 1.7 && !remote.thrown.aim,
+        JSON.stringify({ held: remote.held, thrown: remote.thrown }));
+      expect('remote grenade blast draws a hidden sleeping grunt to the blast without damage (#1188)',
+        remote.blast && remote.alert && remote.state === 'chase' && remote.targetError < 1e-9 &&
+        remote.playerTargetError > 1 && remote.hp === remote.maxHp && remote.playerHp === 100 &&
+        remote.gren === 3 && remote.projectiles === 0, JSON.stringify(remote));
+      expect('a blast outside the grenade hearing radius leaves the grunt asleep (#1188)',
+        g.outside.blast && g.outside.enemyDistance > 9 && !g.outside.alert && g.outside.state === 'sleep' &&
+        g.outside.hp === g.outside.maxHp && g.outside.playerHp === 100, JSON.stringify(g.outside));
+      expect('G with no grenade creates no projectile or noise cue (#1188)',
+        g.noGrenade.held.gren === 0 && g.noGrenade.thrown.gren === 0 && g.noGrenade.thrown.projectiles.length === 0 &&
+        !g.noGrenade.blast && !g.noGrenade.alert && g.noGrenade.state === 'sleep', JSON.stringify(g.noGrenade));
+      expect('a close grenade blast retains enemy damage and alert behavior (#1188)',
+        g.close.blast && g.close.enemyDistance < 3.4 && g.close.playerDistance > 3.4 * 1.1 &&
+        g.close.hp < g.close.maxHp && g.close.alert && g.close.playerHp === 100, JSON.stringify(g.close));
+      expect('an already engaged hostile keeps its current investigation target (#1188)',
+        g.engaged.alert && g.engaged.state === 'chase' && g.engaged.playerTargetError < 1e-9 &&
+        g.engaged.targetError > 1 && g.engaged.hp === g.engaged.maxHp, JSON.stringify(g.engaged));
+    } else {
+      expect('grenade-noise regression found its deterministic encounter (#1188)', false,
+        grenadeNoise ? 'no sight-blocked seat with all blast controls' : 'no result');
+    }
+  }
+
   if (RASTER_SUMMARY) console.log(RASTER_SUMMARY);
   console.log(`${failed} assertion(s) failed`);
   console.log(process.exitCode ? 'SMOKE FAILED' : 'SMOKE PASSED');
