@@ -21596,6 +21596,9 @@ if (MODE === 'props') {
       const rsFx = rs;
       for (let li = 0; li < run('LEVELS.length'); li++) {
         run(`genLevel(${li});`);
+        // THE STACK's authored barrel is hidden from its arrival seat. Use the open approach to
+        // the shortcut so this sector exercises a visible body/prop pair, not a vacuous one.
+        if (li === 3) run(`P.x=8.5; P.y=7.5; P.z=floorAt(P.x,P.y); P.ang=Math.PI/2;`);
         const fx = JSON.parse(run(`(() => {
           const fzSeat = MAP.fz[(P.y | 0) * MW + (P.x | 0)];
           let pi = -1, why = 'no loud crate/barrel 2.5-14 m out, on the seat deck, with an open line to the seat';
@@ -21617,7 +21620,11 @@ if (MODE === 'props') {
           const p = PROPS[pi], e = ENEMIES[ei];
           const snap = [e.x, e.y, e.air ? 1 : 0, P.ang];
           const dx = p.x - P.x, dy = p.y - P.y, d = Math.hypot(dx, dy), ux = dx / d, uy = dy / d;
-          e.x = p.x - ux * 1.5; e.y = p.y - uy * 1.5; e.air = false; e.z = floorAt(e.x, e.y);
+          // On the route seat, leave part of the barrel visible beside the body. The offset stays
+          // inside the renderer's rank band and does not move the authored prop.
+          const side = ${li === 3 ? 0.35 : 0};
+          e.x = p.x - ux * 1.5 - uy * side; e.y = p.y - uy * 1.5 + ux * side;
+          e.air = false; e.z = floorAt(e.x, e.y);
           P.ang = Math.atan2(dy, dx);                                     // the seat turned to FACE the pair
           renderWorld();
           return JSON.stringify({ ok: 1, kind: p.kind, prop: [+p.x.toFixed(1), +p.y.toFixed(1)], d: +d.toFixed(1),
