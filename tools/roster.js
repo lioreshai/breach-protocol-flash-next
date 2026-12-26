@@ -13,9 +13,10 @@
  * HOW THIS AVOIDS BECOMING THE THIRD COPY OF THE LIST. There is no list of modes in this file. The
  * roster is read out of `.github/workflows/ci.yml`: jobs are found at indent 2, a job is a GATE iff
  * it does not set `continue-on-error` and is not labelled informational; steps are found at indent 6
- * and their `run:` blocks at indent >= 10; every `node tools/view.js <mode>` / `node tools/smoke.js`
+ * and their `run:` blocks at indent >= 10; every
+ * `node tools/view.js <mode>` / `node tools/smoke.js` or direct `python3 tools/test_*.py`
  * in a gate step becomes one roster entry, with the `VAR=value` prefix that sits in front of the
- * word `node` carried along as that entry's environment. A blocking step, or a whole new blocking
+ * command carried along as that entry's environment. A blocking step, or a whole new blocking
  * job, added to the workflow is therefore IN the roster without anyone editing this file - and a
  * job that loses its `continue-on-error` joins the roster too, which is the honest direction for a
  * check that started gating.
@@ -107,8 +108,8 @@ const cp = require('child_process');
 const ROOT = path.resolve(__dirname, '..');
 const CI_FILE = path.join(ROOT, '.github', 'workflows', 'ci.yml');
 
-// The two harnesses whose invocations this roster replays. Anything else a blocking step runs is
-// reported as a named gap in the roster's scope, not silently skipped.
+// The two Node harnesses whose invocations this roster replays, plus direct Python unittest files.
+// Anything else a blocking step runs is reported as a named gap, not silently skipped.
 const SCOPED = { 'view.js': true, 'smoke.js': true };
 const KEEP_ENV = ['PATH', 'HOME', 'TMPDIR', 'TEMP', 'TMP', 'LANG', 'LC_ALL', 'TZ', 'CI'];
 // Where a dump is written is not a knob that changes WHICH ROWS RUN: OUT selects a PNG path only
@@ -132,7 +133,7 @@ const ONLY = oIdx >= 0 ? String(argv[oIdx + 1] || '').split(/[,\s]+/).filter(Boo
 
 function isComment(line) { return /^\s*#/.test(line); }
 // Structure-blind: matches the command text however it is wrapped - `run:`, `out=$( )`, `if ...; then`.
-const RAW_RE = /\bnode\s+[^\s|&;()]*tools\/(view|smoke)\.js\b/g;
+const RAW_RE = /\bnode\s+[^\s|&;()]*tools\/(?:view|smoke)\.js\b|\bpython3\s+[^\s|&;()]*tools\/test_[A-Za-z0-9_]+\.py\b/g;
 // Any tools/*.js run through node, for naming blocking steps outside this roster's scope.
 const ANY_RE = /\bnode\s+[^\s|&;()]*tools\/[^\s|&;()]+\.js\b/g;
 
@@ -246,10 +247,10 @@ function expandLoop(inv, loop) {
     const mode = inv.mode === null ? null : sub(inv.mode).replace(/\u0000/g, w);
     const env = inv.env.map((kv) => [kv[0], sub(kv[1]).replace(/\u0000/g, w)]);
     const unexpandable = bad0 || /[$]/.test(mode || '') || env.some((kv) => /[$]/.test(kv[1]));
-    return { line: inv.line, tool: inv.tool, mode, env, unexpandable, text: inv.text, fromLoop: true,
+    return { line: inv.line, tool: inv.tool, mode, env, unexpandable, text: inv.text, fromLoop: true, python: inv.python,
       exitVar: inv.exitVar || (loop.exitVar || ''), job: inv.job, step: inv.step, stepExitVar: loop.exitVar,
       loopName: loop.name, loopLine: loop.line, loopWords: loop.words.slice(),
-      cmd: (env.map((kv) => kv[0] + '=' + kv[1]).join(' ') + ' node tools/' + inv.tool +
+      cmd: (env.map((kv) => kv[0] + '=' + kv[1]).join(' ') + ' ' + (inv.python ? 'python3' : 'node') + ' tools/' + inv.tool +
             (mode ? ' ' + mode : '')).trim() };
   });
 }
@@ -282,6 +283,24 @@ function parseCmd(text, lineNo) {
     out.push({ line: lineNo, tool: base, mode, env, unexpandable, text: text.trim(),
       cmd: (env.map((kv) => kv[0] + '=' + kv[1]).join(' ') + ' node tools/' + base +
             (mode ? ' ' + mode : '')).trim() });
+  }
+  // Direct unittest files use the same replay path as the Node probes. Keep the command shape
+  // deliberately narrow: an argument or redirection is named unexpandable rather than silently
+  // dropping part of a gate. Discovery through `python3 -m unittest ...` remains a named gap.
+  const pyRe = /\bpython3\s+([^\s|&;()]*tools\/test_[A-Za-z0-9_]+\.py)\b/g;
+  while ((m = pyRe.exec(text)) !== null) {
+    const toolTok = m[1], base = path.basename(toolTok);
+    if (!/(^|\/)tools\//.test(toolTok)) continue;
+    const tail = text.slice(m.index + m[0].length);
+    const tokens = tail.split(/[\s]+/).filter(Boolean);
+    const env = [];
+    const pre = text.slice(0, m.index);
+    const ere = /\b([A-Z][A-Z0-9_]*)=([^\s()|&;]*)/g;
+    let e;
+    while ((e = ere.exec(pre)) !== null) env.push([e[1], e[2]]);
+    const unexpandable = tokens.length > 0 || env.some((kv) => /\$/.test(kv[1]));
+    out.push({ line: lineNo, tool: base, mode: null, env, unexpandable, text: text.trim(), python: true,
+      cmd: (env.map(([k, v]) => `${k}=${v}`).join(' ') + ' python3 tools/' + base).trim() });
   }
   return out;
 }
@@ -353,6 +372,58 @@ const ENV_CLASS = {
   PSEAT: ['C', 'surface PROP-SECTOR: score ONE named seat instead of the stride walk, so a seat on an issue can be re-measured in a fresh process'],
   BPROK: ['C', 'surface PROP-SECTOR: which DECK the prop is charged against (metres beside a prop, 0 = whole-frame deck)'],
   ARM: ['C', 'surface PROP-SECTOR: the seat-skip radius for a lamp at arm\'s length (0 = never skip)'],
+  // #519: the remaining reads in the surface block and the boot controls it shares with other probes.
+  // C selects an input/pose/estimator; D is a threshold, floor, or output control and does not make a row exist.
+  OVERLOOK: ['C', 'surface / alt: whether the overlook pairing pass is authored, so the input geometry changes'],
+  SEATREGION: ['C', 'surface / alt: whether the last seat candidate region is authored'],
+  SEATANG: ['C', 'surface / alt: the authored arrival heading used by the surface pose sweep'],
+  PIER: ['C', 'surface: whether the interior-column pass is authored, changing the geometry measured'],
+  DECKLIGHT: ['C', 'surface / alt: whether the deck lamp is authored, changing the delivered light measured'],
+  DECKBODY: ['C', 'surface / alt: whether the deck fixture body is authored, changing the pixels measured'],
+  CAMS: ['C', 'surface: pose set walked around the dealt level'],
+  NEARD: ['C', 'surface: nearest-wall pose distance and therefore which pose is measured'],
+  TARGET: ['C', 'surface: aim target distance for the pose sweep'],
+  MIN_COLS: ['D', 'surface: minimum qualifying columns before a sweep row can judge'],
+  WSEP: ['D', 'surface: required width separation between deck and face'],
+  CTRL_EPS: ['D', 'surface: counterfactual equivalence tolerance'],
+  ROOFMIN: ['D', 'surface: roof pass target'],
+  ROOFFLOOR: ['D', 'surface: roof regression floor'],
+  ROOFSTAT: ['C', 'surface: roof statistic estimator selector'],
+  CEILSHIFT: ['C', 'surface: ceiling-bias acceptance shift'],
+  MASKSRC: ['C', 'surface: surface-mask source selector'],
+  WASHSRC: ['C', 'surface: far-wash classifier selector'],
+  ROOFDM: ['C', 'surface: range-matching diameter / diagnostic scope'],
+  ROOFBIN: ['C', 'surface: roof range-bin width'],
+  ROOFPX: ['D', 'surface: minimum pixels in either surface bin before it votes'],
+  POOL_NEAR: ['C', 'surface: near range for the ceiling-light pool fit'],
+  POOL_FAR: ['C', 'surface: far range for the ceiling-light pool fit'],
+  POOL_FARMAX: ['C', 'surface: maximum range for the ceiling-light pool fit'],
+  POOL_MIN: ['D', 'surface: minimum delivered pixels in a fitting bucket'],
+  POOL_GAP: ['D', 'surface: fitting-versus-room contrast gap threshold'],
+  POOL_GAIN: ['D', 'surface: fitting-versus-room luma gain threshold'],
+  POOL_CTRL: ['D', 'surface: un-authored counterfactual control ratio'],
+  WASHRUN: ['C', 'surface: far-wash run length used by the classifier'],
+  UEDGE: ['D', 'surface: luma step required across an underside lip'],
+  UMIN: ['D', 'surface: columns required before an underside row can judge'],
+  UBAND: ['D', 'surface: frame share required for an underside band'],
+  UDARK: ['D', 'surface: darkest-level underside luma floor'],
+  ULIT: ['D', 'surface: lit-room underside luma floor'],
+  ULITDECK: ['D', 'surface: deck luma that selects the lit-room rule'],
+  SHOT: ['C', 'shared name: sight selects a shot; surface uses it for optional capture'],
+  URUN: ['C', 'surface: underside run length required for pose selection'],
+  IDENTFLOOR: ['D', 'surface: underside identity floor'],
+  IDENTPX: ['D', 'surface: pixels required for an underside identity vote'],
+  SEATPX: ['D', 'surface: soffit-pixel bar for the spawn-seat row'],
+  SEATD: ['C', 'surface: deck-overhead distance used by the spawn-seat measurement'],
+  SEATNEAR: ['C', 'surface: nearest-seat selection distance'],
+  PROPT: ['D', 'surface: prop luma threshold'],
+  CTRPX: ['D', 'surface: pixels required for a lining-class vote'],
+  CTRD: ['C', 'surface: lining-pair distance range'],
+  CTRHALF: ['C', 'surface: lining-pair cone half-angle'],
+  PSEATS: ['C', 'surface: number of prop seats swept'],
+  ATTR: ['C', 'surface: prop attribution selector'],
+  PPROPS: ['C', 'surface: prop sweep input count'],
+  PPROP_PX: ['D', 'surface: absolute per-prop pixel floor'],
   OUT: ['D', 'where a PNG dump goes; changes no row, so it is carried rather than scrubbed'],
 };
 
@@ -461,7 +532,7 @@ function yamlLint(lines) {
 
 /* ---------------------------------------------------------------- verdicts */
 
-const FAIL_WORD = /\bFAILED\b|\b[1-9][\d,]*\s+FAILUR/;
+const FAIL_WORD = /\bFAILED\b|\b[1-9][\d,]*\s+FAIL(?:URE|URES)?\b/;
 const KNOWN_WORD = /([1-9][\d,]*)\s*(?:known-issue|known reporting)\s+row/i;
 const VERDICT_SHAPED = /\b(FAILED|FAILURES|FAIL\b|ok\b|PASSED\b)/;
 const splitLines = (s) => String(s || '').split('\n').map((x) => x.replace(/\s+$/, '')).filter((x) => x !== '');
@@ -475,12 +546,35 @@ function verdictOf(res, entry) {
     return { status: 'FAIL', why: `RAN NOTHING - no output at all, exit ${code}`, line: '', notes };
   if (!so.length) notes.push('nothing on stdout, showing stderr');
   const src = so.length ? so : se;
+  let v;
+  if (entry.python) {
+    // unittest writes its progress and summary to stderr. A zero-test or missing-OK run must not
+    // inherit exit 0 as a pass; a failed assertion is red even if a wrapper swallowed its status.
+    const pyLines = out;
+    const ran = pyLines.map((s) => /^\s*Ran ([0-9]+) tests?\b/.exec(s)).filter(Boolean);
+    const ranN = ran.length ? +ran[ran.length - 1][1] : 0;
+    const ok = pyLines.some((s) => /^\s*OK\b/.test(s));
+    const failed = pyLines.some((s) => /^\s*(?:FAILED|ERROR)\b/.test(s));
+    v = [...pyLines].reverse().find((s) => /^\s*(?:Ran \d+ tests?\b|OK\b|FAILED\b|ERROR\b)/.test(s));
+    if (v === undefined) { v = pyLines[pyLines.length - 1] || src[src.length - 1]; notes.push('no unittest verdict-shaped line in the output'); }
+    let status;
+    if (code !== 0 || failed) {
+      status = 'FAIL';
+      if (code === 0) notes.push('exit 0 but unittest reported FAILED/ERROR');
+    } else if (!ok || !(ranN > 0)) {
+      status = 'FAIL';
+      notes.push(`exit 0 without a non-empty unittest OK verdict (Ran ${ranN} test(s))`);
+    } else {
+      const kn = out.map((s) => KNOWN_WORD.exec(s)).filter(Boolean);
+      status = kn.length ? 'KNOWN' : 'ok';
+    }
+    return { status, why: '', line: v.length > 200 ? v.slice(0, 197) + '...' : v, notes, code };
+  }
   // The tool's OWN verdict line, found the way each tool writes it: smoke's last PASSED/FAILED (the
   // word CI's step gates on), a view.js mode's last line that opens with its own name
   // (`CULL ok ...`, `heights: all configs ok`, `vert: FAILED`), else the last verdict-shaped line.
-  let v;
   if (entry.tool === 'smoke.js') v = [...src].reverse().find((s) => /\bSMOKE (PASSED|FAILED)\b/.test(s));
-  else {
+  else if (entry.mode) {
     const q = entry.mode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const named = new RegExp('^\\s*(?:' + q + '[:, ]|' + q + '\\b)', 'i');
     v = [...src].reverse().find((s) => named.test(s));
@@ -595,13 +689,15 @@ function main() {
       }
       const ruby = /\bruby\s+(\S*tools\/[^\s]+\.rb)/.exec(line);
       if (ruby && !isComment(line)) scopedOther.push({ line: ln, job: j.key, cmd: ruby[1] });
-      // A blocking step can also run a python tool - the release guard and the release-artifact
-      // identity check are both python. Neither is replayed here, but neither may be invisible:
+      // Direct tools/test_*.py commands are replayed above. Other Python tools remain named gaps:
       // a python step that silently stopped running would change the gate and leave this roster's
       // own count untouched.
       const py = /\bpython3\s+(?:-m\s+\S+|(\S*tools\/[^\s]+\.py))/.exec(line);
-      if (py && !isComment(line))
-        scopedOther.push({ line: ln, job: j.key, cmd: py[1] || line.trim().replace(/^python3\s+/, '') });
+      if (py && !isComment(line)) {
+        const base = py[1] ? path.basename(py[1]) : '';
+        if (!py[1] || !/^test_[A-Za-z0-9_]+\.py$/.test(base))
+          scopedOther.push({ line: ln, job: j.key, cmd: py[1] || line.trim().replace(/^python3\s+/, '') });
+      }
     }
   }
 
@@ -612,7 +708,8 @@ function main() {
   const silenced = [];
   lines.forEach((line, i) => {
     const m = /^\s*#\s*(?:[A-Z][A-Z0-9_]*=\S*\s+)*node\s+[^\s]*tools\/(?:view|smoke)\.js.*$/.exec(line);
-    if (m && jobs.some((j) => j.gate && i + 1 >= j.start && i + 1 <= j.end)) silenced.push(i + 1);
+    const mPy = /^\s*#\s*(?:[A-Z][A-Z0-9_]*=\S*\s+)*python3\s+[^\s]*tools\/test_[A-Za-z0-9_]+\.py.*$/.exec(line);
+    if ((m || mPy) && jobs.some((j) => j.gate && i + 1 >= j.start && i + 1 <= j.end)) silenced.push(i + 1);
   });
   if (silenced.length)
     problems.push(`COMMENTED-OUT GATE INVOCATION at ci.yml:${silenced.join(', ')} - the blocking steps contain a commented command. `
@@ -666,9 +763,9 @@ function main() {
     const overridden = PASSTHROUGH ? [] : inv.env.filter((kv) => process.env[kv[0]] !== undefined &&
       process.env[kv[0]] !== kv[1]).map((kv) => kv[0] + ': shell had ' + process.env[kv[0]]);
     const abs = path.join(ROOT, 'tools', inv.tool);
-    const args = inv.mode ? [abs, inv.mode] : [abs];
+    const args = inv.python ? [abs] : inv.mode ? [abs, inv.mode] : [abs];
     const s = Date.now();
-    const res = cp.spawnSync(process.execPath, args, { cwd: ROOT, env, encoding: 'utf8',
+    const res = cp.spawnSync(inv.python ? 'python3' : process.execPath, args, { cwd: ROOT, env, encoding: 'utf8',
       maxBuffer: 256 * 1024 * 1024, timeout: 20 * 60 * 1000 });
     const v = verdictOf(res, inv);
     const secs = ((Date.now() - s) / 1000).toFixed(1);
