@@ -3988,6 +3988,51 @@ const release = () => fire('mouseup', { button: 0 });
     }
   }
 
+  // #1191: the portal recovery is a choice, not an automatic refill. Drive the real key handlers
+  // from the same seeded 50 HP / 20 armor state for both choices, then spend the banked kit in play.
+  {
+    const armPortal = () => vm.runInContext(`(() => {
+      let a = 0x1191;
+      Math.random = () => { a = (Math.imul(a, 1664525) + 1013904223) >>> 0; return a / 4294967296; };
+      startGame(); S.mode = 'play'; S.locked = true; S.exitOpen = true;
+      P.x = exitX; P.y = exitY; P.hp = 50; P.armor = 20; P.reserve = [10, 20, 30]; P.gren = 3; P.bankedKit = false;
+      for (const e of ENEMIES) { e.state = 'sleep'; e.alert = false; e.cd = 999; }
+      for (const k in keys) delete keys[k]; mouse.down = mouse.rdown = false;
+    })()`, ctxVm);
+    const portalState = () => vm.runInContext(`({level:S.level,hp:P.hp,armor:P.armor,reserve:P.reserve.slice(),gren:P.gren,banked:P.bankedKit})`, ctxVm);
+    const hudText = () => {
+      capturedText.length = 0; captureText = true;
+      vm.runInContext('renderOverlay()', ctxVm);
+      captureText = false;
+      return capturedText.slice();
+    };
+    armPortal(); press('Enter');
+    const entered = portalState();
+    expect('portal Enter keeps the standard recovery and banks nothing (#1191)',
+      entered.level === 1 && entered.hp === 65 && entered.banked === false && entered.armor === 20 &&
+      entered.reserve.join(',') === '10,20,30' && entered.gren === 3, JSON.stringify(entered));
+    armPortal(); press('KeyN');
+    const banked = portalState();
+    const bankedHud = hudText();
+    expect('portal N advances without recovery and carries one field kit (#1191)',
+      banked.level === 1 && banked.hp === 50 && banked.banked === true && banked.armor === 20 &&
+      banked.reserve.join(',') === '10,20,30' && banked.gren === 3, JSON.stringify(banked));
+    expect('banked field kit is visible in the HUD (#1191)',
+      bankedHud.some(t => t.includes('FIELD KIT +15') && t.includes('N TO USE')), JSON.stringify(bankedHud));
+    vm.runInContext('S.exitOpen=false;', ctxVm); press('KeyN');
+    const used = portalState();
+    const usedHud = hudText();
+    expect('N in play spends the kit for +15 HP and clears its HUD indicator (#1191)',
+      used.hp === 65 && used.banked === false && !usedHud.some(t => t.includes('FIELD KIT +15')), JSON.stringify({used, usedHud}));
+    armPortal(); press('KeyN');
+    vm.runInContext('S.exitOpen=false; P.hp=95;', ctxVm); press('KeyN');
+    const capped = portalState();
+    expect('banked field kit heals only up to 100 HP (#1191)', capped.hp === 100 && capped.banked === false, JSON.stringify(capped));
+    vm.runInContext('P.bankedKit=true; startGame();', ctxVm);
+    const fresh = portalState();
+    expect('a new run starts without a banked field kit (#1191)', fresh.level === 0 && fresh.hp === 100 && fresh.banked === false, JSON.stringify(fresh));
+  }
+
   if (RASTER_SUMMARY) console.log(RASTER_SUMMARY);
   console.log(`${failed} assertion(s) failed`);
   console.log(process.exitCode ? 'SMOKE FAILED' : 'SMOKE PASSED');
