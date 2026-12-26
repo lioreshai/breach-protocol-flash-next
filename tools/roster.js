@@ -532,10 +532,36 @@ function yamlLint(lines) {
 
 /* ---------------------------------------------------------------- verdicts */
 
-const FAIL_WORD = /\bFAILED\b|\b[1-9][\d,]*\s+FAIL(?:URE|URES)?\b/;
+const FAIL_WORD = /\b0*[1-9][\d,]*\s+FAIL(?:URE|URES)?\b/;
 const KNOWN_WORD = /([1-9][\d,]*)\s*(?:known-issue|known reporting)\s+row/i;
-const VERDICT_SHAPED = /\b(FAILED|FAILURES|FAIL\b|ok\b|PASSED\b)/;
+const RECORD_FAIL = /^\s*record\s+FAIL\b/;
+const PROBLEM_WORD = /\b(\d[\d,]*)\s+viewmodel states with problems\b/;
+const VERDICT_SHAPED = /\b(FAILED|FAILURES|FAILURE|FAIL\b|ok\b|PASSED\b)|\b\d[\d,]*\s+viewmodel states with problems\b/;
 const splitLines = (s) => String(s || '').split('\n').map((x) => x.replace(/\s+$/, '')).filter((x) => x !== '');
+
+function problemFailure(line) {
+  const m = PROBLEM_WORD.exec(line);
+  return !!m && +m[1].replace(/,/g, '') > 0;
+}
+
+function saysFailure(line) {
+  if (RECORD_FAIL.test(line) || problemFailure(line) || FAIL_WORD.test(line)) return true;
+  // FAIL/FAILED/FAILURE can be prose after an explicit ok (or after a zero count). Only an
+  // unqualified verdict token is a failure; record rows and problem summaries were handled above.
+  const re = /\b(?:FAILED|FAILURES|FAILURE|FAIL)\b/g;
+  let m;
+  while ((m = re.exec(line)) !== null) {
+    const before = line.slice(0, m.index);
+    const count = /(?:^|\s)(\d[\d,]*)\s+$/.exec(before);
+    if (count) {
+      if (+count[1].replace(/,/g, '') > 0) return true;
+      continue;
+    }
+    if (/\bok\b/i.test(before) || /\b(?:no|not|without)\s+$/i.test(before)) continue;
+    return true;
+  }
+  return false;
+}
 
 function verdictOf(res, entry) {
   const so = splitLines(res.stdout), se = splitLines(res.stderr), out = so.concat(se);
@@ -584,7 +610,16 @@ function verdictOf(res, entry) {
     if (v !== undefined) notes.push("no line opened with the tool's verdict name; showing the last verdict-shaped line");
   }
   if (v === undefined) { v = src[src.length - 1]; notes.push('no verdict-shaped line in the output at all'); }
-  const saysFail = FAIL_WORD.test(v);
+  // A record failure or a nonzero viewmodel problem summary is itself a verdict. Do not let a
+  // later clean summary (or a wrapper's zero exit) hide either one; CONTROL rows are not scanned.
+  if (entry.tool === 'view.js') {
+    const explicit = [...out].reverse().find((s) => RECORD_FAIL.test(s) || problemFailure(s));
+    if (explicit) {
+      if (v !== explicit) notes.push('an explicit failure row overrides the later clean summary');
+      v = explicit;
+    }
+  }
+  const saysFail = saysFailure(v);
   let status;
   if (code !== 0) { status = 'FAIL'; if (!saysFail) notes.push(`exit ${code} but its verdict line does not say FAIL`); }
   else if (saysFail) { status = 'FAIL'; notes.push('exit 0 but its own verdict line says FAIL'); }
