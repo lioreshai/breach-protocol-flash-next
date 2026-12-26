@@ -2,7 +2,7 @@ name: CI
 
 # Three jobs, deliberately unequal. `test` is the only required status check, so a merge waits on
 # it alone: guards, syntax, the flat smoke run, that same harness run against real bands, and the
-# eight probes whose verdict is an exit code the probe itself computes (#89). The rest of the probes and the extra seeds run beside it in
+# deterministic probes whose verdict is an exit code the probe itself computes (#89). The rest of the probes and the extra seeds run beside it in
 # their own jobs and report what they find without holding anyone up - the difference between a
 # check that is informative and a check that is a toll booth is whether it shares a job with the
 # gate. Previously all of it lived in one job, so a merge paid 6 minutes for numbers nobody acts
@@ -40,6 +40,9 @@ jobs:
 
       - name: Release policy regression checks
         run: python3 -m unittest discover -s tools -p test_release_policy.py
+      - name: Identity regression tests
+        run: |
+          python3 tools/test_check_identity.py
 
       - name: Release artifact identity (the tag release.json names)
         env:
@@ -181,17 +184,18 @@ jobs:
       - name: Probe gates (deterministic verdicts, must stay green)
         run: |
           set -euo pipefail
-          # Thirteen modes in fourteen invocations whose verdict the code itself turns into an exit
+          # Deterministic probe invocations whose verdict the code itself turns into an exit
           # code (cull runs twice, the second env-gated), that seed their own or run under CI's fixed
           # SEED, and that write no artifact - which is why they live in the required job and not beside
-          # it (#89). Timed on a loaded box (load ~3) at 4.7-21 s each, flatparity and anim the largest;
-          # the absolute numbers are load-dependent, the verdicts are not.
+          # it (#89). The absolute timings are load-dependent; the verdicts are not.
           # heights and mip contain art-tuned thresholds: if one trips on a shading change it tripped
           # reproducibly, and that is a verdict about the change, not a flake.
           #   heights  ground solved per cell, which half of the frame moved, decal + deferred coverage
           #   mip      grazing-angle streak against the 1-D and mush controls
           #   anim     a body changes SHAPE while it walks, per kind, and dies 3 distinct ways per kind
           #   props    quad-vs-mesh, scale window, emissive exemption, feet on the floor
+          #   matband  per-tile material bands, grain spread, and measured emissive baselines
+          #   surface  delivered-light/material census with known-issue rows reported separately
           #   vert     walk / step / fall / damage / ladder / spawn-altitude rows
           #   planes   derived ceiling array vs its formula, and the #55 raise-restore stale-blocker run
           #   sight    a shot aimed at a body on another band hits it, and a level shot does not hit
@@ -205,6 +209,8 @@ jobs:
           node tools/view.js mip
           node tools/view.js anim
           node tools/view.js props
+          node tools/view.js matband
+          node tools/view.js surface
           node tools/view.js vert
           node tools/view.js planes
           node tools/view.js sight

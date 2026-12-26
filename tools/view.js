@@ -18138,6 +18138,10 @@ if (MODE === 'viewmodel') {
      a time and each arm times a BATCH of frames instead, which is the shape tools/smoke.js already uses for
      the same reason. The value returned is still ms/frame, and the share is taken between medians of
      batches, so neither the resolution nor the pose drift inside a batch enters the number. */
+  /* #1092: discard one warm-up sequence, then retain the existing seven unpaired rolls and
+     ratio-of-medians estimator. The warm-up samples never enter tOn/tMemo/tOff; paired per-roll
+     quotients, a moved reference and a moved tolerance are not used. The record verdict prints the
+     recorded roll count. */
   const VCOST_BATCH = +(process.env.VMCOST_BATCH || 20), VCOST_REPS = +(process.env.VMCOST_REPS || 7);
   /* #529 - THE DENOMINATOR IS A SCENE, SO THE PROBE PINS THE SCENE.
      The share below is rig ms over FRAME ms, and until now the frame was whatever the dealt seat happens to
@@ -18169,10 +18173,11 @@ if (MODE === 'viewmodel') {
   const tOn = [], tMemo = [], tOff = [];
   run('P.ads=0; P.kick=0; P.reloadT=0; P.swapT=0; P.sprint=0; P.air=false; P.vz=0; P.bobPhase=0; S.muzzle=0; keys.KeyW=0; P.vx=0; P.vy=0; P.weapon=0;');
   const SEAT_ANG = +run('P.ang');           // what the deal authored for this seat, before the pin
-  for (let i = 0; i < VCOST_REPS; i++) {
+  for (let i = -1; i < VCOST_REPS; i++) {
     for (const [arm, sink] of [['on', tOn], ['memo', tMemo], ['off', tOff]]) {
       run(REST);                    // settle once per batch; the pose is constant across a batch
-      sink.push(+run('window.__vmCost("' + arm + '", ' + VCOST_BATCH + ', ' + VMHEAD + ')'));
+      const sample = +run('window.__vmCost("' + arm + '", ' + VCOST_BATCH + ', ' + VMHEAD + ')');
+      if (i >= 0) sink.push(sample); // roll -1 is warm-up, never a recorded roll
     }
   }
   /* THE DEALT FRAME, MEASURED AND PRINTED, NOT RECORDED: the price of the seat as it actually sits. One
@@ -18354,7 +18359,8 @@ if (MODE === 'viewmodel') {
   const vcMoved = Math.abs(vmShare - VCOST_REF[0]) > vcTol;
   console.log('  record'.padEnd(22), (vcMoved ? 'FAIL' : 'ok  ') + ' the rig costs ' + (100 * vmShare).toFixed(1) +
     '% of the frame against the recorded ' + (100 * VCOST_REF[0]).toFixed(1) + '% (tolerance ' + vcTol.toFixed(2) +
-    ') - ' + (vcMoved ? 'a move here is a deliberate re-record: node tools/view.js refs --record' :
+    '), from ' + VCOST_REPS + ' unpaired rolls of ' + VCOST_BATCH + ' frames - ' +
+    (vcMoved ? 'a move here is a deliberate re-record: node tools/view.js refs --record' :
       'a rig that stops paying, or starts paying, trips this before a pixel row notices') + '\n');
   if (vcMoved) bad++;
 
@@ -25772,7 +25778,7 @@ if (MODE === 'surface') {
   row('CONTROL the census runs its counterfactual somewhere', ctrlRan > 0 && ctrlMiss === 0,
     ctrlRan + ' level(s) with an authored order A/B\'d, ' + ctrlMiss + ' of them indistinguishable from the bug');
   console.log((bad ? `SURFACE ${bad} FAILURE(S)` : 'SURFACE ok') + ` - ${bad} gating row(s) of ${rowsN}, ${known} known-issue row(s)` +
-    ' - REPORTED, not gated: `surface` is not in ci.yml\'s roster, so this exit code changes no gate' +
+    ' - ci.yml runs surface in the blocking probe step; known rows remain reporting unless STRICT=1' +
     (known ? ' (debt: the ceiling half of the order holds, the floor-vs-wall half is judged at the seam only)' : '') +
     (STRICT && known ? ' - STRICT=1: debt rows counted as failures' : ''));
   process.exit(bad ? 1 : 0);
@@ -26406,7 +26412,7 @@ if (MODE === 'stats') {
       g += Math.abs(L[y * w + ((x + 2) % w)] - L[y * w + x]); gn++;
     }
     lum.sort((a, b) => a - b);
-    return { n: m.n, fam: m.fam, mean: sum / (w * h), grain: g / gn, em: em / (w * h),
+    return { n: m.n, fam: m.fam, mean: sum / (w * h), grain: g / gn, em: em / (w * h), emCount: em,
       emLum: em ? emLum / em : 0, p99: lum[Math.min(lum.length - 1, Math.floor(lum.length * 0.99))] };
   });
   console.log('material                 mean   grain   p99   emA   (Rec.709 luma of the baked tile; emA = emissive area %)');
@@ -26447,9 +26453,8 @@ if (MODE === 'stats') {
      face's. The bar is #416's own MAXFAM, not a number fitted to this tree: the rule "two surfaces under
      one lamp must not sit 1.5x apart in reflectance" is exactly the rule that was never applied across
      the ceiling line, so applying it costs nothing new in judgement.
-       It ships as a DEBT row at the measured baseline, not as a new gate: matband has no row in ci.yml,
-     and AGENTS.md is explicit that a probe's new failure is a gate change wearing a probe's clothes, so
-     this goes red only under STRICT=1. The verdict line counts it either way. */
+       It remains a DEBT row at the measured baseline: the blocking matband invocation keeps the other
+     rows gated, while this family-gap debt goes red only under STRICT=1. The verdict line counts it either way. */
   const famMean = a => a.reduce((s, r) => s + r.mean, 0) / a.length;
   const gap = famMean(ceil) / famMean(faces), GAPFLOOR = 1 / MAXFAM;
   const gapOk = gap >= GAPFLOOR;
@@ -26484,21 +26489,40 @@ if (MODE === 'stats') {
      band or a per-level bias can move. #438 shipped that exemption on purpose and #416 is still owed the
      half of the picture it leaves behind (ABATOIR CORE's deck veins stay the loudest thing in the lower
      half of the frame at any lamp strength), so the exempt SHARE is now printed next to the band it is
-     outside of. Census, not a threshold: nothing here yet says how small it must be. */
+     outside of. #451 records the measured total below; the census is not vacuous and any increase past
+     its floor is a regression. */
   const exempt = rows.filter(r => r.em > 0);
+  const emissiveTotal = rows.reduce((s, r) => s + r.emCount, 0);
+  console.log('MATBAND emissive total ' + emissiveTotal + ' texels');
   console.log('MATBAND exempt ' + (exempt.length ? exempt.map(r => `${r.n} ${(100 * r.em).toFixed(1)}% at luma ${r.emLum.toFixed(0)} (tile mean ${r.mean.toFixed(1)})`).join('; ') : 'NONE') +
     ' - emissive area is outside what alb and every per-level bias can move');
   if (!exempt.length) { fails++; console.log('MATBAND exempt census found no emissive texel in ANY tile - a census of nothing proves nothing (vacuity is a FAILURE) FAIL'); }
+  /* #451: one measured total, not a new per-family or per-tile threshold. The clean tree's 1062
+     texels are existing debt, so the baseline is also the red floor: at the baseline the row is
+     KNOWN and STRICT=1 promotes it; any increase is a regression. A lower nonzero count is an
+     improvement and is reported explicitly, while zero is already the vacuity failure above. */
+  const EMISSIVE_BASE = refRecord('matband', 'EMISSIVE-TOTAL', 'num', [1062]);
+  const EMISSIVE_FLOOR = EMISSIVE_BASE[0];
+  let emissiveDebt = 0;
+  if (emissiveTotal > EMISSIVE_FLOOR) {
+    fails++;
+    console.log(`MATBAND emissive total ${emissiveTotal} texels is past the measured floor ${EMISSIVE_FLOOR} FAIL`);
+  } else if (emissiveTotal === EMISSIVE_BASE[0] && emissiveTotal > 0) {
+    emissiveDebt++;
+    console.log(`MATBAND KNOWN #451: emissive total ${emissiveTotal} texels is at the measured baseline/floor ${EMISSIVE_FLOOR}; STRICT=1 promotes it`);
+    if (process.env.STRICT) fails++;
+  } else if (emissiveTotal > 0 && emissiveTotal < EMISSIVE_BASE[0]) {
+    console.log(`MATBAND emissive total ${emissiveTotal} texels is below the measured baseline ${EMISSIVE_BASE[0]} ok`);
+  }
   const worst = rows.slice().sort((a, b) => b.grain - a.grain)[0];
   console.log(`MATBAND ${fails ? fails + ' FAIL' : 'ok'} - ${rows.length} tiles, grain max ${worst.grain.toFixed(1)} (${worst.n}), ` +
-    `${grainDebt} grain debt row(s) under the ${GRAINFLOOR} floor, ` +
+    `${grainDebt} grain debt row(s) under the ${GRAINFLOOR} floor, ${emissiveDebt} known-issue row(s) for the emissive census, ` +
     `floor/ceil mean ${rows.filter(r => r.fam === 'floor').reduce((a, r) => Math.max(a, r.mean), 0).toFixed(1)} / ` +
     `${rows.filter(r => r.fam === 'ceil').reduce((a, r) => Math.max(a, r.mean), 0).toFixed(1)}`);
   /* #438's review: this exit honoured a `MATBAND_OK=1` escape that existed so a session could measure
      past the band. A run that can be silenced is a row that has never been seen to fail, so the escape is
-     gone and the verdict is the exit code. What has NOT changed is that matband still has no row in
-     ci.yml, so this is a probe a person runs with an honest exit, not a CI gate - adding that row is the
-     other half of the pairing #438 asked for and is outside the paths this cycle was authorised to edit. */
+     gone and the verdict is the exit code. #451 puts matband in ci.yml's blocking probe step, so this
+     is now a CI verdict as well as an honest local one. */
   if (fails) process.exit(1);
 } else if (MODE === 'sheets') {
   // contact sheet: each material tiled 2x2 (tileability), each sprite frame at native size
