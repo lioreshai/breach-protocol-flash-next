@@ -3,8 +3,10 @@
    50_ui_input.js — menus, input, main loop
    ================================================================== */
 const $ = id => document.getElementById(id);
+const retryLayoutButton = $('retry-layout');
 const OVS = ['menu', 'pause', 'dead', 'win'];
 let grenadeAim = false;
+let archiveDeal = null;
 function clearLean() {
   P.lean = 0;
   keys['KeyZ'] = false;
@@ -34,11 +36,30 @@ function resetRun() {
   grenadeAim = false;
   S.flash = 0; S.shake = 0; S.dmgDirT = 0;
 }
-function startLevel(i, fresh) {
+/* ARCHIVE SUBLEVEL remembers the random sequence that dealt its current layout.
+   Replaying that sequence rebuilds the grid and initial occupants without changing
+   the generator; an ordinary start or Restart sector records a fresh sequence. */
+function genLevelForPlay(i, reuseLayout) {
+  if (i !== 0) { genLevel(i); return; }
+  const liveRandom = Math.random;
+  const seat = { x: P.x, y: P.y, ang: P.ang };
+  if (reuseLayout && archiveDeal) {
+    let n = 0;
+    P.x = archiveDeal.x; P.y = archiveDeal.y; P.ang = archiveDeal.ang;
+    Math.random = () => n < archiveDeal.draws.length ? archiveDeal.draws[n++] : liveRandom();
+    try { genLevel(i); } finally { Math.random = liveRandom; }
+    return;
+  }
+  const draws = [];
+  Math.random = () => { const value = liveRandom(); draws.push(value); return value; };
+  try { genLevel(i); } finally { Math.random = liveRandom; }
+  archiveDeal = { draws, x: seat.x, y: seat.y, ang: seat.ang };
+}
+function startLevel(i, fresh, reuseLayout) {
   S.level = i;
   S.returnMark = null;
   S.exitOpen = false; S.dmgDirT = 0; PARTS.length = 0; PROJ.length = 0;
-  genLevel(i);
+  genLevelForPlay(i, reuseLayout);
   clearLean();
   P.deadT = 0; P.pitch = 0; P.recoil = 0; P.meleeQueued = false; P.shoveQueued = false;
   if (fresh) resetRun();
@@ -84,6 +105,7 @@ function pauseGame() {
   if (S.mode !== 'play') return;
   clearLean();
   S.mode = 'pause'; show('pause');
+  retryLayoutButton.style.display = S.level === 0 && archiveDeal ? '' : 'none';
   // No keyup ever arrives for a key held when the tab loses focus, and the same goes
   // for a held trigger or held ADS button. Without clearing them, resuming walks into
   // a wall and keeps firing - and there were four ways in, each clearing something
@@ -104,11 +126,15 @@ function lockPointer() {
 $('start').onclick = startGame;
 $('d0').onclick = () => setDiff(0); $('d1').onclick = () => setDiff(1); $('d2').onclick = () => setDiff(2);
 $('resume').onclick = resume;
-$('retry').onclick = () => {
+function restartCurrentLevel(reuseLayout) {
   // A restart during the death animation must redeploy, not resume a playable body at zero HP.
   // Living sector restarts keep their health and only cancel the in-flight reload (#1120).
   if (P.deadT > 0 || P.hp <= 0) resetRun(); else P.reloadT = 0;
-  startLevel(S.level, false); resume();
+  startLevel(S.level, false, reuseLayout); resume();
+}
+$('retry').onclick = () => restartCurrentLevel(false);
+retryLayoutButton.onclick = () => {
+  if (S.level === 0 && archiveDeal) restartCurrentLevel(true);
 };
 $('quit').onclick = toMenu; $('quit2').onclick = toMenu;
 $('again').onclick = () => { resetRun(); startLevel(S.level, false); resume(); };
