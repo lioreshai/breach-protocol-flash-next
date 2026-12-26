@@ -7020,7 +7020,7 @@ function drawHUD(U) {
     ctx.fillRect(DW / 2 - 250 * U, y - 30 * U, 500 * U, 82 * U);
     ctx.textAlign = 'center';
     ctx.font = `800 ${15 * U}px ui-monospace,monospace`; ctx.fillStyle = '#7ff0ff';
-    ctx.fillText('ENTER: +15 HP / ADVANCE', DW / 2, y);
+    ctx.fillText('PRESS ENTER TO ADVANCE · +15 HP', DW / 2, y);
     ctx.fillStyle = '#7ee08a';
     ctx.fillText('N: BANK +15 HP / ADVANCE', DW / 2, y + 20 * U);
     ctx.font = `600 ${11 * U}px ui-monospace,monospace`; ctx.fillStyle = 'rgba(200,220,235,.9)';
