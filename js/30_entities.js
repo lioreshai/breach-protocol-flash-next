@@ -237,16 +237,18 @@ function hitscan(ang, tanP, range, minHitT = 0.25) {
 }
 
 /* ---------------- firing ---------------- */
-function tryFire() {
+function tryFire(alternate = false) {
   if (S.mode !== 'play' || P.deadT > 0) return;
   const w = WEAPONS[P.weapon];
   if (P.fireT > 0 || P.reloadT > 0 || P.swapT > 0) return;
+  if (alternate && w.kind !== 'shotgun') return;
   if (P.mag[P.weapon] <= 0) { SND.shot('dry'); P.fireT = 0.28; if (P.reserve[P.weapon] > 0) reload(); return; }
   P.mag[P.weapon]--; P.fireT = w.rate; P.shots++;
   const adsReduce = 1 - P.ads * 0.55;
+  const precise = alternate && w.kind === 'shotgun';
   const tanP = pitchTan();
-  for (let i = 0; i < w.pellets; i++) {
-    const sp = w.spread * adsReduce * (P.moving() ? 1.5 : 1) * (i ? 1 : 0.35);
+  for (let i = 0; i < (precise ? 1 : w.pellets); i++) {
+    const sp = w.spread * (precise ? 0.12 : 1) * adsReduce * (P.moving() ? 1.5 : 1) * (i ? 1 : 0.35);
     const ang = P.ang + (Math.random() - 0.5) * sp * 2;
     const tp = tanP + (Math.random() - 0.5) * sp * 1.4;
     const h = hitscan(ang, tp, 46);
