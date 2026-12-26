@@ -24,7 +24,7 @@ function resetRun() {
   clearLean();
   S.returnMark = null;
   P.hp = 100; P.armor = 0; P.armorPolicy = 'AUTO'; P.bankedKit = false; P.mag = WEAPONS.map(w => w.mag); P.reserve = WEAPONS.map(w => w.cap); P.gren = 4;
-  P.weapon = 0; P.vkMode = 'AUTO'; P.semiLock = false; P.vx = P.vy = 0; P.pitch = 0; P.deadT = 0; P.reloadT = 0; P.fireT = 0; P.swapT = 0; P.swapFrom = -1; P.meleeQueued = false; P.shoveQueued = false;
+  P.weapon = 0; P.vkMode = 'AUTO'; P.semiLock = false; P.vx = P.vy = 0; P.pitch = 0; P.deadT = 0; P.reloadT = 0; P.reloadPartial = false; P.fireT = 0; P.swapT = 0; P.swapFrom = -1; P.meleeQueued = false; P.shoveQueued = false;
   P.ads = 0; P.crouch = 0; P.sprint = 0; P.stamina = 1; P.sprintLocked = false;
   P.z = floorAt(P.x, P.y); P.vz = 0; P.air = false; P.hurtT = 0; P.kick = 0; P.recoil = 0;
   P.landT = -1; P.landV = 0; P.dzV = 0;         // no carried-over knee from the last run's last landing (#634)
@@ -57,7 +57,7 @@ function nextLevel(bankRecovery = false) {
     $('winStat').textContent = statsText();
     show('win'); SND.fanfare(true); return;
   }
-  P.reloadT = 0;
+  P.reloadT = 0; P.reloadPartial = false;
   if (bankRecovery) P.bankedKit = true;
   startLevel(S.level + 1, false);
   if (!bankRecovery) P.hp = Math.min(100, P.hp + 15);
@@ -108,7 +108,7 @@ $('resume').onclick = resume;
 $('retry').onclick = () => {
   // A restart during the death animation must redeploy, not resume a playable body at zero HP.
   // Living sector restarts keep their health and only cancel the in-flight reload (#1120).
-  if (P.deadT > 0 || P.hp <= 0) resetRun(); else P.reloadT = 0;
+  if (P.deadT > 0 || P.hp <= 0) resetRun(); else { P.reloadT = 0; P.reloadPartial = false; }
   startLevel(S.level, false); resume();
 };
 $('quit').onclick = toMenu; $('quit2').onclick = toMenu;
@@ -164,7 +164,7 @@ addEventListener('keydown', e => {
     killfeed('+' + Math.round(P.hp - before) + ' HEALTH · FIELD KIT', '#7ee08a');
     return;
   }
-  if (c === 'KeyR') reload();
+  if (c === 'KeyR') reload(e.shiftKey || keys.ShiftLeft || keys.ShiftRight);
   else if (c === 'KeyG') {
     // A normal throw waits for release so the player can aim first. During a reload,
     // keep the established immediate throw-and-cancel behavior; a swap still cannot throw.
