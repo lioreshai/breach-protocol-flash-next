@@ -3988,6 +3988,67 @@ const release = () => fire('mouseup', { button: 0 });
     }
   }
 
+  /* #1197: a closed exit offers a deliberate hold-to-abandon choice. Keep the hostiles alive but
+     inert so the HP assertion measures the recovery rule, not a fight in the next sector. */
+  {
+    const abandonSetup = () => vm.runInContext(`(()=>{
+      const R0=Math.random; let a=(${SEED})>>>0;
+      Math.random=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^t>>>15,t|1);t^=Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296};
+      startLevel(0,true); Math.random=R0;
+      S.mode='play'; S.locked=true; S.exitOpen=false; P.hp=50; P.armor=0; P.deadT=0;
+      P.x=exitX; P.y=exitY; P.z=floorAt(P.x,P.y); P.vx=P.vy=P.vz=0; P.air=false;
+      for(const k in keys) delete keys[k]; mouse.down=false; mouse.rdown=false;
+      window.__quietAbandon=()=>{for(const e of ENEMIES){e.alert=false;e.state='sleep';e.atkT=0;e.cd=999;
+        e.type=Object.assign({},e.type,{sight:0,spd:0,reach:0,proj:0,cd:999});}PROJ.length=0;};
+      window.__quietAbandon();
+    })()`, ctxVm);
+    const abandonStep = n => vm.runInContext(`(()=>{const trace=[];for(let i=0;i<${n};i++){
+      update(1/60);window.__quietAbandon();trace.push(S.level);}return trace;})()`, ctxVm);
+    const abandonState = () => vm.runInContext(
+      '({level:S.level,hp:P.hp,left:enemiesLeft(),open:S.exitOpen,near:atClosedExitPortal()})', ctxVm);
+    const abandonKey = (down, repeat = false) => fire(down ? 'keydown' : 'keyup',
+      { code: 'Enter', preventDefault: noop, repeat });
+
+    abandonSetup();
+    const closed = abandonState();
+    capturedText.length = 0; captureText = true; vm.runInContext('renderOverlay()', ctxVm); captureText = false;
+    const abandonPrompt = capturedText.some(t => t.includes('HOLD ENTER TO ABANDON — NO CLEAR RECOVERY'));
+    expect('closed exit shows the hold-to-abandon choice with hostiles alive (#1197)',
+      closed.left > 0 && closed.near && !closed.open && abandonPrompt, JSON.stringify({ closed, abandonPrompt }));
+
+    abandonSetup(); press('Enter'); abandonStep(2);
+    const tapped = abandonState();
+    expect('a quick Enter tap leaves the closed exit and its hostiles unchanged (#1197)',
+      tapped.level === 0 && tapped.hp === 50 && tapped.left > 0 && !tapped.open && tapped.near,
+      JSON.stringify(tapped));
+
+    abandonSetup(); abandonKey(true); abandonStep(30); abandonKey(false); abandonStep(2);
+    const released = abandonState();
+    expect('releasing Enter before one second does not abandon the sector (#1197)',
+      released.level === 0 && released.hp === 50 && released.left > 0 && !released.open && released.near,
+      JSON.stringify(released));
+
+    abandonSetup(); abandonKey(true);
+    const trace = abandonStep(70), held = abandonState();
+    const transitions = trace.filter((level, i) => i === 0 ? level !== 0 : level !== trace[i - 1]).length;
+    expect('holding Enter for one second advances once without clear recovery (#1197)',
+      held.level === 1 && held.hp === 50 && held.left > 0 && transitions === 1,
+      JSON.stringify({ held, transitions }));
+
+    abandonKey(true, true); const repeatTrace = abandonStep(70), repeated = abandonState(); abandonKey(false);
+    expect('held or repeated Enter cannot trigger a second abandonment (#1197)',
+      repeated.level === held.level && repeated.hp === 50 && repeated.left > 0 &&
+      repeatTrace.every(level => level === held.level), JSON.stringify({ repeated, repeatTrace }));
+
+    abandonSetup();
+    vm.runInContext('ENEMIES.length=0; S.exitOpen=true; P.hp=50;', ctxVm);
+    press('Enter');
+    const recovered = vm.runInContext('({level:S.level,hp:P.hp})', ctxVm);
+    expect('the existing open-portal Enter path keeps its normal recovery (#1197)',
+      recovered.level === 1 && recovered.hp === 65, JSON.stringify(recovered));
+    vm.runInContext('delete window.__quietAbandon', ctxVm);
+  }
+
   if (RASTER_SUMMARY) console.log(RASTER_SUMMARY);
   console.log(`${failed} assertion(s) failed`);
   console.log(process.exitCode ? 'SMOKE FAILED' : 'SMOKE PASSED');

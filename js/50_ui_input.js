@@ -5,6 +5,8 @@
 const $ = id => document.getElementById(id);
 const OVS = ['menu', 'pause', 'dead', 'win'];
 let grenadeAim = false;
+let abandonHold = 0;
+let abandonLatch = false;
 function clearLean() {
   P.lean = 0;
   keys['KeyZ'] = false;
@@ -32,6 +34,7 @@ function resetRun() {
   P.kills = P.shots = P.hits = P.dmg = 0;
   S.runT = 0; feed.length = 0; PARTS.length = 0; PROJ.length = 0;
   grenadeAim = false;
+  abandonHold = 0; abandonLatch = false;
   S.flash = 0; S.shake = 0; S.dmgDirT = 0;
 }
 function startLevel(i, fresh) {
@@ -51,7 +54,7 @@ function startLevel(i, fresh) {
   banner('SECTOR ' + (i + 1) + ' · ' + LEVELS[i].name, 3.4);
   if (enemiesLeft() === 0) openExit();
 }
-function nextLevel() {
+function advanceLevel(applyRecovery) {
   if (S.level + 1 >= LEVELS.length) {
     S.mode = 'win'; document.exitPointerLock && document.exitPointerLock();
     $('winStat').textContent = statsText();
@@ -59,9 +62,11 @@ function nextLevel() {
   }
   P.reloadT = 0;
   startLevel(S.level + 1, false);
-  P.hp = Math.min(100, P.hp + 15);
+  if (applyRecovery) P.hp = Math.min(100, P.hp + 15);
   SND.portal(); S.flash = 0.6; S.flashCol = [140, 230, 255];
 }
+function nextLevel() { advanceLevel(true); }
+function abandonLevel() { advanceLevel(false); }
 function showDead() {
   S.mode = 'dead'; document.exitPointerLock && document.exitPointerLock();
   $('deadStat').textContent = statsText(); show('dead');
@@ -90,6 +95,7 @@ function pauseGame() {
   // different, so this is the one place that decides what pausing means.
   mouse.down = false; mouse.rdown = false; P.meleeQueued = false; P.shoveQueued = false; grenadeAim = false;
   for (const k in keys) delete keys[k];
+  abandonHold = 0; abandonLatch = false;
 }
 function toMenu() {
   clearLean();
@@ -154,7 +160,7 @@ addEventListener('keydown', e => {
   if (S.mode === 'pause') { if (c === 'Escape' || c === 'Enter') resume(); if (c === 'KeyQ') toMenu(); return; }
   if (S.mode !== 'play') return;
   if (c === 'Escape') { pauseGame(); return; }
-  if (c === 'Enter' && atExitPortal()) { nextLevel(); return; }
+  if (c === 'Enter' && atExitPortal()) { abandonLatch = true; nextLevel(); return; }
   if (c === 'KeyR') reload();
   else if (c === 'KeyG') {
     // A normal throw waits for release so the player can aim first. During a reload,
@@ -185,6 +191,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => {
   keys[e.code] = false;
+  if (e.code === 'Enter') { abandonHold = 0; abandonLatch = false; }
   if (e.code === 'KeyG' && grenadeAim) {
     grenadeAim = false;
     if (S.mode === 'play') throwGrenade();
@@ -192,6 +199,19 @@ addEventListener('keyup', e => {
 });
 
 /* ---------------- per-frame ---------------- */
+function updateAbandon(dt) {
+  if (!keys['Enter']) { abandonHold = 0; abandonLatch = false; return; }
+  if (abandonLatch) return;
+  if (S.mode !== 'play' || P.deadT > 0 || !atClosedExitPortal()) {
+    abandonHold = 0;
+    return;
+  }
+  abandonHold += dt;
+  if (abandonHold < 1) return;
+  abandonLatch = true;
+  abandonHold = 0;
+  abandonLevel();
+}
 function update(dt) {
   S.runT += dt;
   updatePlayer(dt);
@@ -219,6 +239,8 @@ function update(dt) {
     const want = 0.03 + (left === 0 ? -0.01 : 0.02) + (P.hp < LOW_HP ? 0.05 : 0) + Math.min(0.05, left * 0.004);
     SND.musicGain.gain.value = lerp(SND.musicGain.gain.value, S.sound ? want : 0, dt * 0.6);
   }
+  // A closed portal offers a deliberate, one-shot escape instead of the clear reward.
+  updateAbandon(dt);
   // transient lights are faded in updateProps
 }
 
