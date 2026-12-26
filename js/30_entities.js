@@ -310,16 +310,20 @@ function tryMelee() {
   P.fireT = 0.3;
   if (h.enemy) damageEnemy(h.enemy, 18, false, Math.cos(P.ang), Math.sin(P.ang));
 }
-function reload() {
+function reload(partial = false) {
   const w = WEAPONS[P.weapon];
-  if (P.reloadT > 0) { P.reloadT = 0; SND.ui(520); return; }
+  if (P.reloadT > 0) { P.reloadT = 0; P.reloadPartial = false; SND.ui(520); return; }
   if (P.mag[P.weapon] >= w.mag || P.reserve[P.weapon] <= 0) return;
+  P.reloadPartial = !!partial;
   P.reloadT = w.reload; SND.reload(0);
   setTimeout(() => { if (P.reloadT > 0 && S.mode === 'play') SND.reload(1); }, Math.min(600, w.reload * 620));
 }
 function finishReload() {
-  const w = WEAPONS[P.weapon], need = w.mag - P.mag[P.weapon], take = Math.min(need, P.reserve[P.weapon]);
+  const w = WEAPONS[P.weapon], need = w.mag - P.mag[P.weapon];
+  let take = Math.min(need, P.reserve[P.weapon]);
+  if (P.reloadPartial) take = Math.min(take, Math.max(1, Math.floor(need / 2)));
   P.mag[P.weapon] += take; P.reserve[P.weapon] -= take;
+  P.reloadPartial = false;
 }
 function cycleWeapon(dir) {
   const at = P.carried.indexOf(P.weapon);
@@ -335,11 +339,11 @@ function switchWeapon(i, allowCancel = false) {
     return;
   }
   P.swapFrom = P.weapon;
-  P.weapon = i; P.swapT = 0.34; P.reloadT = 0; SND.ui(520);
+  P.weapon = i; P.swapT = 0.34; P.reloadT = 0; P.reloadPartial = false; SND.ui(520);
 }
 function throwGrenade() {
   if (P.gren <= 0 || P.swapT > 0 || P.deadT > 0) return;
-  P.gren--; P.swapT = 0.35; P.swapFrom = -1; P.reloadT = 0; SND.reload(0);
+  P.gren--; P.swapT = 0.35; P.swapFrom = -1; P.reloadT = 0; P.reloadPartial = false; SND.reload(0);
   const dx = Math.cos(P.ang), dy = Math.sin(P.ang);
   PROJ.push({
     kind: 'gren', x: P.x + dx * 0.4, y: P.y + dy * 0.4, z: eyeH() - 0.1,
