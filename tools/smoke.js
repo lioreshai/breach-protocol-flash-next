@@ -3988,6 +3988,61 @@ const release = () => fire('mouseup', { button: 0 });
     }
   }
 
+  // M870 alternate fire (#1192): drive the real key and mouse handlers in a clear same-band lane.
+  // The fixture disables AI motion, but hitscan, damage, alerts, ammo and frame updates stay shipped.
+  {
+    const altEval = code => vm.runInContext(code, ctxVm);
+    const altLane = altEval(`(()=>{
+      let a=(12345+90210)>>>0;Math.random=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^t>>>15,t|1);t^=t+0x3C6EF35F;t=Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296};
+      startLevel(0,true);S.mode='play';S.locked=true;S.exitOpen=false;
+      ENEMIES.length=0;PROPS.length=0;PROJ.length=0;PARTS.length=0;PICKUPS.length=0;DECALS.length=0;LIGHTS.length=0;
+      for(const k in keys)delete keys[k];mouse.down=mouse.rdown=false;mouse.dx=mouse.dy=0;
+      for(const r of MAP.rooms)for(let ry=r.y+1;ry<r.y+r.h-1;ry++)for(let rx=r.x+1;rx<r.x+r.w-1;rx++){
+        const px=rx+0.5,py=ry+0.5;if(isSolid(px,py))continue;
+        for(let k=0;k<24;k++){
+          const ang=k*Math.PI/12,dx=Math.cos(ang),dy=Math.sin(ang),ex=px+dx*2.6,ey=py+dy*2.6;
+          if(isSolid(ex,ey)||Math.abs(floorAt(px,py)-floorAt(ex,ey))>0.001)continue;
+          if(castRayDist(px,py,dx,dy,3.4).dist<3.4)continue;
+          if(!losZ(px,py,floorAt(px,py)+cfg.eye,ex,ey,floorAt(ex,ey)+0.5))continue;
+          P.x=px;P.y=py;P.z=floorAt(px,py);P.air=false;P.vx=P.vy=P.vz=0;P.pitch=P.recoil=0;P.ang=ang;P.lean=0;P.crouch=0;P.hp=100;P.deadT=0;
+          const e=makeEnemy('grunt',ex,ey);e.hp=e.maxhp=1000;e.type=Object.assign({},e.type,{sight:0,spd:0,reach:0,proj:0,cd:999});e.state='sleep';e.alert=false;e.cd=999;ENEMIES.push(e);
+          window.__shotgunAltLane={px,py,ex,ey,ang};return true;
+        }
+      }
+      return false;
+    })()`);
+    expect('shotgun alternate-fire setup found a clear same-band lane', altLane);
+    if (altLane) {
+      altEval(`globalThis.__shotgunAltOriginalHitscan=hitscan;globalThis.__shotgunAltRays=[];hitscan=function(...args){globalThis.__shotgunAltRays.push({da:args[0]-P.ang,dt:args[1]-pitchTan()});return globalThis.__shotgunAltOriginalHitscan(...args)};`);
+      const altReset = () => altEval(`(()=>{const l=window.__shotgunAltLane;P.x=l.px;P.y=l.py;P.z=floorAt(l.px,l.py);P.air=false;P.vx=P.vy=P.vz=0;P.pitch=P.recoil=0;P.ang=l.ang;P.lean=0;P.crouch=0;P.hp=100;P.deadT=0;P.weapon=1;P.mag=[12,6,34];P.reserve=[150,66,280];P.shots=0;P.hits=0;P.dmg=0;P.fireT=0;P.reloadT=0;P.swapT=0;P.semiLock=false;P.ads=0;mouse.down=mouse.rdown=false;mouse.dx=mouse.dy=0;for(const k in keys)delete keys[k];ENEMIES[0].hp=1000;ENEMIES[0].maxhp=1000;ENEMIES[0].state='sleep';ENEMIES[0].alert=false;ENEMIES[0].stagger=0;ENEMIES[0].vx=ENEMIES[0].vy=0;globalThis.__shotgunAltRays=[];Math.random=()=>0.75;return 0})()`);
+      const altRead = () => JSON.parse(altEval(`JSON.stringify({weapon:P.weapon,mag:P.mag[1],equippedMag:P.mag[P.weapon],shots:P.shots,rays:globalThis.__shotgunAltRays.length,hp:ENEMIES[0].hp,dmg:P.dmg,ads:P.ads,maxDa:globalThis.__shotgunAltRays.length?Math.max(...globalThis.__shotgunAltRays.map(r=>Math.abs(r.da))):0,maxDt:globalThis.__shotgunAltRays.length?Math.max(...globalThis.__shotgunAltRays.map(r=>Math.abs(r.dt))):0})`));
+      altReset(); press('KeyJ'); frames(1);
+      const precise = altRead();
+      expect('M870 J fires one precise ray for one shell and damages the aimed grunt',
+        precise.mag === 5 && precise.shots === 1 && precise.rays === 1 && precise.hp === 989 && precise.dmg === 11,
+        JSON.stringify(precise));
+      altReset(); clickCanvas(); frames(1); release();
+      const normal = altRead();
+      expect('M870 left click retains eight rays for one shell',
+        normal.mag === 5 && normal.shots === 1 && normal.rays === 8 && normal.hp < 1000,
+        JSON.stringify(normal));
+      altReset(); fire('mousedown', {button:2}); frames(60);
+      altEval(`P.fireT=0;P.reloadT=0;P.swapT=0;P.semiLock=false;P.recoil=0;P.pitch=0;P.ang=window.__shotgunAltLane.ang;ENEMIES[0].hp=1000;ENEMIES[0].state='sleep';ENEMIES[0].alert=false;globalThis.__shotgunAltRays=[];Math.random=()=>0.75;`);
+      clickCanvas(); frames(1); release(); fire('mouseup', {button:2});
+      const ads = altRead();
+      expect('M870 ADS retains eight rays and reduces spread',
+        ads.mag === 5 && ads.shots === 1 && ads.rays === 8 && ads.ads > 0.95 && ads.maxDa < normal.maxDa && ads.maxDt < normal.maxDt,
+        JSON.stringify({normal,ads}));
+      const otherWeapons = [];
+      for (const wi of [0,2]) {
+        altReset(); altEval('P.weapon=' + wi); press('KeyJ'); frames(1); otherWeapons.push(altRead());
+      }
+      expect('J has no effect with the pistol or rifle',
+        otherWeapons.every((r,i) => r.weapon === [0,2][i] && r.shots === 0 && r.rays === 0 && r.equippedMag === [12,34][i] && r.hp === 1000),
+        JSON.stringify(otherWeapons));
+    }
+  }
+
   if (RASTER_SUMMARY) console.log(RASTER_SUMMARY);
   console.log(`${failed} assertion(s) failed`);
   console.log(process.exitCode ? 'SMOKE FAILED' : 'SMOKE PASSED');
