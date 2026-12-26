@@ -1,5 +1,25 @@
 # Changelog
 
+## [v1.4.59] - 2026-12-26
+
+### Added
+
+- **THE STACK offers a barrel shortcut or a longer detour** (#1184, PR #1186). An authored live barrel opens a direct route through the east pier while the west detour remains available. The shortcut still requires spending ammunition and risking the blast; it is not a guaranteed safe passage.
+- **Grenade blasts can draw nearby unaware hostiles toward the noise** (#1188, PR #1189). The blast still deals damage and alerts enemies at close range, but its sound can now pull distant, unaware hostiles toward the explosion instead of the player.
+
+### Changed
+
+- **Hostile wind-ups are easier to read at combat range** (#1164, PR #1166). A hostile raises and spreads both arms as its attack pose develops, making the coming attack clearer without changing combat rules, lighting, or static body colour.
+- **ARCHIVE SUBLEVEL's roll-0 arrival wall gets a working light** (#860, PR #1183). The existing sconce fallback now lights that arrival wall without changing the layout, random deal, or other fixtures.
+
+### Fixed
+
+- **Health kits wait for a full refill** (#1142, PR #1143). A kit stays on the floor when only part of its +25 refill would fit; after taking damage, returning to it restores the full refill up to the 100-HP cap. Normal pickups are unchanged.
+
+### Still open
+
+- **THE STACK's direct route remains a risk/reward choice** (#1184). The barrel can be destroyed to open it, but the longer detour remains and the blast can still hurt the player.
+
 ## [v1.4.58] - 2026-12-25
 
 ### Added
