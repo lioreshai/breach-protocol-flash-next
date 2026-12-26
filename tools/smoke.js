@@ -3988,6 +3988,63 @@ const release = () => fire('mouseup', { button: 0 });
     }
   }
 
+  // #1196: R keeps its full reload; holding Shift transfers half the missing rounds.
+  // Drive the real key listeners and update loop, then read the actual HUD text.
+  {
+    const armReload = () => {
+      vm.runInContext(`startGame(); S.locked=true; S.mode='play';
+        ENEMIES.length=0; PROJ.length=0; PICKUPS.length=0;
+        P.weapon=0; P.mag=[5,6,34]; P.reserve=[20,66,280];
+        P.reloadT=0; P.reloadPartial=false; P.fireT=0; P.swapT=0; P.shots=0; P.gren=4;
+        for(const k in keys) delete keys[k]; mouse.down=false; mouse.rdown=false;`, ctxVm);
+    };
+    const reloadState = () => vm.runInContext(`({mag:P.mag[0],reserve:P.reserve[0],reserves:P.reserve.slice(),
+      reloadT:P.reloadT,partial:P.reloadPartial,shots:P.shots,weapon:P.weapon,gren:P.gren})`, ctxVm);
+    const partialPress = () => {
+      fire('keydown', { code:'ShiftLeft', shiftKey:true, preventDefault:noop, repeat:false });
+      fire('keydown', { code:'KeyR', shiftKey:true, preventDefault:noop, repeat:false });
+      fire('keyup', { code:'KeyR', shiftKey:true, preventDefault:noop, repeat:false });
+      fire('keyup', { code:'ShiftLeft', shiftKey:false, preventDefault:noop, repeat:false });
+    };
+
+    armReload(); press('KeyR');
+    const fullStarted = reloadState(); frames(70);
+    const full = reloadState();
+    expect('normal R still starts a full pistol reload (#1196)', fullStarted.reloadT > 0 && !fullStarted.partial, JSON.stringify(fullStarted));
+    expect('normal R still fills the magazine from reserve (#1196)',
+      full.mag === 12 && full.reserve === 13 && full.reloadT === 0 && full.shots === 0, JSON.stringify(full));
+
+    armReload(); partialPress();
+    const partialStarted = reloadState(); frames(70);
+    const partial = reloadState();
+    capturedText.length = 0; captureText = true;
+    step('partial reload HUD render', 'renderOverlay()');
+    captureText = false;
+    const hudAmmo = capturedText.filter(t => t === '08' || t === '/17' || t.includes('8/17'));
+    expect('Shift+R starts the existing reload timer in partial mode (#1196)',
+      partialStarted.reloadT > 0 && partialStarted.partial && partialStarted.mag === 5 && partialStarted.reserve === 20, JSON.stringify(partialStarted));
+    expect('Shift+R transfers half the missing rounds without firing (#1196)',
+      partial.mag === 8 && partial.reserve === 17 && partial.reserves.join(',') === '17,66,280' &&
+      partial.reloadT === 0 && partial.shots === 0, JSON.stringify(partial));
+    expect('partial reload HUD reads the smaller magazine and reserve (#1196)',
+      hudAmmo.includes('08') && hudAmmo.includes('/17') && hudAmmo.some(t => t.includes('8/17')), JSON.stringify(hudAmmo));
+
+    armReload(); partialPress(); press('KeyR');
+    const secondR = reloadState(); frames(70);
+    expect('second R cancels a partial reload without transferring ammo (#1196)',
+      secondR.reloadT === 0 && !secondR.partial && secondR.mag === 5 && secondR.reserve === 20 && reloadState().mag === 5, JSON.stringify(secondR));
+
+    armReload(); partialPress(); press('Digit2');
+    const swapped = reloadState(); frames(30);
+    expect('weapon swap cancels a partial reload without transferring ammo (#1196)',
+      swapped.weapon === 1 && swapped.reloadT === 0 && !swapped.partial && swapped.mag === 5 && swapped.reserve === 20 && reloadState().mag === 5, JSON.stringify(swapped));
+
+    armReload(); partialPress(); press('KeyG');
+    const thrown = reloadState(); frames(30);
+    expect('grenade throw cancels a partial reload without transferring ammo (#1196)',
+      thrown.gren === 3 && thrown.reloadT === 0 && !thrown.partial && thrown.mag === 5 && thrown.reserve === 20 && reloadState().mag === 5, JSON.stringify(thrown));
+  }
+
   if (RASTER_SUMMARY) console.log(RASTER_SUMMARY);
   console.log(`${failed} assertion(s) failed`);
   console.log(process.exitCode ? 'SMOKE FAILED' : 'SMOKE PASSED');
