@@ -156,6 +156,7 @@ addEventListener('keydown', e => {
   if (c === 'Escape') { pauseGame(); return; }
   if (c === 'Enter' && atExitPortal()) { nextLevel(); return; }
   if (c === 'KeyR') reload();
+  else if (c === 'KeyJ' && P.weapon === 1) tryFire(true);
   else if (c === 'KeyG') {
     // A normal throw waits for release so the player can aim first. During a reload,
     // keep the established immediate throw-and-cancel behavior; a swap still cannot throw.
