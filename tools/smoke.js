@@ -4013,7 +4013,9 @@ const release = () => fire('mouseup', { button: 0 });
     })()`);
     expect('shotgun alternate-fire setup found a clear same-band lane', altLane);
     if (altLane) {
-      altEval(`globalThis.__shotgunAltOriginalHitscan=hitscan;globalThis.__shotgunAltRays=[];hitscan=function(...args){globalThis.__shotgunAltRays.push({da:args[0]-P.ang,dt:args[1]-pitchTan()});return globalThis.__shotgunAltOriginalHitscan(...args)};`);
+      altEval(`globalThis.__shotgunAltOriginalHitscan=hitscan;globalThis.__shotgunAltOriginalTryFire=tryFire;globalThis.__shotgunAltRays=[];globalThis.__shotgunAltFiring=false;
+        hitscan=function(...args){if(globalThis.__shotgunAltFiring)globalThis.__shotgunAltRays.push({da:args[0]-P.ang,dt:args[1]-pitchTan()});return globalThis.__shotgunAltOriginalHitscan(...args)};
+        tryFire=function(...args){globalThis.__shotgunAltFiring=true;try{return globalThis.__shotgunAltOriginalTryFire(...args)}finally{globalThis.__shotgunAltFiring=false}};`);
       const altReset = () => altEval(`(()=>{const l=window.__shotgunAltLane;P.x=l.px;P.y=l.py;P.z=floorAt(l.px,l.py);P.air=false;P.vx=P.vy=P.vz=0;P.pitch=P.recoil=0;P.ang=l.ang;P.lean=0;P.crouch=0;P.hp=100;P.deadT=0;P.weapon=1;P.mag=[12,6,34];P.reserve=[150,66,280];P.shots=0;P.hits=0;P.dmg=0;P.fireT=0;P.reloadT=0;P.swapT=0;P.semiLock=false;P.ads=0;mouse.down=mouse.rdown=false;mouse.dx=mouse.dy=0;for(const k in keys)delete keys[k];ENEMIES[0].hp=1000;ENEMIES[0].maxhp=1000;ENEMIES[0].state='sleep';ENEMIES[0].alert=false;ENEMIES[0].stagger=0;ENEMIES[0].vx=ENEMIES[0].vy=0;globalThis.__shotgunAltRays=[];Math.random=()=>0.75;return 0})()`);
       const altRead = () => JSON.parse(altEval(`JSON.stringify({weapon:P.weapon,mag:P.mag[1],equippedMag:P.mag[P.weapon],shots:P.shots,rays:globalThis.__shotgunAltRays.length,hp:ENEMIES[0].hp,dmg:P.dmg,ads:P.ads,maxDa:globalThis.__shotgunAltRays.length?Math.max(...globalThis.__shotgunAltRays.map(r=>Math.abs(r.da))):0,maxDt:globalThis.__shotgunAltRays.length?Math.max(...globalThis.__shotgunAltRays.map(r=>Math.abs(r.dt))):0})`));
       altReset(); press('KeyJ'); frames(1);
