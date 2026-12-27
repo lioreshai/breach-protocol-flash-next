@@ -777,6 +777,11 @@ function updatePlayer(dt) {
     P.ang += mouse.dx * s;
     P.pitch = clamp(P.pitch - mouse.dy * s * focalPx(), -BH * 0.62, BH * 0.62);
   }
+  // Numpad look is frame-rate independent and does not require pointer lock.
+  const keyTurn = (keys['Numpad6'] ? 1 : 0) - (keys['Numpad4'] ? 1 : 0);
+  const keyPitch = (keys['Numpad8'] ? 1 : 0) - (keys['Numpad2'] ? 1 : 0);
+  if (!dead && keyTurn) P.ang += keyTurn * dt * 1.8;
+  if (!dead && keyPitch) P.pitch = clamp(P.pitch + keyPitch * dt * focalPx() * 1.1, -BH * 0.62, BH * 0.62);
   mouse.dx = 0; mouse.dy = 0;
   let shoveFrame = false;
   if (P.shoveQueued) {
@@ -939,12 +944,13 @@ function updatePlayer(dt) {
   if (P.meleeQueued) { P.meleeQueued = false; if (!dead) tryMelee(); }
   const w = WEAPONS[P.weapon];
   const automatic = w.auto && (P.weapon !== 2 || P.vkMode !== 'SEMI');
+  const primaryFire = mouse.down || !!keys['Numpad0'];
   P.ads = lerp(P.ads, (mouse.rdown && P.reloadT <= 0) ? 1 : 0, 1 - Math.pow(0.0005, dt));
-  if (!dead && mouse.down && (automatic || P.fireT === 0)) {
+  if (!dead && primaryFire && (automatic || P.fireT === 0)) {
     if (automatic) { if (P.fireT <= 0) tryFire(); }
     else if (!P.semiLock) { tryFire(); P.semiLock = true; }
   }
-  if (!mouse.down) P.semiLock = false;
+  if (!primaryFire) P.semiLock = false;
   if (dead) return;
   // pickups
   for (const k of PICKUPS) {
