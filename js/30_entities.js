@@ -167,7 +167,7 @@ function castRayDist(ox, oy, rx, ry, maxD) {
 }
 
 /* analytic hitscan against cylinder-ish enemies */
-function hitscan(ang, tanP, range, minHitT = 0.25) {
+function hitscan(ang, tanP, range, minHitT = 0.25, interceptOrbs = false) {
   const dx = Math.cos(ang), dy = Math.sin(ang), ox = playerEyeX(), oy = playerEyeY(), oz = eyeH();
   const wall = castRayDist(ox, oy, dx, dy, range);
   /* #125: a shot stops where it leaves the band it travels through, so a ray pitched above its own ceiling no
@@ -196,6 +196,24 @@ function hitscan(ang, tanP, range, minHitT = 0.25) {
     if (th <= 0.2 || th >= bestT) continue;      // 0.2 = the muzzle guard the barrel branch already used (#148)
     bestT = th; best = null;
     hitObj = { barrel: p.kind === 'barrel' ? p : null, prop: p, z: oz + tanP * th };
+  }
+  /* #1208: only the M9 primary shot asks for this candidate. The orb is a sphere centred at p.z;
+     the existing wall, band and prop distances bound it, so cover still wins. */
+  if (interceptOrbs) {
+    for (const p of PROJ) {
+      if (p.kind !== 'orb' || p.deflected) continue;
+      const toward = (P.x - p.x) * p.vx + (P.y - p.y) * p.vy;
+      if (toward <= 0) continue;
+      const r = p.scale * 0.5, rx = ox - p.x, ry = oy - p.y, rz = oz - p.z;
+      const a = 1 + tanP * tanP;
+      const b = 2 * (rx * dx + ry * dy + rz * tanP);
+      const c = rx * rx + ry * ry + rz * rz - r * r;
+      const disc = b * b - 4 * a * c;
+      if (disc < 0) continue;
+      const th = (-b - Math.sqrt(disc)) / (2 * a);
+      if (th <= 0 || th < minHitT || th >= bestT) continue;
+      bestT = th; best = null; hitObj = { orb: p, z: oz + tanP * th };
+    }
   }
   for (const e of ENEMIES) {
     if (e.state === 'dead') continue;
@@ -251,11 +269,14 @@ function tryFire(alternate = false) {
     const sp = w.spread * (precise ? 0.12 : 1) * adsReduce * (P.moving() ? 1.5 : 1) * (i ? 1 : 0.35);
     const ang = P.ang + (Math.random() - 0.5) * sp * 2;
     const tp = tanP + (Math.random() - 0.5) * sp * 1.4;
-    const h = hitscan(ang, tp, 46);
+    const h = hitscan(ang, tp, 46, 0.25, P.weapon === 0 && !alternate);
     if (h.enemy) {
       const dm = w.dmg * (h.info.head ? 2.4 : 1);
       damageEnemy(h.enemy, dm, h.info.head, Math.cos(ang), Math.sin(ang));
       P.hits += (h.info.head ? 1 : 0.34);
+    } else if (h.info && h.info.orb) {
+      const i = PROJ.indexOf(h.info.orb);
+      if (i >= 0) PROJ.splice(i, 1);
     } else if (h.info && h.info.barrel) {
       hurtBarrel(h.info.barrel, w.dmg);
     } else if (h.info && h.info.prop) {

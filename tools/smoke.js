@@ -4237,6 +4237,96 @@ const release = () => fire('mouseup', { button: 0 });
     expect('pointer-lock click still fires one M9 round', mouseFire.shots === 1 && mouseFire.mag === 11, JSON.stringify(mouseFire));
   }
 
+  /* #1208: the M9 can spend a round to intercept an incoming orb, but cover still wins.
+     Build the same reachable room for every arm and drive the real Numpad0 listener. */
+  {
+    const random = sandbox.Math.random;
+    const setup = action => vm.runInContext(`(() => {
+      let seed = 0x1208;
+      Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+      startLevel(0, true); S.mode = 'play'; S.locked = true; S.diff = 1; S.exitOpen = false;
+      const actionName = ${JSON.stringify(action)}; Math.random = () => 0.5;
+      const x0 = 2, y0 = 2, SZ = 10;
+      for (let y = y0 - 1; y <= y0 + SZ; y++) for (let x = x0 - 1; x <= x0 + SZ; x++) {
+        const i = y * MW + x, edge = x === x0 - 1 || x === x0 + SZ || y === y0 - 1 || y === y0 + SZ;
+        MAP.cell[i] = edge ? 1 : 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+      }
+      if (actionName === 'wallCover') MAP.cell[(y0 + 5) * MW + x0 + 4] = 1;
+      linkBoundaries();
+      const reach = bfsReach(MAP.cell, MAP.fz, MW, (y0 + 5) * MW + x0 + 2, MAP.vb, MAP.feat);
+      for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++)
+        if (!MAP.cell[y * MW + x] && reach[y * MW + x] < 0) return { skip: 'unreachable orb lane' };
+      ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0;
+      DECALS.length = 0; LIGHTS.length = 0;
+      for (const k in keys) delete keys[k]; mouse.down = false; mouse.rdown = false; mouse.dx = mouse.dy = 0;
+      P.x = x0 + 2.5; P.y = y0 + 5.5; P.z = floorAt(P.x, P.y); P.air = false; P.vz = 0;
+      P.vx = P.vy = 0; P.hp = 100; P.armor = 0; P.deadT = 0; P.crouch = 0; P.lean = 0;
+      P.ang = 0; P.pitch = 0; P.recoil = 0; P.kick = 0; P.ads = 0;
+      P.fireT = 0; P.reloadT = 0; P.swapT = 0; P.semiLock = false; P.weapon = 0;
+      P.mag = [12, 6, 34]; P.reserve = [150, 66, 280]; P.shots = 0; P.hits = 0; P.kills = 0; P.dmg = 0;
+      if (actionName === 'propCover') PROPS.push({ tex: PROP.crate, x: x0 + 4.5, y: y0 + 5.5,
+        scale: CRATE_SCALE, z: 0, kind: 'crate', yaw: 0 });
+      if (actionName === 'clear' || actionName === 'idle' || actionName === 'wallCover' || actionName === 'propCover')
+        PROJ.push({ kind: 'orb', x: P.x + 3, y: P.y, z: P.z + 0.5, vx: -8.6, vy: 0, vz: 0,
+          t: 4.5, tex: PROP.orb[0], scale: 0.42, dmg: 9 });
+      if (actionName === 'hostile') {
+        const e = makeEnemy('grunt', P.x + 2.6, P.y);
+        e.hp = e.maxhp = 100; e.state = 'sleep'; e.alert = false; e.cd = 999; e.atkT = 0;
+        e.type = Object.assign({}, e.type, { sight: 0, spd: 0, reach: 0, proj: 0 });
+        e.vx = e.vy = e.svx = e.svy = 0; e.air = false; ENEMIES.push(e); window.__orbHostile = e;
+      }
+      return { skip: null };
+    })()`, ctxVm);
+    const read = () => vm.runInContext(`({ hp: P.hp, shots: P.shots, mag: P.mag[0],
+      orbs: PROJ.filter(p => p.kind === 'orb').length, wallMarks: DECALS.filter(d => d.tex === DECAL.bullet).length,
+      enemyHp: window.__orbHostile ? window.__orbHostile.hp : null })`, ctxVm);
+    const tick = n => vm.runInContext('for (let i=0;i<' + n + ';i++) update(1/60)', ctxVm);
+    const arm = (action, fire, ticks = 0) => {
+      const seat = setup(action);
+      if (seat.skip) return { seat };
+      if (fire) press('Numpad0');
+      const immediate = read();
+      if (ticks) tick(ticks);
+      return { seat, immediate, final: read() };
+    };
+    let arms;
+    try {
+      arms = {
+        fire: arm('clear', true, 30), idle: arm('idle', false, 30),
+        wallCover: arm('wallCover', true, 30), propCover: arm('propCover', true, 30),
+        hostile: arm('hostile', true), wall: arm('wall', true)
+      };
+    } catch (e) {
+      expect('M9 orb interception regression setup (#1208)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      sandbox.Math.random = random;
+      vm.runInContext('delete window.__orbHostile', ctxVm);
+    }
+    if (arms) {
+      const ready = Object.values(arms).every(a => a && !a.seat.skip);
+      expect('M9 orb interception setup found reachable encounters (#1208)', ready, JSON.stringify(arms));
+      if (ready) {
+        expect('M9 Numpad0 intercepts an incoming orb and preserves HP (#1208)',
+          arms.fire.immediate.hp === 100 && arms.fire.immediate.shots === 1 && arms.fire.immediate.mag === 11 &&
+          arms.fire.immediate.orbs === 0 && arms.fire.final.hp === 100 && arms.fire.final.orbs === 0,
+          JSON.stringify(arms.fire));
+        expect('the identical orb encounter without firing still deals normal damage (#1208)',
+          arms.idle.immediate.hp === 100 && arms.idle.immediate.shots === 0 && arms.idle.immediate.mag === 12 &&
+          arms.idle.immediate.orbs === 1 && arms.idle.final.hp === 91 && arms.idle.final.orbs === 0,
+          JSON.stringify(arms.idle));
+        expect('walls and solid props prevent interception (#1208)',
+          ['wallCover', 'propCover'].every(k => arms[k].immediate.orbs === 1 && arms[k].immediate.shots === 1 &&
+            arms[k].immediate.mag === 11 && arms[k].final.hp === 100 && arms[k].final.orbs === 0),
+          JSON.stringify({ wall: arms.wallCover, prop: arms.propCover }));
+        expect('an ordinary hostile shot and a wall shot retain their results (#1208)',
+          arms.hostile.immediate.enemyHp === 84 && arms.hostile.immediate.shots === 1 &&
+          arms.hostile.immediate.mag === 11 && arms.wall.immediate.wallMarks === 1 &&
+          arms.wall.immediate.shots === 1 && arms.wall.immediate.mag === 11,
+          JSON.stringify({ hostile: arms.hostile, wall: arms.wall }));
+      }
+    }
+  }
+
   if (RASTER_SUMMARY) console.log(RASTER_SUMMARY);
   console.log(`${failed} assertion(s) failed`);
   console.log(process.exitCode ? 'SMOKE FAILED' : 'SMOKE PASSED');
