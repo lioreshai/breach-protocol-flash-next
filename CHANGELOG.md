@@ -1,5 +1,22 @@
 # Changelog
 
+## [v1.4.60] - 2026-12-27
+
+### Added
+
+- **Choose when to take sector-clear recovery** (#1191, PR #1193). At an open portal, **Enter** still advances with +15 HP; **N** advances without healing and banks one field kit. Press **N** during play to spend it for up to 15 HP, capped at 100 HP. The portal prompt shows both choices, and new runs start without a kit.
+- **M870 precise alternate shot** (#1192, PR #1194). With the M870 BREACHER equipped, **J** spends one shell for a single precise ray; left click retains the eight-pellet spread and ADS remains available.
+- **Continue an aborted run** (#1199, PR #1202). After **Abort to menu** during a living paused run, **Continue run** restores the in-memory sector, hostile and prop placements, pickups, resources, equipped weapon, ammunition, and run timer. **Click to deploy** still starts a fresh run.
+- **Partial reloads** (#1196, PR #1200). Hold **Shift** and press **R** to transfer half the missing rounds, rounded down with a minimum of one and limited by reserve and magazine space; normal **R** still performs a full reload.
+- **Keyboard-only look and primary fire** (#1204, PR #1205). Numpad **4/6** turns, **8/2** pitches, and **0** fires the equipped weapon, with or without pointer lock. Mouse look, click fire, movement, and existing weapon behavior remain unchanged.
+- **One previous-sector return trip** (#1203, PR #1207). At the arrival point in the next sector, **P** revisits the immediately previous cleared sector with its layout, cleared enemies, remaining pickups, and current player resources preserved. The return exit restores the arrival sector without granting another sector-clear recovery.
+- **Shoot incoming hostile orbs** (#1208, PR #1209). M9 primary fire can intercept an incoming hostile orb with a clear line of sight, spending one round and preventing its damage. Walls and solid props still block the shot; other weapons, grenades, and melee deflection are unchanged.
+
+### Still open
+
+- **Continue and return trips are in-memory only** (#1199, #1203). They do not provide a save across page reloads or arbitrary revisits to earlier sectors.
+- **Orb interception requires a clear shot** (#1208). It does not make every incoming attack avoidable or replace cover, dodging, grenades, or timed melee deflection.
+
 ## [v1.4.59] - 2026-12-26
 
 ### Added
