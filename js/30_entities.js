@@ -1144,8 +1144,9 @@ function updateEnemies(dt) {
        where the body IS, not about what it can see. */
     const px = playerEyeX(), py = playerEyeY(), sightD = Math.hypot(px - e.x, py - e.y);
     /* A shot-created dark pool is a route, not just a darker picture. Naturally dark lanes and
-       cells still lit by another lamp keep their existing acquisition rules; noise and cover are unchanged. */
-    const see = !e.air && sightD < e.type.sight && !inDousedPool(px, py) &&
+       cells still lit by another lamp keep their existing acquisition rules; noise and cover are unchanged.
+       The carried light is the deliberate exception: on, it exposes the player even in that pool. */
+    const see = !e.air && sightD < e.type.sight && (!inDousedPool(px, py) || P.flashlight) &&
       losZ(e.x, e.y, bodyAlt(e) + e.scale * 0.62, px, py, eyeH()) && P.deadT === 0;
     if (see) { e.alert = true; e.lx = P.x; e.ly = P.y; e.loseT = 1.6; }
     else if (e.alert) {

@@ -4368,6 +4368,88 @@ const release = () => fire('mouseup', { button: 0 });
     }
   }
 
+  // #1211: a carried light is a player choice, not another resource or a level-generation input.
+  // Use the real key listeners and a controlled flat dark pool; keep the fixture identical for
+  // every render so the off/on/off frame comparison cannot be explained by animation.
+  {
+    const random = sandbox.Math.random;
+    let seed = 0x1211;
+    sandbox.Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+    const setup = () => vm.runInContext(`(() => {
+      startLevel(0, true); S.mode = 'play'; S.locked = true; S.exitOpen = false;
+      const x0 = 2, y0 = 2, SZ = 10;
+      for (let y = y0 - 1; y <= y0 + SZ; y++) for (let x = x0 - 1; x <= x0 + SZ; x++) {
+        const i = y * MW + x, edge = x === x0 - 1 || x === x0 + SZ || y === y0 - 1 || y === y0 + SZ;
+        MAP.cell[i] = edge ? 1 : 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+      }
+      linkBoundaries();
+      ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0;
+      DECALS.length = 0; LIGHTS.length = 0;
+      for (const k in keys) delete keys[k]; mouse.down = mouse.rdown = false; mouse.dx = mouse.dy = 0;
+      P.x = x0 + 2.5; P.y = y0 + 5.5; P.z = 0; P.air = false; P.vx = P.vy = P.vz = 0;
+      P.hp = 100; P.deadT = 0; P.crouch = 0; P.lean = 0; P.ang = 0; P.pitch = 0; P.recoil = 0; P.kick = 0; P.ads = 0; P.bob = 0;
+      P.fireT = 0; P.reloadT = 0; P.swapT = 0; P.semiLock = false; P.weapon = 0;
+      P.mag = [12, 6, 34]; P.reserve = [150, 66, 280]; P.shots = 0; P.hits = 0; P.dmg = 0;
+      S.flash = 0; S.muzzle = 0; S.shake = 0; S.t = 0; S.bannerT = 0;
+      for (const a of [MAP.light, MAP.lw, MAP.lR, MAP.lG, MAP.lB]) a.fill(0);
+      MAP.dousedLights = [{ x: P.x, y: P.y, r: 4, band: 0 }]; MAP.tintDirty = true; buildTint();
+      const e = makeEnemy('grunt', P.x + 3, P.y); e.hp = e.maxhp = 1000; e.state = 'sleep'; e.alert = false;
+      e.cd = 999; e.atkT = 0; e.air = false; e.vx = e.vy = 0;
+      e.type = Object.assign({}, e.type, { sight: 8, spd: 0, reach: 0, proj: 0, cd: 999 });
+      ENEMIES.push(e); window.__flashEnemy = e;
+      P.flashlight = false; removeFlashlightLight(); buildTint();
+      window.__flashOffLight = MAP.light.slice(); window.__flashOffLt = MAP.lt.slice();
+    })()`, ctxVm);
+    const read = () => JSON.parse(vm.runInContext(`(() => {
+      const e = window.__flashEnemy, hash = a => { let h = 2166136261; for (let i = 0; i < a.length; i++) h = Math.imul(h ^ (a[i] | 0), 16777619); return h >>> 0; };
+      let lightDelta = 0, tintDelta = 0;
+      for (let i = 0; i < MAP.light.length; i++) lightDelta = Math.max(lightDelta, Math.abs(MAP.light[i] - window.__flashOffLight[i]));
+      for (let i = 0; i < MAP.lt.length; i++) if (MAP.lt[i] !== window.__flashOffLt[i]) tintDelta++;
+      return JSON.stringify({ on: P.flashlight, banner: S.banner, light: cellLightAt(P.x, P.y), lightDelta, tintDelta, pooled: inDousedPool(P.x, P.y),
+        alert: e.alert, state: e.state, x: P.x, y: P.y, shots: P.shots, mag: P.mag.slice(), projectiles: PROJ.length,
+        cell: hash(MAP.cell), fz: hash(MAP.fz), props: PROPS.length, lamps: LIGHTS.length });
+    })()`, ctxVm));
+    const frameHash = () => vm.runInContext(`(() => { let h = 2166136261; for (let i = 0; i < px.length; i++) h = Math.imul(h ^ (px[i] | 0), 16777619); return h >>> 0; })()`, ctxVm);
+    const render = () => vm.runInContext('renderWorld()', ctxVm);
+    const resetEnemy = () => vm.runInContext(`(() => { const e = window.__flashEnemy;
+      e.state = 'sleep'; e.alert = false; e.loseT = 0; e.search = 0; e.cd = 999; e.atkT = 0; e.vx = e.vy = 0; })()`, ctxVm);
+    let result;
+    try {
+      setup(); const off = read(); render(); const offHash = frameHash();
+      press('KeyL'); const on = read(); render(); const onHash = frameHash();
+      press('KeyL'); const offAgain = read(); render(); const offAgainHash = frameHash();
+      resetEnemy(); vm.runInContext('updateEnemies(1/60)', ctxVm); const offSeen = read();
+      press('KeyL'); resetEnemy(); vm.runInContext('updateEnemies(1/60)', ctxVm); const onSeen = read();
+      press('KeyL'); resetEnemy(); vm.runInContext('updateEnemies(1/60)', ctxVm); const offAgainSeen = read();
+      result = { off, on, offAgain, offSeen, onSeen, offAgainSeen, offHash, onHash, offAgainHash };
+    } catch (e) {
+      expect('flashlight regression setup (#1211)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      sandbox.Math.random = random;
+      vm.runInContext('delete window.__flashEnemy', ctxVm);
+    }
+    if (result) {
+      const r = result;
+      expect('flashlight off control remains dark and hidden (#1211)',
+        !r.off.on && r.off.light <= 0.05 && r.off.pooled && !r.offSeen.alert && r.offSeen.state === 'sleep', JSON.stringify(r.offSeen));
+      expect('real L key lights the local field and identifies flashlight on (#1211)',
+        r.on.on && r.on.banner === 'FLASHLIGHT ON' && r.on.light > 0.05 && !r.on.pooled && r.onHash !== r.offHash,
+        JSON.stringify({ light: r.on.light, pooled: r.on.pooled, offHash: r.offHash, onHash: r.onHash }));
+      expect('the same sleeping grunt acquires only while the flashlight is on (#1211)',
+        r.onSeen.alert && r.onSeen.state === 'chase' && !r.offAgainSeen.alert && r.offAgainSeen.state === 'sleep',
+        JSON.stringify({ on: r.onSeen, offAgain: r.offAgainSeen }));
+      expect('flashlight off again restores the off light field and dark pool (#1211)',
+        !r.offAgain.on && r.offAgain.banner === 'FLASHLIGHT OFF' && Math.abs(r.offAgain.light) < 0.001 &&
+        r.offAgain.lightDelta < 0.001 && r.offAgain.tintDelta === 0 && r.offAgain.pooled,
+        JSON.stringify({ light: r.offAgain.light, lightDelta: r.offAgain.lightDelta, tintDelta: r.offAgain.tintDelta,
+          offHash: r.offHash, offAgainHash: r.offAgainHash }));
+      expect('flashlight toggles preserve player, ammunition, shots, projectiles, props, lamps, and level grids (#1211)',
+        [r.on, r.offAgain, r.onSeen, r.offAgainSeen].every(s => s.x === r.off.x && s.y === r.off.y &&
+          s.shots === r.off.shots && s.mag.join(',') === r.off.mag.join(',') && s.projectiles === r.off.projectiles &&
+          s.cell === r.off.cell && s.fz === r.off.fz && s.props === r.off.props && s.lamps === r.off.lamps), JSON.stringify(r));
+    }
+  }
+
   if (RASTER_SUMMARY) console.log(RASTER_SUMMARY);
   console.log(`${failed} assertion(s) failed`);
   console.log(process.exitCode ? 'SMOKE FAILED' : 'SMOKE PASSED');

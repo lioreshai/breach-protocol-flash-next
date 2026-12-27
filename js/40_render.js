@@ -1015,6 +1015,8 @@ const RANK_YIELD_OUT = 0.95;        // its exit band, wider: hysteresis at the s
 const PROPRANK = { props: 0, yields: 0, bodies: 0, at: [] };
 
 function renderWorld() {
+  // Probes and direct frame captures may render without an update; keep the carried field live.
+  if (syncFlashlight() && MAP.tintDirty) buildTint();
   const bobP = P.bob * 1.4 + P.kick * 0.4;
   const flash = S.flash;
   planeLen = cfg.plane * (1 - P.ads * 0.55);
