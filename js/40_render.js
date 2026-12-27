@@ -6692,7 +6692,7 @@ function drawCrosshair(U, cx, cy) {
    reveal a hostile through cover. It is a read-only query: aiming never changes damage or AI. */
 function targetedStatusEnemy() {
   if (S.mode !== 'play' || P.deadT > 0 || !mouse.rdown || P.ads < 0.85) return null;
-  const hit = hitscanCore(P.ang, pitchTan(), 46, 0);
+  const hit = hitscan(P.ang, pitchTan(), 46, 0);
   const e = hit.enemy;
   return e && e.state !== 'dead' && e.hp > 0 ? e : null;
 }
@@ -7040,17 +7040,30 @@ function drawHUD(U) {
     ctx.fillStyle = 'rgba(127,240,255,.8)'; ctx.font = `700 ${11 * U}px ui-monospace,monospace`;
     ctx.fillText(d.toFixed(1) + 'm', DW / 2 + 46 * U, pad + 78 * U);
   }
+  if (S.mode === 'play' && atReturnArrival()) {
+    const y = DH * 0.72;
+    ctx.fillStyle = 'rgba(5,10,16,.78)';
+    ctx.fillRect(DW / 2 - 250 * U, y - 30 * U, 500 * U, 62 * U);
+    ctx.textAlign = 'center';
+    ctx.font = `800 ${15 * U}px ui-monospace,monospace`; ctx.fillStyle = '#7ff0ff';
+    ctx.fillText('P: RETURN TO SECTOR ' + (S.returnTrip.fromLevel + 1), DW / 2, y);
+    ctx.font = `600 ${11 * U}px ui-monospace,monospace`; ctx.fillStyle = 'rgba(200,220,235,.9)';
+    ctx.fillText('ONE TRIP · CURRENT SUPPLIES KEPT', DW / 2, y + 20 * U);
+  }
   if (S.mode === 'play' && atExitPortal()) {
+    const returning = S.returnTrip && S.returnTrip.phase === 'previous';
     const y = DH * 0.72;
     ctx.fillStyle = 'rgba(5,10,16,.78)';
     ctx.fillRect(DW / 2 - 250 * U, y - 30 * U, 500 * U, 82 * U);
     ctx.textAlign = 'center';
     ctx.font = `800 ${15 * U}px ui-monospace,monospace`; ctx.fillStyle = '#7ff0ff';
-    ctx.fillText('PRESS ENTER TO ADVANCE · +15 HP', DW / 2, y);
-    ctx.fillStyle = '#7ee08a';
-    ctx.fillText('N: BANK +15 HP / ADVANCE', DW / 2, y + 20 * U);
+    ctx.fillText(returning ? 'PRESS ENTER TO RETURN TO SECTOR ' + (S.returnTrip.toLevel + 1) : 'PRESS ENTER TO ADVANCE · +15 HP', DW / 2, y);
+    if (!returning) {
+      ctx.fillStyle = '#7ee08a';
+      ctx.fillText('N: BANK +15 HP / ADVANCE', DW / 2, y + 20 * U);
+    }
     ctx.font = `600 ${11 * U}px ui-monospace,monospace`; ctx.fillStyle = 'rgba(200,220,235,.9)';
-    ctx.fillText('STAY TO COLLECT SUPPLIES', DW / 2, y + 40 * U);
+    ctx.fillText(returning ? 'NO SECOND CLEAR RECOVERY' : 'STAY TO COLLECT SUPPLIES', DW / 2, y + 40 * U);
   }
   ctx.textAlign = 'left';
   ctx.font = `600 ${11 * U}px ui-monospace,monospace`; ctx.fillStyle = 'rgba(120,145,175,.75)';

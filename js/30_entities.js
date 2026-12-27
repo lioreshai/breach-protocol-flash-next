@@ -167,7 +167,7 @@ function castRayDist(ox, oy, rx, ry, maxD) {
 }
 
 /* analytic hitscan against cylinder-ish enemies */
-function hitscanCore(ang, tanP, range, minHitT = 0.25) {
+function hitscan(ang, tanP, range, minHitT = 0.25) {
   const dx = Math.cos(ang), dy = Math.sin(ang), ox = playerEyeX(), oy = playerEyeY(), oz = eyeH();
   const wall = castRayDist(ox, oy, dx, dy, range);
   /* #125: a shot stops where it leaves the band it travels through, so a ray pitched above its own ceiling no
@@ -234,11 +234,6 @@ function hitscanCore(ang, tanP, range, minHitT = 0.25) {
   return { t: bestT, x: hx, y: hy, z: hz, enemy: best, info: hitObj,
     wall: riser || (wall.wall && !(ceilStop || floorStop)), side: riser ? bx.side : wall.side,
     band: ceilStop, floor: floorStop };
-}
-
-/* Shot callers use this entry point; read-only targeting can use the same core without being a shot. */
-function hitscan(ang, tanP, range, minHitT = 0.25) {
-  return hitscanCore(ang, tanP, range, minHitT);
 }
 
 /* ---------------- firing ---------------- */
@@ -714,6 +709,14 @@ function eyeGive() {
 function atExitPortal() {
   return !!S.exitOpen && floorAt(P.x, P.y) === floorAt(exitX, exitY) &&
     dist2(P.x, P.y, exitX, exitY) < 0.55;
+}
+
+/* The return action belongs to the arrival seat in the sector just entered. */
+function atReturnArrival() {
+  const trip = S.returnTrip;
+  return !!(trip && trip.phase === 'next' && P.hp > 0 && P.deadT <= 0 &&
+    floorAt(P.x, P.y) === floorAt(trip.arrivalX, trip.arrivalY) &&
+    dist2(P.x, P.y, trip.arrivalX, trip.arrivalY) < 0.55);
 }
 
 /* X is a one-shot action, consumed by the next simulation frame. A crate must be in the
