@@ -23,6 +23,7 @@ function setDiff(i) {
 function resetRun() {
   clearLean();
   S.returnMark = null;
+  S.returnTrip = null;
   S.continueAvailable = false;
   P.hp = 100; P.armor = 0; P.armorPolicy = 'AUTO'; P.bankedKit = false; P.mag = WEAPONS.map(w => w.mag); P.reserve = WEAPONS.map(w => w.cap); P.gren = 4;
   P.weapon = 0; P.vkMode = 'AUTO'; P.semiLock = false; P.vx = P.vy = 0; P.pitch = 0; P.deadT = 0; P.reloadT = 0; P.reloadPartial = false; P.fireT = 0; P.swapT = 0; P.swapFrom = -1; P.meleeQueued = false; P.shoveQueued = false;
@@ -35,9 +36,55 @@ function resetRun() {
   grenadeAim = false;
   S.flash = 0; S.shake = 0; S.dmgDirT = 0;
 }
+
+/* A sector snapshot owns its grids and array structure. Entity objects stay with
+   their snapshot while another sector is active; player resources stay live. */
+function copySectorMap(map) {
+  const copy = {};
+  for (const k of Object.keys(map)) {
+    const v = map[k];
+    copy[k] = v && v.buffer && typeof v.slice === 'function' ? v.slice() :
+      (Array.isArray(v) ? v.slice() : v);
+  }
+  return copy;
+}
+function copySectorGrid(grid) { return grid.map(row => row ? row.slice() : row); }
+function captureSectorState() {
+  return {
+    level: S.level, map: copySectorMap(MAP), mw: MW, mh: MH,
+    lights: LIGHTS.slice(), props: PROPS.slice(), pickups: PICKUPS.slice(),
+    enemies: ENEMIES.slice(), proj: PROJ.slice(), parts: PARTS.slice(),
+    decals: DECALS.slice(), decalGrid: copySectorGrid(DECAL_GRID), decalMask: DECAL_MASK.slice(),
+    decor: DECOR.slice(), decorGrid: copySectorGrid(DECOR_GRID), decorMask: DECOR_MASK.slice(),
+    exitX, exitY, explored: explored.slice(), bfsDist: bfsDist ? bfsDist.slice() : bfsDist,
+    fog: FOGC.slice(), exitOpen: S.exitOpen, revealed: S.revealed,
+    returnMark: S.returnMark ? { x: S.returnMark.x, y: S.returnMark.y } : null,
+    player: { x: P.x, y: P.y, ang: P.ang, pitch: P.pitch }
+  };
+}
+function restoreSectorState(snap) {
+  MAP = copySectorMap(snap.map); MW = snap.mw; MH = snap.mh;
+  LIGHTS = snap.lights.slice(); PROPS = snap.props.slice(); PICKUPS = snap.pickups.slice();
+  ENEMIES = snap.enemies.slice(); PROJ = snap.proj.slice(); PARTS = snap.parts.slice();
+  DECALS = snap.decals.slice(); DECAL_GRID = copySectorGrid(snap.decalGrid); DECAL_MASK = snap.decalMask.slice();
+  DECOR = snap.decor.slice(); DECOR_GRID = copySectorGrid(snap.decorGrid); DECOR_MASK = snap.decorMask.slice();
+  exitX = snap.exitX; exitY = snap.exitY;
+  explored = snap.explored.slice(); bfsDist = snap.bfsDist ? snap.bfsDist.slice() : snap.bfsDist;
+  FOGC = snap.fog.slice();
+  S.level = snap.level; S.exitOpen = snap.exitOpen; S.revealed = snap.revealed;
+  S.returnMark = snap.returnMark ? { x: snap.returnMark.x, y: snap.returnMark.y } : null;
+  P.x = snap.player.x; P.y = snap.player.y; P.ang = snap.player.ang; P.pitch = snap.player.pitch;
+  P.z = floorAt(P.x, P.y); P.vx = P.vy = P.vz = 0; P.air = false;
+  P.deadT = 0; P.reloadT = 0; P.reloadPartial = false; P.fireT = 0;
+  P.swapT = 0; P.swapFrom = -1; P.meleeQueued = false; P.shoveQueued = false;
+  P.landT = -1; P.landV = 0; P.dzV = 0; P.riseLag = 0; P.riseV = 0;
+  clearLean(); S.dmgDirT = 0;
+  if (MAP.tintDirty) buildTint();
+}
 function startLevel(i, fresh) {
   S.level = i;
   S.returnMark = null;
+  S.returnTrip = null;
   S.exitOpen = false; S.dmgDirT = 0; PARTS.length = 0; PROJ.length = 0;
   genLevel(i);
   clearLean();
@@ -53,17 +100,39 @@ function startLevel(i, fresh) {
   if (enemiesLeft() === 0) openExit();
 }
 function nextLevel(bankRecovery = false) {
+  if (S.returnTrip && S.returnTrip.phase === 'previous') {
+    const next = S.returnTrip.next;
+    if (next) {
+      restoreSectorState(next);
+      S.returnTrip = null;
+      banner('SECTOR ' + (S.level + 1) + ' RESTORED · NO EXTRA RECOVERY', 3.4);
+      SND.portal(); S.flash = 0.6; S.flashCol = [140, 230, 255];
+    }
+    return;
+  }
   if (S.level + 1 >= LEVELS.length) {
+    S.returnTrip = null;
     S.continueAvailable = false; updateContinueButton();
     S.mode = 'win'; document.exitPointerLock && document.exitPointerLock();
     $('winStat').textContent = statsText();
     show('win'); SND.fanfare(true); return;
   }
+  const previous = captureSectorState(), fromLevel = S.level;
   P.reloadT = 0; P.reloadPartial = false;
   if (bankRecovery) P.bankedKit = true;
   startLevel(S.level + 1, false);
   if (!bankRecovery) P.hp = Math.min(100, P.hp + 15);
+  S.returnTrip = { previous, next: null, phase: 'next', fromLevel, toLevel: S.level, arrivalX: P.x, arrivalY: P.y };
   SND.portal(); S.flash = 0.6; S.flashCol = [140, 230, 255];
+}
+function returnToPreviousSector() {
+  const trip = S.returnTrip;
+  if (!atReturnArrival()) return;
+  trip.next = captureSectorState();
+  restoreSectorState(trip.previous);
+  trip.phase = 'previous'; S.returnTrip = trip;
+  banner('RETURNED TO SECTOR ' + (S.level + 1) + ' · EXIT TO RETURN', 3.4);
+  SND.portal(); S.flash = 0.35; S.flashCol = [140, 230, 255];
 }
 function showDead() {
   S.continueAvailable = false; updateContinueButton();
@@ -112,6 +181,7 @@ function toMenu() {
   S.continueAvailable = canContinue;
   S.mode = 'title'; show('menu'); updateContinueButton();
   if (!canContinue) {
+    S.returnTrip = null;
     genLevel(0); S.exitOpen = false;
     PROJ.length = 0; PARTS.length = 0;
   }
@@ -175,6 +245,7 @@ addEventListener('keydown', e => {
   if (S.mode === 'pause') { if (c === 'Escape' || c === 'Enter') resume(); if (c === 'KeyQ') toMenu(); return; }
   if (S.mode !== 'play') return;
   if (c === 'Escape') { pauseGame(); return; }
+  if (c === 'KeyP' && atReturnArrival()) { returnToPreviousSector(); return; }
   if (c === 'Enter' && atExitPortal()) { nextLevel(); return; }
   if (c === 'KeyN' && atExitPortal()) { nextLevel(true); return; }
   if (c === 'KeyN' && P.bankedKit) {
