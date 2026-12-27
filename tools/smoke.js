@@ -4199,6 +4199,44 @@ const release = () => fire('mouseup', { button: 0 });
       thrown.gren === 3 && thrown.reloadT === 0 && !thrown.partial && thrown.mag === 5 && thrown.reserve === 20 && reloadState().mag === 5, JSON.stringify(thrown));
   }
 
+  // #1204: keyboard-only look and fire use the real listeners, with and without pointer lock.
+  {
+    const key = (code, down) => fire(down ? 'keydown' : 'keyup', { code, preventDefault: noop, repeat: false });
+    const setup = locked => vm.runInContext(`startGame(); S.mode='play'; S.locked=${locked};
+      ENEMIES.length=0; PROJ.length=0; PICKUPS.length=0; PROPS.length=0; PARTS.length=0;
+      P.weapon=0; P.mag=[12,6,34]; P.reserve=[150,66,280]; P.shots=0; P.ang=0; P.pitch=0; P.recoil=0;
+      P.fireT=0; P.reloadT=0; P.swapT=0; P.semiLock=false; P.deadT=0; P.hp=100;
+      P.vx=P.vy=P.vz=0; P.air=false; for(const k in keys) delete keys[k];
+      mouse.down=false; mouse.rdown=false; mouse.dx=mouse.dy=0;`, ctxVm);
+    const state = () => vm.runInContext(`({ang:P.ang,pitch:P.pitch,shots:P.shots,mag:P.mag[0],locked:S.locked,mode:S.mode})`, ctxVm);
+    const look = code => {
+      setup(false);
+      const before = state();
+      key(code, true); frames(3); key(code, false); frames(1);
+      return { before, after: state() };
+    };
+    const right = look('Numpad6'), left = look('Numpad4'), up = look('Numpad8'), down = look('Numpad2');
+    expect('numpad 6 turns right without pointer lock', right.after.ang > right.before.ang && !right.after.locked, JSON.stringify(right));
+    expect('numpad 4 turns left without pointer lock', left.after.ang < left.before.ang && !left.after.locked, JSON.stringify(left));
+    expect('numpad 8 pitches up without pointer lock', up.after.pitch > up.before.pitch && !up.after.locked, JSON.stringify(up));
+    expect('numpad 2 pitches down without pointer lock', down.after.pitch < down.before.pitch && !down.after.locked, JSON.stringify(down));
+
+    setup(false); press('Numpad0'); frames(3);
+    const keyboardFire = state();
+    expect('numpad 0 fires one M9 round without mouse or pointer lock',
+      keyboardFire.shots === 1 && keyboardFire.mag === 11 && keyboardFire.mode === 'play' && !keyboardFire.locked,
+      JSON.stringify(keyboardFire));
+
+    setup(true);
+    const mouseBefore = state();
+    fire('mousemove', { movementX: 20, movementY: -10 }); frames(1);
+    const mouseLook = state();
+    expect('pointer-lock mouse look is unchanged', mouseLook.ang !== mouseBefore.ang && mouseLook.pitch !== mouseBefore.pitch, JSON.stringify({ mouseBefore, mouseLook }));
+    clickCanvas(); frames(2); release(); frames(2);
+    const mouseFire = state();
+    expect('pointer-lock click still fires one M9 round', mouseFire.shots === 1 && mouseFire.mag === 11, JSON.stringify(mouseFire));
+  }
+
   if (RASTER_SUMMARY) console.log(RASTER_SUMMARY);
   console.log(`${failed} assertion(s) failed`);
   console.log(process.exitCode ? 'SMOKE FAILED' : 'SMOKE PASSED');

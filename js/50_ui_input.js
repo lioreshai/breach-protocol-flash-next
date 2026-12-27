@@ -167,7 +167,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 
 addEventListener('keydown', e => {
   const c = e.code;
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'F3'].includes(c)) e.preventDefault();
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'F3', 'Numpad0', 'Numpad2', 'Numpad4', 'Numpad6', 'Numpad8'].includes(c)) e.preventDefault();
   if (e.repeat) { keys[c] = true; return; }
   keys[c] = true;
   if (S.mode === 'title') { if (c === 'Enter' || c === 'Space') { if (S.continueAvailable) continueRun(); else startGame(); } return; }
@@ -186,6 +186,23 @@ addEventListener('keydown', e => {
   }
   if (c === 'KeyR') reload(e.shiftKey || keys.ShiftLeft || keys.ShiftRight);
   else if (c === 'KeyJ' && P.weapon === 1) tryFire(true);
+  else if (c === 'Numpad4' || c === 'Numpad6' || c === 'Numpad8' || c === 'Numpad2') {
+    // A tap gets one frame of look even if keyup arrives before the next update.
+    const turn = c === 'Numpad6' ? 1 : c === 'Numpad4' ? -1 : 0;
+    const pitch = c === 'Numpad8' ? 1 : c === 'Numpad2' ? -1 : 0;
+    if (P.deadT <= 0) {
+      if (turn) P.ang += turn * 1.8 / 60;
+      if (pitch) P.pitch = clamp(P.pitch + pitch * focalPx() * 1.1 / 60, -BH * 0.62, BH * 0.62);
+    }
+  }
+  else if (c === 'Numpad0') {
+    if (P.weapon === 2 && P.vkMode === 'SEMI' && P.fireT > 0) P.semiLock = true;
+    else if (!mouse.down && !P.semiLock) {
+      const shots = P.shots;
+      tryFire();
+      if (P.shots > shots && (!WEAPONS[P.weapon].auto || (P.weapon === 2 && P.vkMode === 'SEMI'))) P.semiLock = true;
+    }
+  }
   else if (c === 'KeyG') {
     // A normal throw waits for release so the player can aim first. During a reload,
     // keep the established immediate throw-and-cancel behavior; a swap still cannot throw.
@@ -215,6 +232,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => {
   keys[e.code] = false;
+  if (e.code === 'Numpad0' && !mouse.down) P.semiLock = false;
   if (e.code === 'KeyG' && grenadeAim) {
     grenadeAim = false;
     if (S.mode === 'play') throwGrenade();
