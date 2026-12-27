@@ -6692,7 +6692,7 @@ function drawCrosshair(U, cx, cy) {
    reveal a hostile through cover. It is a read-only query: aiming never changes damage or AI. */
 function targetedStatusEnemy() {
   if (S.mode !== 'play' || P.deadT > 0 || !mouse.rdown || P.ads < 0.85) return null;
-  const hit = hitscan(P.ang, pitchTan(), 46, 0);
+  const hit = hitscanCore(P.ang, pitchTan(), 46, 0);
   const e = hit.enemy;
   return e && e.state !== 'dead' && e.hp > 0 ? e : null;
 }
