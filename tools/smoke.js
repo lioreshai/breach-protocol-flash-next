@@ -4199,6 +4199,47 @@ const release = () => fire('mouseup', { button: 0 });
       thrown.gren === 3 && thrown.reloadT === 0 && !thrown.partial && thrown.mag === 5 && thrown.reserve === 20 && reloadState().mag === 5, JSON.stringify(thrown));
   }
 
+  /* #1203: one real-key return trip, with the sector snapshots and live supplies kept separate. */
+  {
+    const sector = () => vm.runInContext(`(()=>{const h=a=>{let x=2166136261;for(let i=0;i<a.length;i++)x=Math.imul(x^(a[i]|0),16777619);return x>>>0};
+      return {level:S.level,map:h(MAP.cell),fz:h(MAP.fz),exit:S.exitOpen,enemies:ENEMIES.map(e=>[e.kind,e.state,e.hp]),
+        pickups:PICKUPS.map(k=>[k.type,k.x,k.y,k.dead]),hp:P.hp,armor:P.armor,weapon:P.weapon,mag:P.mag.slice(),reserve:P.reserve.slice(),gren:P.gren,
+        phase:S.returnTrip&&S.returnTrip.phase}})()`, ctxVm);
+    const same = (a, b, keys) => keys.every(k => JSON.stringify(a[k]) === JSON.stringify(b[k]));
+    vm.runInContext(`startGame(); S.locked=true; S.mode='play';
+      for(const e of ENEMIES){e.state='dead';e.hp=0} S.exitOpen=true; PROJ.length=0; PARTS.length=0;
+      P.hp=60;P.armor=20;P.weapon=1;P.mag=[4,5,34];P.reserve=[100,22,280];P.gren=3;
+      let kit=null;for(let y=1;y<MH-1&&!kit;y++)for(let x=1;x<MW-1;x++){const px=x+.5,py=y+.5;
+        if(!MAP.cell[y*MW+x]&&floorAt(px,py)===floorAt(exitX,exitY)&&dist2(px,py,exitX,exitY)>1.5){kit={x:px,y:py};break}}
+      if(!kit)throw new Error('return-trip probe found no pickup seat');window.__kit=kit;
+      PICKUPS.length=0;PICKUPS.push({type:'ammo',x:kit.x,y:kit.y,bob:0,dead:false});
+      P.x=exitX;P.y=exitY;P.z=floorAt(P.x,P.y);P.vx=P.vy=0;P.air=false;`, ctxVm);
+    const before = sector();
+    press('Enter'); frames(2);
+    const arrived = sector();
+    expect('return-trip probe: real Enter advances', arrived.level === before.level + 1 && arrived.phase === 'next', JSON.stringify(arrived));
+    capturedText.length = 0; captureText = true; step('return-trip arrival HUD', 'renderOverlay()'); captureText = false;
+    expect('return-trip probe: arrival labels P', capturedText.some(t => t.includes('P: RETURN TO SECTOR 1')), JSON.stringify(capturedText));
+    press('KeyP'); frames(2);
+    const returned = sector();
+    expect('return-trip probe: P restores previous layout and clear state', returned.level === before.level && returned.map === before.map && returned.fz === before.fz && returned.exit && same(returned, before, ['enemies', 'pickups']), JSON.stringify({before, returned}));
+    expect('return-trip probe: P keeps current resources', same(returned, arrived, ['hp', 'armor', 'weapon', 'mag', 'reserve', 'gren']), JSON.stringify({arrived, returned}));
+    capturedText.length = 0; captureText = true; step('return-trip return HUD', 'renderOverlay()'); captureText = false;
+    expect('return-trip probe: return exit explains no second recovery', capturedText.some(t => t.includes('RETURN TO SECTOR 2')) && capturedText.some(t => t.includes('NO SECOND CLEAR RECOVERY')), JSON.stringify(capturedText));
+    vm.runInContext('P.x=__kit.x;P.y=__kit.y;P.z=floorAt(P.x,P.y);P.vx=P.vy=0;P.air=false;', ctxVm);
+    frames(2);
+    const collected = sector();
+    expect('return-trip probe: remaining pickup is collectable', collected.pickups[0][3] && collected.reserve[1] > returned.reserve[1], JSON.stringify({returned, collected}));
+    vm.runInContext('P.x=exitX;P.y=exitY;P.z=floorAt(P.x,P.y);P.vx=P.vy=0;P.air=false;', ctxVm);
+    press('Enter'); frames(2);
+    const forwarded = sector();
+    expect('return-trip probe: Enter restores next sector without another recovery', forwarded.level === arrived.level && forwarded.map === arrived.map && forwarded.fz === arrived.fz && same(forwarded, arrived, ['enemies', 'pickups', 'hp', 'armor', 'weapon', 'mag', 'gren']) && forwarded.reserve[0] === collected.reserve[0] && forwarded.reserve[1] === collected.reserve[1] && forwarded.reserve[2] === collected.reserve[2] && forwarded.phase === null, JSON.stringify({arrived, collected, forwarded}));
+    vm.runInContext(`startGame();S.locked=true;S.mode='play';for(const e of ENEMIES){e.state='dead';e.hp=0}S.exitOpen=true;P.hp=60;P.x=exitX;P.y=exitY;P.z=floorAt(P.x,P.y);`, ctxVm);
+    press('Enter'); frames(2);
+    const ordinary = sector();
+    expect('return-trip probe: ordinary forward-only advancement still works', ordinary.level === 1 && ordinary.hp === 75, JSON.stringify(ordinary));
+  }
+
   if (RASTER_SUMMARY) console.log(RASTER_SUMMARY);
   console.log(`${failed} assertion(s) failed`);
   console.log(process.exitCode ? 'SMOKE FAILED' : 'SMOKE PASSED');

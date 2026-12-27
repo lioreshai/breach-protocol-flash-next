@@ -275,7 +275,7 @@ const S = {
   locked: false, exitOpen: false, shake: 0, flash: 0, muzzle: 0, flashCol: [255, 90, 40],
   err: '', audioBroken: false, dmgDir: 0, dmgDirT: 0,
   hitMark: 0, headMark: 0, banner: '', bannerT: 0, showMap: true, revealed: 0, returnMark: null,
-  sound: true, perf: false, runT: 0, gfx: 1, continueAvailable: false
+  sound: true, perf: false, runT: 0, gfx: 1, continueAvailable: false, returnTrip: null
 };
 const P = {
   x: 2.5, y: 2.5, ang: 0, pitch: 0, vx: 0, vy: 0,

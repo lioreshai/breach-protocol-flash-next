@@ -711,6 +711,14 @@ function atExitPortal() {
     dist2(P.x, P.y, exitX, exitY) < 0.55;
 }
 
+/* The return action belongs to the arrival seat in the sector just entered. */
+function atReturnArrival() {
+  const trip = S.returnTrip;
+  return !!(trip && trip.phase === 'next' && P.hp > 0 && P.deadT <= 0 &&
+    floorAt(P.x, P.y) === floorAt(trip.arrivalX, trip.arrivalY) &&
+    dist2(P.x, P.y, trip.arrivalX, trip.arrivalY) < 0.55);
+}
+
 /* X is a one-shot action, consumed by the next simulation frame. A crate must be in the
    adjacent cell the player is facing; its destination must be open terrain on the same band
    and clear of every other live prop. No terrain or random stream is touched. */
