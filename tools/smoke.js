@@ -3988,8 +3988,8 @@ const release = () => fire('mouseup', { button: 0 });
     }
   }
 
-  /* #1197: a closed exit offers a deliberate hold-to-abandon choice. Keep the hostiles alive but
-     inert so the HP assertion measures the recovery rule, not a fight in the next sector. */
+  /* #1197: a closed exit offers a deliberate hold-to-abandon choice. Keep hostiles alive but inert
+     so the HP assertion measures the recovery rule, not a fight in the next sector. */
   {
     const abandonSetup = () => vm.runInContext(`(()=>{
       const R0=Math.random; let a=(${SEED})>>>0;
@@ -4005,7 +4005,7 @@ const release = () => fire('mouseup', { button: 0 });
     const abandonStep = n => vm.runInContext(`(()=>{const trace=[];for(let i=0;i<${n};i++){
       update(1/60);window.__quietAbandon();trace.push(S.level);}return trace;})()`, ctxVm);
     const abandonState = () => vm.runInContext(
-      '({level:S.level,hp:P.hp,left:enemiesLeft(),open:S.exitOpen,near:atClosedExitPortal()})', ctxVm);
+      '({level:S.level,hp:P.hp,left:enemiesLeft(),open:S.exitOpen,near:atClosedExitPortal(),banked:P.bankedKit})', ctxVm);
     const abandonKey = (down, repeat = false) => fire(down ? 'keydown' : 'keyup',
       { code: 'Enter', preventDefault: noop, repeat });
 
@@ -4032,7 +4032,7 @@ const release = () => fire('mouseup', { button: 0 });
     const trace = abandonStep(70), held = abandonState();
     const transitions = trace.filter((level, i) => i === 0 ? level !== 0 : level !== trace[i - 1]).length;
     expect('holding Enter for one second advances once without clear recovery (#1197)',
-      held.level === 1 && held.hp === 50 && held.left > 0 && transitions === 1,
+      held.level === 1 && held.hp === 50 && held.left > 0 && !held.banked && transitions === 1,
       JSON.stringify({ held, transitions }));
 
     abandonKey(true, true); const repeatTrace = abandonStep(70), repeated = abandonState(); abandonKey(false);
@@ -4043,10 +4043,164 @@ const release = () => fire('mouseup', { button: 0 });
     abandonSetup();
     vm.runInContext('ENEMIES.length=0; S.exitOpen=true; P.hp=50;', ctxVm);
     press('Enter');
-    const recovered = vm.runInContext('({level:S.level,hp:P.hp})', ctxVm);
+    const recovered = vm.runInContext('({level:S.level,hp:P.hp,banked:P.bankedKit})', ctxVm);
     expect('the existing open-portal Enter path keeps its normal recovery (#1197)',
-      recovered.level === 1 && recovered.hp === 65, JSON.stringify(recovered));
+      recovered.level === 1 && recovered.hp === 65 && !recovered.banked, JSON.stringify(recovered));
     vm.runInContext('delete window.__quietAbandon', ctxVm);
+  }
+
+  // M870 alternate fire (#1192): drive the real key and mouse handlers in a clear same-band lane.
+  // The fixture disables AI motion, but hitscan, damage, alerts, ammo and frame updates stay shipped.
+  {
+    const altEval = code => vm.runInContext(code, ctxVm);
+    const altLane = altEval(`(()=>{
+      let a=(12345+90210)>>>0;Math.random=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^t>>>15,t|1);t^=t+0x3C6EF35F;t=Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296};
+      startLevel(0,true);S.mode='play';S.locked=true;S.exitOpen=false;
+      ENEMIES.length=0;PROPS.length=0;PROJ.length=0;PARTS.length=0;PICKUPS.length=0;DECALS.length=0;LIGHTS.length=0;
+      for(const k in keys)delete keys[k];mouse.down=mouse.rdown=false;mouse.dx=mouse.dy=0;
+      for(const r of MAP.rooms)for(let ry=r.y+1;ry<r.y+r.h-1;ry++)for(let rx=r.x+1;rx<r.x+r.w-1;rx++){
+        const px=rx+0.5,py=ry+0.5;if(isSolid(px,py))continue;
+        for(let k=0;k<24;k++){
+          const ang=k*Math.PI/12,dx=Math.cos(ang),dy=Math.sin(ang),ex=px+dx*2.6,ey=py+dy*2.6;
+          if(isSolid(ex,ey)||Math.abs(floorAt(px,py)-floorAt(ex,ey))>0.001)continue;
+          if(castRayDist(px,py,dx,dy,3.4).dist<3.4)continue;
+          if(!losZ(px,py,floorAt(px,py)+cfg.eye,ex,ey,floorAt(ex,ey)+0.5))continue;
+          P.x=px;P.y=py;P.z=floorAt(px,py);P.air=false;P.vx=P.vy=P.vz=0;P.pitch=P.recoil=0;P.ang=ang;P.lean=0;P.crouch=0;P.hp=100;P.deadT=0;
+          const e=makeEnemy('grunt',ex,ey);e.hp=e.maxhp=1000;e.type=Object.assign({},e.type,{sight:0,spd:0,reach:0,proj:0,cd:999});e.state='sleep';e.alert=false;e.cd=999;ENEMIES.push(e);
+          window.__shotgunAltLane={px,py,ex,ey,ang};return true;
+        }
+      }
+      return false;
+    })()`);
+    expect('shotgun alternate-fire setup found a clear same-band lane', altLane);
+    if (altLane) {
+      altEval(`globalThis.__shotgunAltOriginalHitscan=hitscan;globalThis.__shotgunAltRays=[];hitscan=function(...args){globalThis.__shotgunAltRays.push({da:args[0]-P.ang,dt:args[1]-pitchTan()});return globalThis.__shotgunAltOriginalHitscan(...args)};`);
+      const altReset = () => altEval(`(()=>{const l=window.__shotgunAltLane;P.x=l.px;P.y=l.py;P.z=floorAt(l.px,l.py);P.air=false;P.vx=P.vy=P.vz=0;P.pitch=P.recoil=0;P.ang=l.ang;P.lean=0;P.crouch=0;P.hp=100;P.deadT=0;P.weapon=1;P.mag=[12,6,34];P.reserve=[150,66,280];P.shots=0;P.hits=0;P.dmg=0;P.fireT=0;P.reloadT=0;P.swapT=0;P.semiLock=false;P.ads=0;mouse.down=mouse.rdown=false;mouse.dx=mouse.dy=0;for(const k in keys)delete keys[k];ENEMIES[0].hp=1000;ENEMIES[0].maxhp=1000;ENEMIES[0].state='sleep';ENEMIES[0].alert=false;ENEMIES[0].stagger=0;ENEMIES[0].vx=ENEMIES[0].vy=0;globalThis.__shotgunAltRays=[];Math.random=()=>0.75;return 0})()`);
+      const altRead = () => JSON.parse(altEval(`JSON.stringify({weapon:P.weapon,mag:P.mag[1],equippedMag:P.mag[P.weapon],shots:P.shots,rays:globalThis.__shotgunAltRays.length,hp:ENEMIES[0].hp,dmg:P.dmg,ads:P.ads,maxDa:globalThis.__shotgunAltRays.length?Math.max(...globalThis.__shotgunAltRays.map(r=>Math.abs(r.da))):0,maxDt:globalThis.__shotgunAltRays.length?Math.max(...globalThis.__shotgunAltRays.map(r=>Math.abs(r.dt))):0})`));
+      altReset(); press('KeyJ'); frames(1);
+      const precise = altRead();
+      expect('M870 J fires one precise ray for one shell and damages the aimed grunt',
+        precise.mag === 5 && precise.shots === 1 && precise.rays === 1 && precise.hp === 989 && precise.dmg === 11,
+        JSON.stringify(precise));
+      altReset(); clickCanvas(); frames(1); release();
+      const normal = altRead();
+      expect('M870 left click retains eight rays for one shell',
+        normal.mag === 5 && normal.shots === 1 && normal.rays === 8 && normal.hp < 1000,
+        JSON.stringify(normal));
+      altReset(); fire('mousedown', {button:2}); frames(60);
+      altEval(`P.fireT=0;P.reloadT=0;P.swapT=0;P.semiLock=false;P.recoil=0;P.pitch=0;P.ang=window.__shotgunAltLane.ang;ENEMIES[0].hp=1000;ENEMIES[0].state='sleep';ENEMIES[0].alert=false;globalThis.__shotgunAltRays=[];Math.random=()=>0.75;`);
+      clickCanvas(); frames(1); release(); fire('mouseup', {button:2});
+      const ads = altRead();
+      expect('M870 ADS retains eight rays and reduces spread',
+        ads.mag === 5 && ads.shots === 1 && ads.rays === 8 && ads.ads > 0.95 && ads.maxDa < normal.maxDa && ads.maxDt < normal.maxDt,
+        JSON.stringify({normal,ads}));
+      const otherWeapons = [];
+      for (const wi of [0,2]) {
+        altReset(); altEval('P.weapon=' + wi); press('KeyJ'); frames(1); otherWeapons.push(altRead());
+      }
+      expect('J has no effect with the pistol or rifle',
+        otherWeapons.every((r,i) => r.weapon === [0,2][i] && r.shots === 0 && r.rays === 0 && r.equippedMag === [12,34][i] && r.hp === 1000),
+        JSON.stringify(otherWeapons));
+    }
+  }
+
+  // #1191: the portal recovery is a choice, not an automatic refill. Drive the real key handlers
+  // from the same seeded 50 HP / 20 armor state for both choices, then spend the banked kit in play.
+  {
+    const armPortal = () => vm.runInContext(`(() => {
+      let a = 0x1191;
+      Math.random = () => { a = (Math.imul(a, 1664525) + 1013904223) >>> 0; return a / 4294967296; };
+      startGame(); S.mode = 'play'; S.locked = true; S.exitOpen = true;
+      P.x = exitX; P.y = exitY; P.hp = 50; P.armor = 20; P.reserve = [10, 20, 30]; P.gren = 3; P.bankedKit = false;
+      for (const e of ENEMIES) { e.state = 'sleep'; e.alert = false; e.cd = 999; }
+      for (const k in keys) delete keys[k]; mouse.down = mouse.rdown = false;
+    })()`, ctxVm);
+    const portalState = () => vm.runInContext(`({level:S.level,hp:P.hp,armor:P.armor,reserve:P.reserve.slice(),gren:P.gren,banked:P.bankedKit})`, ctxVm);
+    const hudText = () => {
+      capturedText.length = 0; captureText = true;
+      vm.runInContext('renderOverlay()', ctxVm);
+      captureText = false;
+      return capturedText.slice();
+    };
+    armPortal(); press('Enter');
+    const entered = portalState();
+    expect('portal Enter keeps the standard recovery and banks nothing (#1191)',
+      entered.level === 1 && entered.hp === 65 && entered.banked === false && entered.armor === 20 &&
+      entered.reserve.join(',') === '10,20,30' && entered.gren === 3, JSON.stringify(entered));
+    armPortal(); press('KeyN');
+    const banked = portalState();
+    const bankedHud = hudText();
+    expect('portal N advances without recovery and carries one field kit (#1191)',
+      banked.level === 1 && banked.hp === 50 && banked.banked === true && banked.armor === 20 &&
+      banked.reserve.join(',') === '10,20,30' && banked.gren === 3, JSON.stringify(banked));
+    expect('banked field kit is visible in the HUD (#1191)',
+      bankedHud.some(t => t.includes('FIELD KIT +15') && t.includes('N TO USE')), JSON.stringify(bankedHud));
+    vm.runInContext('S.exitOpen=false;', ctxVm); press('KeyN');
+    const used = portalState();
+    const usedHud = hudText();
+    expect('N in play spends the kit for +15 HP and clears its HUD indicator (#1191)',
+      used.hp === 65 && used.banked === false && !usedHud.some(t => t.includes('FIELD KIT +15')), JSON.stringify({used, usedHud}));
+    armPortal(); press('KeyN');
+    vm.runInContext('S.exitOpen=false; P.hp=95;', ctxVm); press('KeyN');
+    const capped = portalState();
+    expect('banked field kit heals only up to 100 HP (#1191)', capped.hp === 100 && capped.banked === false, JSON.stringify(capped));
+    vm.runInContext('P.bankedKit=true; startGame();', ctxVm);
+    const fresh = portalState();
+    expect('a new run starts without a banked field kit (#1191)', fresh.level === 0 && fresh.hp === 100 && fresh.banked === false, JSON.stringify(fresh));
+  }
+
+  /* #1199: abort is a choice to hold an in-memory run, not a fresh deal. Drive the real
+     keyboard and button handlers, and compare the world as well as the HUD resources. */
+  {
+    const random = sandbox.Math.random;
+    let seed = 0x1199;
+    sandbox.Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+    const snapshot = () => vm.runInContext(`(() => {
+      const hash = a => { let h = 2166136261; for (let i = 0; i < a.length; i++) h = Math.imul(h ^ (a[i] | 0), 16777619); return h >>> 0; };
+      return { mode: S.mode, level: S.level, runT: S.runT, t: S.t, hp: P.hp, armor: P.armor, gren: P.gren, banked: P.bankedKit,
+        weapon: P.weapon, mag: P.mag.slice(), reserve: P.reserve.slice(), ang: P.ang, pitch: P.pitch, bobPhase: P.bobPhase,
+        map: hash(MAP.cell), fz: hash(MAP.fz), enemies: ENEMIES.map(e => [e.kind, e.x, e.y, e.hp, e.state, e.anim]),
+        props: PROPS.map(p => [p.kind, p.x, p.y]), pickups: PICKUPS.map(p => [p.x, p.y]),
+        parts: PARTS.map(p => [p.x, p.y, p.z, p.life]), proj: PROJ.length, exitOpen: S.exitOpen, held: S.continueAvailable };
+    })()`, ctxVm);
+    const persistent = value => { const copy = Object.assign({}, value); delete copy.mode; delete copy.held; return JSON.stringify(copy); };
+    const continueElement = () => el('continueRun') || { hidden: true, onclick: null };
+    try {
+      const setup = () => {
+        el('start').onclick();
+        vm.runInContext('P.hp=63; P.armor=17; P.gren=2; P.bankedKit=true; P.weapon=1; P.mag[1]=3; P.reserve[1]=21; S.runT=42; P.ang=1.234; P.pitch=17; P.bobPhase=2.5; if(ENEMIES[0]){ENEMIES[0].hp=17;ENEMIES[0].x+=0.125;ENEMIES[0].anim=3.25;} if(PROPS[0])PROPS[0].x+=0.25; if(PICKUPS[0])PICKUPS[0].x+=0.5;', ctxVm);
+      };
+      setup();
+      const before = snapshot();
+      press('Escape');
+      el('quit').onclick();
+      const aborted = snapshot();
+      expect('Continue run is offered after aborting a living run (#1199)', continueElement().hidden === false,
+        JSON.stringify({ hidden: continueElement().hidden, held: aborted.held }));
+      expect('abort preserves the in-memory world and player state (#1199)', persistent(before) === persistent(aborted));
+      frames(3);
+      const held = snapshot();
+      expect('title frames do not mutate a held run (#1199)', persistent(aborted) === persistent(held));
+      if (typeof continueElement().onclick === 'function') continueElement().onclick(); else press('Enter');
+      const continued = snapshot();
+      expect('Continue run resumes without resetting the sector (#1199)', continued.mode === 'play' && persistent(before) === persistent(continued));
+      expect('Continue run clears the title action (#1199)', continueElement().hidden === true && continued.held === false);
+
+      press('Escape'); el('quit').onclick(); el('start').onclick();
+      const fresh = snapshot();
+      expect('Click to deploy still starts a fresh run (#1199)', fresh.mode === 'play' && fresh.runT === 0 && fresh.hp === 100 &&
+        fresh.armor === 0 && fresh.gren === 4 && fresh.banked === false && fresh.weapon === 0 && fresh.mag[1] === 6 && fresh.reserve[1] === 66 &&
+        fresh.held === false && continueElement().hidden === true, JSON.stringify(fresh));
+
+      vm.runInContext('S.mode="play"; P.hp=0; P.deadT=1.3; showDead();', ctxVm);
+      el('quit2').onclick();
+      expect('death menu exit leaves no stale Continue run (#1199)', continueElement().hidden === true && vm.runInContext('S.continueAvailable', ctxVm) === false);
+      vm.runInContext('S.mode="play"; S.level=LEVELS.length-1; nextLevel();', ctxVm);
+      press('Escape');
+      expect('victory menu exit leaves no stale Continue run (#1199)', continueElement().hidden === true && vm.runInContext('S.continueAvailable', ctxVm) === false);
+    } catch (e) {
+      expect('continue-after-abort regression setup (#1199)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally { sandbox.Math.random = random; }
   }
 
   // #1196: R keeps its full reload; holding Shift transfers half the missing rounds.
@@ -4104,6 +4258,175 @@ const release = () => fire('mouseup', { button: 0 });
     const thrown = reloadState(); frames(30);
     expect('grenade throw cancels a partial reload without transferring ammo (#1196)',
       thrown.gren === 3 && thrown.reloadT === 0 && !thrown.partial && thrown.mag === 5 && thrown.reserve === 20 && reloadState().mag === 5, JSON.stringify(thrown));
+  }
+
+  /* #1203: one real-key return trip, with the sector snapshots and live supplies kept separate. */
+  {
+    const sector = () => vm.runInContext(`(()=>{const h=a=>{let x=2166136261;for(let i=0;i<a.length;i++)x=Math.imul(x^(a[i]|0),16777619);return x>>>0};
+      return {level:S.level,map:h(MAP.cell),fz:h(MAP.fz),exit:S.exitOpen,enemies:ENEMIES.map(e=>[e.kind,e.state,e.hp]),
+        pickups:PICKUPS.map(k=>[k.type,k.x,k.y,k.dead]),hp:P.hp,armor:P.armor,weapon:P.weapon,mag:P.mag.slice(),reserve:P.reserve.slice(),gren:P.gren,
+        phase:S.returnTrip&&S.returnTrip.phase}})()`, ctxVm);
+    const same = (a, b, keys) => keys.every(k => JSON.stringify(a[k]) === JSON.stringify(b[k]));
+    vm.runInContext(`startGame(); S.locked=true; S.mode='play';
+      for(const e of ENEMIES){e.state='dead';e.hp=0} S.exitOpen=true; PROJ.length=0; PARTS.length=0;
+      P.hp=60;P.armor=20;P.weapon=1;P.mag=[4,5,34];P.reserve=[100,22,280];P.gren=3;
+      let kit=null;for(let y=1;y<MH-1&&!kit;y++)for(let x=1;x<MW-1;x++){const px=x+.5,py=y+.5;
+        if(!MAP.cell[y*MW+x]&&floorAt(px,py)===floorAt(exitX,exitY)&&dist2(px,py,exitX,exitY)>1.5){kit={x:px,y:py};break}}
+      if(!kit)throw new Error('return-trip probe found no pickup seat');window.__kit=kit;
+      PICKUPS.length=0;PICKUPS.push({type:'ammo',x:kit.x,y:kit.y,bob:0,dead:false});
+      P.x=exitX;P.y=exitY;P.z=floorAt(P.x,P.y);P.vx=P.vy=0;P.air=false;`, ctxVm);
+    const before = sector();
+    press('Enter'); frames(2);
+    const arrived = sector();
+    expect('return-trip probe: real Enter advances', arrived.level === before.level + 1 && arrived.phase === 'next', JSON.stringify(arrived));
+    capturedText.length = 0; captureText = true; step('return-trip arrival HUD', 'renderOverlay()'); captureText = false;
+    expect('return-trip probe: arrival labels P', capturedText.some(t => t.includes('P: RETURN TO SECTOR 1')), JSON.stringify(capturedText));
+    press('KeyP'); frames(2);
+    const returned = sector();
+    expect('return-trip probe: P restores previous layout and clear state', returned.level === before.level && returned.map === before.map && returned.fz === before.fz && returned.exit && same(returned, before, ['enemies', 'pickups']), JSON.stringify({before, returned}));
+    expect('return-trip probe: P keeps current resources', same(returned, arrived, ['hp', 'armor', 'weapon', 'mag', 'reserve', 'gren']), JSON.stringify({arrived, returned}));
+    capturedText.length = 0; captureText = true; step('return-trip return HUD', 'renderOverlay()'); captureText = false;
+    expect('return-trip probe: return exit explains no second recovery', capturedText.some(t => t.includes('RETURN TO SECTOR 2')) && capturedText.some(t => t.includes('NO SECOND CLEAR RECOVERY')), JSON.stringify(capturedText));
+    vm.runInContext('P.x=__kit.x;P.y=__kit.y;P.z=floorAt(P.x,P.y);P.vx=P.vy=0;P.air=false;', ctxVm);
+    frames(2);
+    const collected = sector();
+    expect('return-trip probe: remaining pickup is collectable', collected.pickups[0][3] && collected.reserve[1] > returned.reserve[1], JSON.stringify({returned, collected}));
+    vm.runInContext('P.x=exitX;P.y=exitY;P.z=floorAt(P.x,P.y);P.vx=P.vy=0;P.air=false;', ctxVm);
+    press('Enter'); frames(2);
+    const forwarded = sector();
+    expect('return-trip probe: Enter restores next sector without another recovery', forwarded.level === arrived.level && forwarded.map === arrived.map && forwarded.fz === arrived.fz && same(forwarded, arrived, ['enemies', 'pickups', 'hp', 'armor', 'weapon', 'mag', 'gren']) && forwarded.reserve[0] === collected.reserve[0] && forwarded.reserve[1] === collected.reserve[1] && forwarded.reserve[2] === collected.reserve[2] && forwarded.phase === null, JSON.stringify({arrived, collected, forwarded}));
+    vm.runInContext(`startGame();S.locked=true;S.mode='play';for(const e of ENEMIES){e.state='dead';e.hp=0}S.exitOpen=true;P.hp=60;P.x=exitX;P.y=exitY;P.z=floorAt(P.x,P.y);`, ctxVm);
+    press('Enter'); frames(2);
+    const ordinary = sector();
+    expect('return-trip probe: ordinary forward-only advancement still works', ordinary.level === 1 && ordinary.hp === 75, JSON.stringify(ordinary));
+  }
+
+  // #1204: keyboard-only look and fire use the real listeners, with and without pointer lock.
+  {
+    const key = (code, down) => fire(down ? 'keydown' : 'keyup', { code, preventDefault: noop, repeat: false });
+    const setup = locked => vm.runInContext(`startGame(); S.mode='play'; S.locked=${locked};
+      ENEMIES.length=0; PROJ.length=0; PICKUPS.length=0; PROPS.length=0; PARTS.length=0;
+      P.weapon=0; P.mag=[12,6,34]; P.reserve=[150,66,280]; P.shots=0; P.ang=0; P.pitch=0; P.recoil=0;
+      P.fireT=0; P.reloadT=0; P.swapT=0; P.semiLock=false; P.deadT=0; P.hp=100;
+      P.vx=P.vy=P.vz=0; P.air=false; for(const k in keys) delete keys[k];
+      mouse.down=false; mouse.rdown=false; mouse.dx=mouse.dy=0;`, ctxVm);
+    const state = () => vm.runInContext(`({ang:P.ang,pitch:P.pitch,shots:P.shots,mag:P.mag[0],locked:S.locked,mode:S.mode})`, ctxVm);
+    const look = code => {
+      setup(false);
+      const before = state();
+      key(code, true); frames(3); key(code, false); frames(1);
+      return { before, after: state() };
+    };
+    const right = look('Numpad6'), left = look('Numpad4'), up = look('Numpad8'), down = look('Numpad2');
+    expect('numpad 6 turns right without pointer lock', right.after.ang > right.before.ang && !right.after.locked, JSON.stringify(right));
+    expect('numpad 4 turns left without pointer lock', left.after.ang < left.before.ang && !left.after.locked, JSON.stringify(left));
+    expect('numpad 8 pitches up without pointer lock', up.after.pitch > up.before.pitch && !up.after.locked, JSON.stringify(up));
+    expect('numpad 2 pitches down without pointer lock', down.after.pitch < down.before.pitch && !down.after.locked, JSON.stringify(down));
+
+    setup(false); press('Numpad0'); frames(3);
+    const keyboardFire = state();
+    expect('numpad 0 fires one M9 round without mouse or pointer lock',
+      keyboardFire.shots === 1 && keyboardFire.mag === 11 && keyboardFire.mode === 'play' && !keyboardFire.locked,
+      JSON.stringify(keyboardFire));
+
+    setup(true);
+    const mouseBefore = state();
+    fire('mousemove', { movementX: 20, movementY: -10 }); frames(1);
+    const mouseLook = state();
+    expect('pointer-lock mouse look is unchanged', mouseLook.ang !== mouseBefore.ang && mouseLook.pitch !== mouseBefore.pitch, JSON.stringify({ mouseBefore, mouseLook }));
+    clickCanvas(); frames(2); release(); frames(2);
+    const mouseFire = state();
+    expect('pointer-lock click still fires one M9 round', mouseFire.shots === 1 && mouseFire.mag === 11, JSON.stringify(mouseFire));
+  }
+
+  /* #1208: the M9 can spend a round to intercept an incoming orb, but cover still wins.
+     Build the same reachable room for every arm and drive the real Numpad0 listener. */
+  {
+    const random = sandbox.Math.random;
+    const setup = action => vm.runInContext(`(() => {
+      let seed = 0x1208;
+      Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+      startLevel(0, true); S.mode = 'play'; S.locked = true; S.diff = 1; S.exitOpen = false;
+      const actionName = ${JSON.stringify(action)}; Math.random = () => 0.5;
+      const x0 = 2, y0 = 2, SZ = 10;
+      for (let y = y0 - 1; y <= y0 + SZ; y++) for (let x = x0 - 1; x <= x0 + SZ; x++) {
+        const i = y * MW + x, edge = x === x0 - 1 || x === x0 + SZ || y === y0 - 1 || y === y0 + SZ;
+        MAP.cell[i] = edge ? 1 : 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+      }
+      if (actionName === 'wallCover') MAP.cell[(y0 + 5) * MW + x0 + 4] = 1;
+      linkBoundaries();
+      const reach = bfsReach(MAP.cell, MAP.fz, MW, (y0 + 5) * MW + x0 + 2, MAP.vb, MAP.feat);
+      for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++)
+        if (!MAP.cell[y * MW + x] && reach[y * MW + x] < 0) return { skip: 'unreachable orb lane' };
+      ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0;
+      DECALS.length = 0; LIGHTS.length = 0;
+      for (const k in keys) delete keys[k]; mouse.down = false; mouse.rdown = false; mouse.dx = mouse.dy = 0;
+      P.x = x0 + 2.5; P.y = y0 + 5.5; P.z = floorAt(P.x, P.y); P.air = false; P.vz = 0;
+      P.vx = P.vy = 0; P.hp = 100; P.armor = 0; P.deadT = 0; P.crouch = 0; P.lean = 0;
+      P.ang = 0; P.pitch = 0; P.recoil = 0; P.kick = 0; P.ads = 0;
+      P.fireT = 0; P.reloadT = 0; P.swapT = 0; P.semiLock = false; P.weapon = 0;
+      P.mag = [12, 6, 34]; P.reserve = [150, 66, 280]; P.shots = 0; P.hits = 0; P.kills = 0; P.dmg = 0;
+      if (actionName === 'propCover') PROPS.push({ tex: PROP.crate, x: x0 + 4.5, y: y0 + 5.5,
+        scale: CRATE_SCALE, z: 0, kind: 'crate', yaw: 0 });
+      if (actionName === 'clear' || actionName === 'idle' || actionName === 'wallCover' || actionName === 'propCover')
+        PROJ.push({ kind: 'orb', x: P.x + 3, y: P.y, z: P.z + 0.5, vx: -8.6, vy: 0, vz: 0,
+          t: 4.5, tex: PROP.orb[0], scale: 0.42, dmg: 9 });
+      if (actionName === 'hostile') {
+        const e = makeEnemy('grunt', P.x + 2.6, P.y);
+        e.hp = e.maxhp = 100; e.state = 'sleep'; e.alert = false; e.cd = 999; e.atkT = 0;
+        e.type = Object.assign({}, e.type, { sight: 0, spd: 0, reach: 0, proj: 0 });
+        e.vx = e.vy = e.svx = e.svy = 0; e.air = false; ENEMIES.push(e); window.__orbHostile = e;
+      }
+      return { skip: null };
+    })()`, ctxVm);
+    const read = () => vm.runInContext(`({ hp: P.hp, shots: P.shots, mag: P.mag[0],
+      orbs: PROJ.filter(p => p.kind === 'orb').length, wallMarks: DECALS.filter(d => d.tex === DECAL.bullet).length,
+      enemyHp: window.__orbHostile ? window.__orbHostile.hp : null })`, ctxVm);
+    const tick = n => vm.runInContext('for (let i=0;i<' + n + ';i++) update(1/60)', ctxVm);
+    const arm = (action, fire, ticks = 0) => {
+      const seat = setup(action);
+      if (seat.skip) return { seat };
+      if (fire) press('Numpad0');
+      const immediate = read();
+      if (ticks) tick(ticks);
+      return { seat, immediate, final: read() };
+    };
+    let arms;
+    try {
+      arms = {
+        fire: arm('clear', true, 30), idle: arm('idle', false, 30),
+        wallCover: arm('wallCover', true, 30), propCover: arm('propCover', true, 30),
+        hostile: arm('hostile', true), wall: arm('wall', true)
+      };
+    } catch (e) {
+      expect('M9 orb interception regression setup (#1208)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      sandbox.Math.random = random;
+      vm.runInContext('delete window.__orbHostile', ctxVm);
+    }
+    if (arms) {
+      const ready = Object.values(arms).every(a => a && !a.seat.skip);
+      expect('M9 orb interception setup found reachable encounters (#1208)', ready, JSON.stringify(arms));
+      if (ready) {
+        expect('M9 Numpad0 intercepts an incoming orb and preserves HP (#1208)',
+          arms.fire.immediate.hp === 100 && arms.fire.immediate.shots === 1 && arms.fire.immediate.mag === 11 &&
+          arms.fire.immediate.orbs === 0 && arms.fire.final.hp === 100 && arms.fire.final.orbs === 0,
+          JSON.stringify(arms.fire));
+        expect('the identical orb encounter without firing still deals normal damage (#1208)',
+          arms.idle.immediate.hp === 100 && arms.idle.immediate.shots === 0 && arms.idle.immediate.mag === 12 &&
+          arms.idle.immediate.orbs === 1 && arms.idle.final.hp === 91 && arms.idle.final.orbs === 0,
+          JSON.stringify(arms.idle));
+        expect('walls and solid props prevent interception (#1208)',
+          ['wallCover', 'propCover'].every(k => arms[k].immediate.orbs === 1 && arms[k].immediate.shots === 1 &&
+            arms[k].immediate.mag === 11 && arms[k].final.hp === 100 && arms[k].final.orbs === 0),
+          JSON.stringify({ wall: arms.wallCover, prop: arms.propCover }));
+        expect('an ordinary hostile shot and a wall shot retain their results (#1208)',
+          arms.hostile.immediate.enemyHp === 84 && arms.hostile.immediate.shots === 1 &&
+          arms.hostile.immediate.mag === 11 && arms.wall.immediate.wallMarks === 1 &&
+          arms.wall.immediate.shots === 1 && arms.wall.immediate.mag === 11,
+          JSON.stringify({ hostile: arms.hostile, wall: arms.wall }));
+      }
+    }
   }
 
   if (RASTER_SUMMARY) console.log(RASTER_SUMMARY);
