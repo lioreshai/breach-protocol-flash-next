@@ -4250,6 +4250,7 @@ const release = () => fire('mouseup', { button: 0 });
       expect('target status clears when cover blocks line of sight (#1206)',
         !covered.includes('34/34') && !covered.includes('IDLE'), JSON.stringify(covered));
     }
+  }
   // #1204: keyboard-only look and fire use the real listeners, with and without pointer lock.
   {
     const key = (code, down) => fire(down ? 'keydown' : 'keyup', { code, preventDefault: noop, repeat: false });
