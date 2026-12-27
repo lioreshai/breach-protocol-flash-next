@@ -4033,6 +4033,60 @@ const release = () => fire('mouseup', { button: 0 });
     expect('a new run starts without a banked field kit (#1191)', fresh.level === 0 && fresh.hp === 100 && fresh.banked === false, JSON.stringify(fresh));
   }
 
+  /* #1199: abort is a choice to hold an in-memory run, not a fresh deal. Drive the real
+     keyboard and button handlers, and compare the world as well as the HUD resources. */
+  {
+    const random = sandbox.Math.random;
+    let seed = 0x1199;
+    sandbox.Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+    const snapshot = () => vm.runInContext(`(() => {
+      const hash = a => { let h = 2166136261; for (let i = 0; i < a.length; i++) h = Math.imul(h ^ (a[i] | 0), 16777619); return h >>> 0; };
+      return { mode: S.mode, level: S.level, runT: S.runT, t: S.t, hp: P.hp, armor: P.armor, gren: P.gren, banked: P.bankedKit,
+        weapon: P.weapon, mag: P.mag.slice(), reserve: P.reserve.slice(), ang: P.ang, pitch: P.pitch, bobPhase: P.bobPhase,
+        map: hash(MAP.cell), fz: hash(MAP.fz), enemies: ENEMIES.map(e => [e.kind, e.x, e.y, e.hp, e.state, e.anim]),
+        props: PROPS.map(p => [p.kind, p.x, p.y]), pickups: PICKUPS.map(p => [p.x, p.y]),
+        parts: PARTS.map(p => [p.x, p.y, p.z, p.life]), proj: PROJ.length, exitOpen: S.exitOpen, held: S.continueAvailable };
+    })()`, ctxVm);
+    const persistent = value => { const copy = Object.assign({}, value); delete copy.mode; delete copy.held; return JSON.stringify(copy); };
+    const continueElement = () => el('continueRun') || { hidden: true, onclick: null };
+    try {
+      const setup = () => {
+        el('start').onclick();
+        vm.runInContext('P.hp=63; P.armor=17; P.gren=2; P.bankedKit=true; P.weapon=1; P.mag[1]=3; P.reserve[1]=21; S.runT=42; P.ang=1.234; P.pitch=17; P.bobPhase=2.5; if(ENEMIES[0]){ENEMIES[0].hp=17;ENEMIES[0].x+=0.125;ENEMIES[0].anim=3.25;} if(PROPS[0])PROPS[0].x+=0.25; if(PICKUPS[0])PICKUPS[0].x+=0.5;', ctxVm);
+      };
+      setup();
+      const before = snapshot();
+      press('Escape');
+      el('quit').onclick();
+      const aborted = snapshot();
+      expect('Continue run is offered after aborting a living run (#1199)', continueElement().hidden === false,
+        JSON.stringify({ hidden: continueElement().hidden, held: aborted.held }));
+      expect('abort preserves the in-memory world and player state (#1199)', persistent(before) === persistent(aborted));
+      frames(3);
+      const held = snapshot();
+      expect('title frames do not mutate a held run (#1199)', persistent(aborted) === persistent(held));
+      if (typeof continueElement().onclick === 'function') continueElement().onclick(); else press('Enter');
+      const continued = snapshot();
+      expect('Continue run resumes without resetting the sector (#1199)', continued.mode === 'play' && persistent(before) === persistent(continued));
+      expect('Continue run clears the title action (#1199)', continueElement().hidden === true && continued.held === false);
+
+      press('Escape'); el('quit').onclick(); el('start').onclick();
+      const fresh = snapshot();
+      expect('Click to deploy still starts a fresh run (#1199)', fresh.mode === 'play' && fresh.runT === 0 && fresh.hp === 100 &&
+        fresh.armor === 0 && fresh.gren === 4 && fresh.banked === false && fresh.weapon === 0 && fresh.mag[1] === 6 && fresh.reserve[1] === 66 &&
+        fresh.held === false && continueElement().hidden === true, JSON.stringify(fresh));
+
+      vm.runInContext('S.mode="play"; P.hp=0; P.deadT=1.3; showDead();', ctxVm);
+      el('quit2').onclick();
+      expect('death menu exit leaves no stale Continue run (#1199)', continueElement().hidden === true && vm.runInContext('S.continueAvailable', ctxVm) === false);
+      vm.runInContext('S.mode="play"; S.level=LEVELS.length-1; nextLevel();', ctxVm);
+      press('Escape');
+      expect('victory menu exit leaves no stale Continue run (#1199)', continueElement().hidden === true && vm.runInContext('S.continueAvailable', ctxVm) === false);
+    } catch (e) {
+      expect('continue-after-abort regression setup (#1199)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally { sandbox.Math.random = random; }
+  }
+
   // #1196: R keeps its full reload; holding Shift transfers half the missing rounds.
   // Drive the real key listeners and update loop, then read the actual HUD text.
   {
