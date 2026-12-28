@@ -3133,6 +3133,104 @@ const release = () => fire('mouseup', { button: 0 });
     }
   }
 
+  /* #1214: F can douse a lamp at melee reach without firing a shot or making gunfire noise.
+     The pistol arm is the control; the sight arms use the same flat encounter with a clear sight line. */
+  {
+    sandbox.__lampKey = (code, down) => fire(down ? 'keydown' : 'keyup',
+      { code, preventDefault: noop, repeat: false });
+    sandbox.__lampMouse = down => fire(down ? 'mousedown' : 'mouseup', { button: 0 });
+    const random = sandbox.Math.random;
+    let encounter;
+    try {
+      encounter = vm.runInContext(`(() => {
+        const R0 = Math.random;
+        const arm = action => {
+          let seed = 0x1214;
+          Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+          startLevel(0, true); S.mode = 'play'; S.locked = true; S.diff = 1; S.exitOpen = false;
+          const x0 = 2, y0 = 2, SZ = 12;
+          for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++) {
+            const i = y * MW + x;
+            MAP.cell[i] = 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+          }
+          if (action === 'gun' || action === 'melee') MAP.cell[(y0 + 2) * MW + (x0 + 4)] = 1;
+          linkBoundaries();
+          const reach = bfsReach(MAP.cell, MAP.fz, MW, (y0 + 2) * MW + x0 + 2, MAP.vb, MAP.feat);
+          const reachable = reach[(y0 + 2) * MW + x0 + 6] >= 0;
+          ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0; LIGHTS.length = 0;
+          for (const k in keys) delete keys[k];
+          mouse.down = false; mouse.rdown = false; mouse.dx = mouse.dy = 0;
+          P.x = x0 + 2.5; P.y = y0 + 2.5; P.z = floorAt(P.x, P.y); P.air = false; P.vz = 0;
+          P.vx = P.vy = 0; P.hp = 100; P.armor = 0; P.deadT = 0; P.crouch = 0; P.lean = 0;
+          P.ang = Math.PI / 4; P.pitch = 0; P.recoil = 0; P.kick = 0; P.ads = 0;
+          P.fireT = 0; P.reloadT = 0; P.swapT = 0; P.semiLock = false; P.weapon = 0;
+          P.mag = [12, 6, 34]; P.reserve = [150, 66, 280]; P.shots = 0; P.flashlight = false;
+          const e = makeEnemy('grunt', P.x + 4, P.y);
+          e.hp = e.maxhp = 34; e.state = 'sleep'; e.alert = false; e.cd = 999; e.atkT = 0;
+          e.vx = e.vy = e.svx = e.svy = 0; e.air = false;
+          e.type = Object.assign({}, e.type, { sight: 8, spd: 0, reach: 0, proj: 0, cd: 999 });
+          ENEMIES.push(e); window.__lampEnemy = e;
+          const L = { x: P.x + 0.8, y: P.y + 0.8, z: 0.78, r: 7.2, str: 1, col: [255, 220, 160], stat: 1 };
+          const p = { tex: PROP.lamp, x: L.x, y: L.y, scale: 0.95, z: 0, kind: 'lamp', yaw: 0, light: L };
+          PROPS.push(p); LIGHTS.push(L); window.__lampProp = p; window.__lampLight = L;
+          MAP.dousedLights = []; MAP.lightAuthored = false;
+          rebakeLightField();
+          const snap = () => ({
+            doused: !!p.doused, lightDoused: !!L.doused, str: L.str, solid: propSolid(p),
+            blocked: propBlocks(p.x, p.y, 0.28, P.z), mag: P.mag.slice(), reserve: P.reserve.slice(),
+            shots: P.shots, fireT: P.fireT, alert: e.alert, state: e.state, pooled: inDousedPool(P.x, P.y),
+            light: cellLightAt(P.x, P.y), sight: losZ(e.x, e.y, bodyAlt(e) + e.scale * 0.62, P.x, P.y, eyeH())
+          });
+          const before = snap();
+          Math.random = () => 0;
+          if (action === 'gun') {
+            window.__lampMouse(true); update(1 / 60); window.__lampMouse(false);
+          } else if (action === 'melee' || action === 'sightDoused') {
+            window.__lampKey('KeyF', true); window.__lampKey('KeyF', false);
+            update(1 / 60); update(1 / 60);
+          } else if (action === 'sightLit') {
+            updateEnemies(1 / 60);
+          }
+          const after = snap();
+          Math.random = R0;
+          return { action, reachable, before, after };
+        };
+        return { gun: arm('gun'), melee: arm('melee'), sightLit: arm('sightLit'), sightDoused: arm('sightDoused') };
+      })()`, ctxVm);
+    } catch (e) {
+      expect('melee lamp regression setup (#1214)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      sandbox.Math.random = random;
+      delete sandbox.__lampKey; delete sandbox.__lampMouse;
+      vm.runInContext('delete window.__lampEnemy; delete window.__lampProp; delete window.__lampLight', ctxVm);
+    }
+    if (encounter) {
+      const g = encounter.gun, m = encounter.melee, lit = encounter.sightLit, dark = encounter.sightDoused;
+      const sameAmmo = a => JSON.stringify(a.before.mag) === JSON.stringify(a.after.mag) &&
+        JSON.stringify(a.before.reserve) === JSON.stringify(a.after.reserve);
+      const ready = [g, m, lit, dark].every(a => a && a.reachable);
+      expect('melee lamp regression found reachable flat encounters (#1214)', ready, JSON.stringify(encounter));
+      if (ready) {
+        expect('pistol lamp control keeps its shot, ammunition and gunfire alert (#1214)',
+          g.after.doused && g.after.lightDoused && g.after.solid && g.after.blocked &&
+          g.after.shots === 1 && g.after.mag[0] === 11 && g.after.alert && g.after.state === 'chase' && !g.after.sight,
+          JSON.stringify(g));
+        expect('KeyF douses a lamp quietly without ammunition or a gunfire alert (#1214)',
+          m.after.doused && m.after.lightDoused && m.after.solid && m.after.blocked && sameAmmo(m) &&
+          m.after.shots === 0 && !m.after.alert && m.after.state === 'sleep' && m.after.fireT > 0 &&
+          m.after.pooled && m.after.light === 0 && !m.after.sight,
+          JSON.stringify(m));
+        expect('the lit sight control restores grunt acquisition (#1214)',
+          !lit.before.pooled && lit.before.sight && lit.after.alert && lit.after.state === 'chase' && !lit.after.doused,
+          JSON.stringify(lit));
+        expect('melee dousing prevents new sight acquisition in the dark pool (#1214)',
+          dark.after.doused && dark.after.lightDoused && dark.after.pooled && dark.after.sight &&
+          !dark.after.alert && dark.after.state === 'sleep' && sameAmmo(dark) && dark.after.shots === 0,
+          JSON.stringify(dark));
+      }
+    }
+  }
+
   /* #1177: F turns an orb that is about to hit back without spending ammunition. The same real-key
      encounter also checks that an early press and no input still take damage, and that strafing remains
      an independent dodge. Enemy wind-up interruption is covered by the #1152 melee regression above. */
