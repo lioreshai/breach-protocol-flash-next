@@ -167,7 +167,7 @@ function castRayDist(ox, oy, rx, ry, maxD) {
 }
 
 /* analytic hitscan against cylinder-ish enemies */
-function hitscan(ang, tanP, range, minHitT = 0.25) {
+function hitscan(ang, tanP, range, minHitT = 0.25, interceptOrbs = false) {
   const dx = Math.cos(ang), dy = Math.sin(ang), ox = playerEyeX(), oy = playerEyeY(), oz = eyeH();
   const wall = castRayDist(ox, oy, dx, dy, range);
   /* #125: a shot stops where it leaves the band it travels through, so a ray pitched above its own ceiling no
@@ -196,6 +196,24 @@ function hitscan(ang, tanP, range, minHitT = 0.25) {
     if (th <= 0.2 || th >= bestT) continue;      // 0.2 = the muzzle guard the barrel branch already used (#148)
     bestT = th; best = null;
     hitObj = { barrel: p.kind === 'barrel' ? p : null, prop: p, z: oz + tanP * th };
+  }
+  /* #1208: only the M9 primary shot asks for this candidate. The orb is a sphere centred at p.z;
+     the existing wall, band and prop distances bound it, so cover still wins. */
+  if (interceptOrbs) {
+    for (const p of PROJ) {
+      if (p.kind !== 'orb' || p.deflected) continue;
+      const toward = (P.x - p.x) * p.vx + (P.y - p.y) * p.vy;
+      if (toward <= 0) continue;
+      const r = p.scale * 0.5, rx = ox - p.x, ry = oy - p.y, rz = oz - p.z;
+      const a = 1 + tanP * tanP;
+      const b = 2 * (rx * dx + ry * dy + rz * tanP);
+      const c = rx * rx + ry * ry + rz * rz - r * r;
+      const disc = b * b - 4 * a * c;
+      if (disc < 0) continue;
+      const th = (-b - Math.sqrt(disc)) / (2 * a);
+      if (th <= 0 || th < minHitT || th >= bestT) continue;
+      bestT = th; best = null; hitObj = { orb: p, z: oz + tanP * th };
+    }
   }
   for (const e of ENEMIES) {
     if (e.state === 'dead') continue;
@@ -237,23 +255,28 @@ function hitscan(ang, tanP, range, minHitT = 0.25) {
 }
 
 /* ---------------- firing ---------------- */
-function tryFire() {
+function tryFire(alternate = false) {
   if (S.mode !== 'play' || P.deadT > 0) return;
   const w = WEAPONS[P.weapon];
   if (P.fireT > 0 || P.reloadT > 0 || P.swapT > 0) return;
+  if (alternate && w.kind !== 'shotgun') return;
   if (P.mag[P.weapon] <= 0) { SND.shot('dry'); P.fireT = 0.28; if (P.reserve[P.weapon] > 0) reload(); return; }
   P.mag[P.weapon]--; P.fireT = w.rate; P.shots++;
   const adsReduce = 1 - P.ads * 0.55;
+  const precise = alternate && w.kind === 'shotgun';
   const tanP = pitchTan();
-  for (let i = 0; i < w.pellets; i++) {
-    const sp = w.spread * adsReduce * (P.moving() ? 1.5 : 1) * (i ? 1 : 0.35);
+  for (let i = 0; i < (precise ? 1 : w.pellets); i++) {
+    const sp = w.spread * (precise ? 0.12 : 1) * adsReduce * (P.moving() ? 1.5 : 1) * (i ? 1 : 0.35);
     const ang = P.ang + (Math.random() - 0.5) * sp * 2;
     const tp = tanP + (Math.random() - 0.5) * sp * 1.4;
-    const h = hitscan(ang, tp, 46);
+    const h = hitscan(ang, tp, 46, 0.25, P.weapon === 0 && !alternate);
     if (h.enemy) {
       const dm = w.dmg * (h.info.head ? 2.4 : 1);
       damageEnemy(h.enemy, dm, h.info.head, Math.cos(ang), Math.sin(ang));
       P.hits += (h.info.head ? 1 : 0.34);
+    } else if (h.info && h.info.orb) {
+      const i = PROJ.indexOf(h.info.orb);
+      if (i >= 0) PROJ.splice(i, 1);
     } else if (h.info && h.info.barrel) {
       hurtBarrel(h.info.barrel, w.dmg);
     } else if (h.info && h.info.prop) {
@@ -714,6 +737,14 @@ function atExitPortal() {
     dist2(P.x, P.y, exitX, exitY) < 0.55;
 }
 
+/* The return action belongs to the arrival seat in the sector just entered. */
+function atReturnArrival() {
+  const trip = S.returnTrip;
+  return !!(trip && trip.phase === 'next' && P.hp > 0 && P.deadT <= 0 &&
+    floorAt(P.x, P.y) === floorAt(trip.arrivalX, trip.arrivalY) &&
+    dist2(P.x, P.y, trip.arrivalX, trip.arrivalY) < 0.55);
+}
+
 /* X is a one-shot action, consumed by the next simulation frame. A crate must be in the
    adjacent cell the player is facing; its destination must be open terrain on the same band
    and clear of every other live prop. No terrain or random stream is touched. */
@@ -775,6 +806,11 @@ function updatePlayer(dt) {
     P.ang += mouse.dx * s;
     P.pitch = clamp(P.pitch - mouse.dy * s * focalPx(), -BH * 0.62, BH * 0.62);
   }
+  // Numpad look is frame-rate independent and does not require pointer lock.
+  const keyTurn = (keys['Numpad6'] ? 1 : 0) - (keys['Numpad4'] ? 1 : 0);
+  const keyPitch = (keys['Numpad8'] ? 1 : 0) - (keys['Numpad2'] ? 1 : 0);
+  if (!dead && keyTurn) P.ang += keyTurn * dt * 1.8;
+  if (!dead && keyPitch) P.pitch = clamp(P.pitch + keyPitch * dt * focalPx() * 1.1, -BH * 0.62, BH * 0.62);
   mouse.dx = 0; mouse.dy = 0;
   let shoveFrame = false;
   if (P.shoveQueued) {
@@ -937,12 +973,13 @@ function updatePlayer(dt) {
   if (P.meleeQueued) { P.meleeQueued = false; if (!dead) tryMelee(); }
   const w = WEAPONS[P.weapon];
   const automatic = w.auto && (P.weapon !== 2 || P.vkMode !== 'SEMI');
+  const primaryFire = mouse.down || !!keys['Numpad0'];
   P.ads = lerp(P.ads, (mouse.rdown && P.reloadT <= 0) ? 1 : 0, 1 - Math.pow(0.0005, dt));
-  if (!dead && mouse.down && (automatic || P.fireT === 0)) {
+  if (!dead && primaryFire && (automatic || P.fireT === 0)) {
     if (automatic) { if (P.fireT <= 0) tryFire(); }
     else if (!P.semiLock) { tryFire(); P.semiLock = true; }
   }
-  if (!mouse.down) P.semiLock = false;
+  if (!primaryFire) P.semiLock = false;
   if (dead) return;
   // pickups
   for (const k of PICKUPS) {

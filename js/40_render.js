@@ -6952,6 +6952,10 @@ function drawHUD(U) {
   ctx.fillText('VITALS', pad + 96 * U, baseY - bh * 2.7);
   ctx.fillText('ARMOR ' + Math.round(P.armor), pad + 96 * U, baseY - bh * 1.35);
   ctx.fillText(P.armorPolicy, pad + 184 * U, baseY - bh * 1.35);
+  if (P.bankedKit) {
+    ctx.fillStyle = '#7ee08a';
+    ctx.fillText('FIELD KIT +15 · N TO USE', pad, baseY + 2 * U);
+  }
   const staminaPct = clamp(P.stamina, 0, 1);
   ctx.fillStyle = 'rgba(6,10,16,.72)'; ctx.fillRect(pad - 6 * U, pad + 20 * U, bw + 12 * U, 32 * U);
   ctx.fillStyle = P.sprintLocked ? '#ff8a6a' : '#8fa6bf';
@@ -7011,15 +7015,30 @@ function drawHUD(U) {
     ctx.fillStyle = 'rgba(127,240,255,.8)'; ctx.font = `700 ${11 * U}px ui-monospace,monospace`;
     ctx.fillText(d.toFixed(1) + 'm', DW / 2 + 46 * U, pad + 78 * U);
   }
-  if (S.mode === 'play' && atExitPortal()) {
+  if (S.mode === 'play' && atReturnArrival()) {
     const y = DH * 0.72;
     ctx.fillStyle = 'rgba(5,10,16,.78)';
-    ctx.fillRect(DW / 2 - 220 * U, y - 30 * U, 440 * U, 58 * U);
+    ctx.fillRect(DW / 2 - 250 * U, y - 30 * U, 500 * U, 62 * U);
     ctx.textAlign = 'center';
-    ctx.font = `800 ${16 * U}px ui-monospace,monospace`; ctx.fillStyle = '#7ff0ff';
-    ctx.fillText('PRESS ENTER TO ADVANCE', DW / 2, y);
+    ctx.font = `800 ${15 * U}px ui-monospace,monospace`; ctx.fillStyle = '#7ff0ff';
+    ctx.fillText('P: RETURN TO SECTOR ' + (S.returnTrip.fromLevel + 1), DW / 2, y);
     ctx.font = `600 ${11 * U}px ui-monospace,monospace`; ctx.fillStyle = 'rgba(200,220,235,.9)';
-    ctx.fillText('STAY TO COLLECT SUPPLIES', DW / 2, y + 20 * U);
+    ctx.fillText('ONE TRIP · CURRENT SUPPLIES KEPT', DW / 2, y + 20 * U);
+  }
+  if (S.mode === 'play' && atExitPortal()) {
+    const returning = S.returnTrip && S.returnTrip.phase === 'previous';
+    const y = DH * 0.72;
+    ctx.fillStyle = 'rgba(5,10,16,.78)';
+    ctx.fillRect(DW / 2 - 250 * U, y - 30 * U, 500 * U, 82 * U);
+    ctx.textAlign = 'center';
+    ctx.font = `800 ${15 * U}px ui-monospace,monospace`; ctx.fillStyle = '#7ff0ff';
+    ctx.fillText(returning ? 'PRESS ENTER TO RETURN TO SECTOR ' + (S.returnTrip.toLevel + 1) : 'PRESS ENTER TO ADVANCE · +15 HP', DW / 2, y);
+    if (!returning) {
+      ctx.fillStyle = '#7ee08a';
+      ctx.fillText('N: BANK +15 HP / ADVANCE', DW / 2, y + 20 * U);
+    }
+    ctx.font = `600 ${11 * U}px ui-monospace,monospace`; ctx.fillStyle = 'rgba(200,220,235,.9)';
+    ctx.fillText(returning ? 'NO SECOND CLEAR RECOVERY' : 'STAY TO COLLECT SUPPLIES', DW / 2, y + 40 * U);
   }
   ctx.textAlign = 'left';
   ctx.font = `600 ${11 * U}px ui-monospace,monospace`; ctx.fillStyle = 'rgba(120,145,175,.75)';

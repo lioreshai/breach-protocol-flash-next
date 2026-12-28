@@ -30,7 +30,9 @@ function setLoadout(i) {
 function resetRun() {
   clearLean();
   S.returnMark = null;
-  P.hp = 100; P.armor = 0; P.armorPolicy = 'AUTO'; P.mag = WEAPONS.map(w => w.mag); P.reserve = WEAPONS.map(w => w.cap); P.gren = 4;
+  S.returnTrip = null;
+  S.continueAvailable = false;
+  P.hp = 100; P.armor = 0; P.armorPolicy = 'AUTO'; P.bankedKit = false; P.mag = WEAPONS.map(w => w.mag); P.reserve = WEAPONS.map(w => w.cap); P.gren = 4;
   P.carried = S.loadout === 1 ? [0, 1] : S.loadout === 2 ? [0, 2] : [0, 1, 2];
   P.weapon = 0; P.vkMode = 'AUTO'; P.semiLock = false; P.vx = P.vy = 0; P.pitch = 0; P.deadT = 0; P.reloadT = 0; P.reloadPartial = false; P.fireT = 0; P.swapT = 0; P.swapFrom = -1; P.meleeQueued = false; P.shoveQueued = false;
   P.ads = 0; P.crouch = 0; P.sprint = 0; P.stamina = 1; P.sprintLocked = false;
@@ -42,9 +44,55 @@ function resetRun() {
   grenadeAim = false;
   S.flash = 0; S.shake = 0; S.dmgDirT = 0;
 }
+
+/* A sector snapshot owns its grids and array structure. Entity objects stay with
+   their snapshot while another sector is active; player resources stay live. */
+function copySectorMap(map) {
+  const copy = {};
+  for (const k of Object.keys(map)) {
+    const v = map[k];
+    copy[k] = v && v.buffer && typeof v.slice === 'function' ? v.slice() :
+      (Array.isArray(v) ? v.slice() : v);
+  }
+  return copy;
+}
+function copySectorGrid(grid) { return grid.map(row => row ? row.slice() : row); }
+function captureSectorState() {
+  return {
+    level: S.level, map: copySectorMap(MAP), mw: MW, mh: MH,
+    lights: LIGHTS.slice(), props: PROPS.slice(), pickups: PICKUPS.slice(),
+    enemies: ENEMIES.slice(), proj: PROJ.slice(), parts: PARTS.slice(),
+    decals: DECALS.slice(), decalGrid: copySectorGrid(DECAL_GRID), decalMask: DECAL_MASK.slice(),
+    decor: DECOR.slice(), decorGrid: copySectorGrid(DECOR_GRID), decorMask: DECOR_MASK.slice(),
+    exitX, exitY, explored: explored.slice(), bfsDist: bfsDist ? bfsDist.slice() : bfsDist,
+    fog: FOGC.slice(), exitOpen: S.exitOpen, revealed: S.revealed,
+    returnMark: S.returnMark ? { x: S.returnMark.x, y: S.returnMark.y } : null,
+    player: { x: P.x, y: P.y, ang: P.ang, pitch: P.pitch }
+  };
+}
+function restoreSectorState(snap) {
+  MAP = copySectorMap(snap.map); MW = snap.mw; MH = snap.mh;
+  LIGHTS = snap.lights.slice(); PROPS = snap.props.slice(); PICKUPS = snap.pickups.slice();
+  ENEMIES = snap.enemies.slice(); PROJ = snap.proj.slice(); PARTS = snap.parts.slice();
+  DECALS = snap.decals.slice(); DECAL_GRID = copySectorGrid(snap.decalGrid); DECAL_MASK = snap.decalMask.slice();
+  DECOR = snap.decor.slice(); DECOR_GRID = copySectorGrid(snap.decorGrid); DECOR_MASK = snap.decorMask.slice();
+  exitX = snap.exitX; exitY = snap.exitY;
+  explored = snap.explored.slice(); bfsDist = snap.bfsDist ? snap.bfsDist.slice() : snap.bfsDist;
+  FOGC = snap.fog.slice();
+  S.level = snap.level; S.exitOpen = snap.exitOpen; S.revealed = snap.revealed;
+  S.returnMark = snap.returnMark ? { x: snap.returnMark.x, y: snap.returnMark.y } : null;
+  P.x = snap.player.x; P.y = snap.player.y; P.ang = snap.player.ang; P.pitch = snap.player.pitch;
+  P.z = floorAt(P.x, P.y); P.vx = P.vy = P.vz = 0; P.air = false;
+  P.deadT = 0; P.reloadT = 0; P.reloadPartial = false; P.fireT = 0;
+  P.swapT = 0; P.swapFrom = -1; P.meleeQueued = false; P.shoveQueued = false;
+  P.landT = -1; P.landV = 0; P.dzV = 0; P.riseLag = 0; P.riseV = 0;
+  clearLean(); S.dmgDirT = 0;
+  if (MAP.tintDirty) buildTint();
+}
 function startLevel(i, fresh) {
   S.level = i;
   S.returnMark = null;
+  S.returnTrip = null;
   S.exitOpen = false; S.dmgDirT = 0; PARTS.length = 0; PROJ.length = 0;
   genLevel(i);
   clearLean();
@@ -59,18 +107,43 @@ function startLevel(i, fresh) {
   banner('SECTOR ' + (i + 1) + ' · ' + LEVELS[i].name, 3.4);
   if (enemiesLeft() === 0) openExit();
 }
-function nextLevel() {
+function nextLevel(bankRecovery = false) {
+  if (S.returnTrip && S.returnTrip.phase === 'previous') {
+    const next = S.returnTrip.next;
+    if (next) {
+      restoreSectorState(next);
+      S.returnTrip = null;
+      banner('SECTOR ' + (S.level + 1) + ' RESTORED · NO EXTRA RECOVERY', 3.4);
+      SND.portal(); S.flash = 0.6; S.flashCol = [140, 230, 255];
+    }
+    return;
+  }
   if (S.level + 1 >= LEVELS.length) {
+    S.returnTrip = null;
+    S.continueAvailable = false; updateContinueButton();
     S.mode = 'win'; document.exitPointerLock && document.exitPointerLock();
     $('winStat').textContent = statsText();
     show('win'); SND.fanfare(true); return;
   }
+  const previous = captureSectorState(), fromLevel = S.level;
   P.reloadT = 0; P.reloadPartial = false;
+  if (bankRecovery) P.bankedKit = true;
   startLevel(S.level + 1, false);
-  P.hp = Math.min(100, P.hp + 15);
+  if (!bankRecovery) P.hp = Math.min(100, P.hp + 15);
+  S.returnTrip = { previous, next: null, phase: 'next', fromLevel, toLevel: S.level, arrivalX: P.x, arrivalY: P.y };
   SND.portal(); S.flash = 0.6; S.flashCol = [140, 230, 255];
 }
+function returnToPreviousSector() {
+  const trip = S.returnTrip;
+  if (!atReturnArrival()) return;
+  trip.next = captureSectorState();
+  restoreSectorState(trip.previous);
+  trip.phase = 'previous'; S.returnTrip = trip;
+  banner('RETURNED TO SECTOR ' + (S.level + 1) + ' · EXIT TO RETURN', 3.4);
+  SND.portal(); S.flash = 0.35; S.flashCol = [140, 230, 255];
+}
 function showDead() {
+  S.continueAvailable = false; updateContinueButton();
   S.mode = 'dead'; document.exitPointerLock && document.exitPointerLock();
   $('deadStat').textContent = statsText(); show('dead');
 }
@@ -83,8 +156,17 @@ function startGame() {
   // A throw inside init/startAmbient used to escape into this click handler with the
   // game not started and nothing on screen to say so.
   try { SND.init(); } catch (e) { S.audioBroken = true; noteError(e, 'audio init'); }
-  resetRun(); startLevel(0, true);
+  resetRun(); startLevel(0, true); updateContinueButton();
   S.mode = 'play'; hideOv(); lockPointer();
+}
+const continueButton = $('continueRun');
+function updateContinueButton() {
+  if (continueButton) continueButton.hidden = !S.continueAvailable;
+}
+function continueRun() {
+  if (!S.continueAvailable) return;
+  S.continueAvailable = false; updateContinueButton();
+  resume();
 }
 function resume() { clearLean(); S.mode = 'play'; hideOv(); lockPointer(); }
 
@@ -101,8 +183,16 @@ function pauseGame() {
 }
 function toMenu() {
   clearLean();
-  S.mode = 'title'; show('menu'); genLevel(0); S.exitOpen = false;
-  PROJ.length = 0; PARTS.length = 0;
+  // Only a living paused run is held for Continue. Death, victory, and other menu exits
+  // keep the old fresh-deal behavior and never expose a stale continue action.
+  const canContinue = S.mode === 'pause' && P.hp > 0 && P.deadT <= 0;
+  S.continueAvailable = canContinue;
+  S.mode = 'title'; show('menu'); updateContinueButton();
+  if (!canContinue) {
+    S.returnTrip = null;
+    genLevel(0); S.exitOpen = false;
+    PROJ.length = 0; PARTS.length = 0;
+  }
 }
 function lockPointer() {
   try { const p = cv.requestPointerLock && cv.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
@@ -110,6 +200,7 @@ function lockPointer() {
 
 /* ---------------- menus ---------------- */
 $('start').onclick = startGame;
+if (continueButton) continueButton.onclick = continueRun;
 $('d0').onclick = () => setDiff(0); $('d1').onclick = () => setDiff(1); $('d2').onclick = () => setDiff(2);
 $('l0').onclick = () => setLoadout(0); $('l1').onclick = () => setLoadout(1); $('l2').onclick = () => setLoadout(2);
 $('resume').onclick = resume;
@@ -155,16 +246,43 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 
 addEventListener('keydown', e => {
   const c = e.code;
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'F3'].includes(c)) e.preventDefault();
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'F3', 'Numpad0', 'Numpad2', 'Numpad4', 'Numpad6', 'Numpad8'].includes(c)) e.preventDefault();
   if (e.repeat) { keys[c] = true; return; }
   keys[c] = true;
-  if (S.mode === 'title') { if (c === 'Enter' || c === 'Space') startGame(); return; }
+  if (S.mode === 'title') { if (c === 'Enter' || c === 'Space') { if (S.continueAvailable) continueRun(); else startGame(); } return; }
   if (S.mode === 'dead' || S.mode === 'win') { if (c === 'Enter' || c === 'KeyR') { resetRun(); startLevel(S.mode === 'win' ? 0 : S.level, false); resume(); } if (c === 'Escape') toMenu(); return; }
   if (S.mode === 'pause') { if (c === 'Escape' || c === 'Enter') resume(); if (c === 'KeyQ') toMenu(); return; }
   if (S.mode !== 'play') return;
   if (c === 'Escape') { pauseGame(); return; }
+  if (c === 'KeyP' && atReturnArrival()) { returnToPreviousSector(); return; }
   if (c === 'Enter' && atExitPortal()) { nextLevel(); return; }
+  if (c === 'KeyN' && atExitPortal()) { nextLevel(true); return; }
+  if (c === 'KeyN' && P.bankedKit) {
+    const before = P.hp;
+    P.hp = Math.min(100, P.hp + 15);
+    P.bankedKit = false;
+    killfeed('+' + Math.round(P.hp - before) + ' HEALTH · FIELD KIT', '#7ee08a');
+    return;
+  }
   if (c === 'KeyR') reload(e.shiftKey || keys.ShiftLeft || keys.ShiftRight);
+  else if (c === 'KeyJ' && P.weapon === 1) tryFire(true);
+  else if (c === 'Numpad4' || c === 'Numpad6' || c === 'Numpad8' || c === 'Numpad2') {
+    // A tap gets one frame of look even if keyup arrives before the next update.
+    const turn = c === 'Numpad6' ? 1 : c === 'Numpad4' ? -1 : 0;
+    const pitch = c === 'Numpad8' ? 1 : c === 'Numpad2' ? -1 : 0;
+    if (P.deadT <= 0) {
+      if (turn) P.ang += turn * 1.8 / 60;
+      if (pitch) P.pitch = clamp(P.pitch + pitch * focalPx() * 1.1 / 60, -BH * 0.62, BH * 0.62);
+    }
+  }
+  else if (c === 'Numpad0') {
+    if (P.weapon === 2 && P.vkMode === 'SEMI' && P.fireT > 0) P.semiLock = true;
+    else if (!mouse.down && !P.semiLock) {
+      const shots = P.shots;
+      tryFire();
+      if (P.shots > shots && (!WEAPONS[P.weapon].auto || (P.weapon === 2 && P.vkMode === 'SEMI'))) P.semiLock = true;
+    }
+  }
   else if (c === 'KeyG') {
     // A normal throw waits for release so the player can aim first. During a reload,
     // keep the established immediate throw-and-cancel behavior; a swap still cannot throw.
@@ -194,6 +312,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => {
   keys[e.code] = false;
+  if (e.code === 'Numpad0' && !mouse.down) P.semiLock = false;
   if (e.code === 'KeyG' && grenadeAim) {
     grenadeAim = false;
     if (S.mode === 'play') throwGrenade();
@@ -358,12 +477,13 @@ function drawClimbCue(U) {
 function frameInner(ts) {
   const dt = Math.min(0.05, Math.max(0.001, (ts - last) / 1000 || 0.016));
   last = ts;
-  S.t += dt;
+  // A held aborted run is not a title-screen animation: preserve its camera, world, and clock.
+  if (!(S.mode === 'title' && S.continueAvailable)) S.t += dt;
   S.frames++; S.fpsT += dt;
   if (S.fpsT > 0.5) { S.fps = Math.round(S.frames / S.fpsT); S.frames = 0; S.fpsT = 0; }
   drawCalls = 0; reSolveBad = 0; gndOffMap = 0; gndWalkEdge = 0;
   if (S.mode === 'play') update(dt);
-  else if (S.mode === 'title') {
+  else if (S.mode === 'title' && !S.continueAvailable) {
     P.ang += dt * 0.09; P.bobPhase += dt * 1.2;
     P.pitch = Math.sin(S.t * 0.4) * BH * 0.04;
     for (const e of ENEMIES) e.anim += dt * 0.25;
@@ -386,5 +506,6 @@ addEventListener('resize', () => { resize(); });
 setDiff(1);
 genLevel(0);
 S.mode = 'title';
+updateContinueButton();
 banner('', 0);
 requestAnimationFrame(frame);

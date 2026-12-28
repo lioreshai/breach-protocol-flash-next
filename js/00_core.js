@@ -275,11 +275,11 @@ const S = {
   locked: false, exitOpen: false, shake: 0, flash: 0, muzzle: 0, flashCol: [255, 90, 40],
   err: '', audioBroken: false, dmgDir: 0, dmgDirT: 0,
   hitMark: 0, headMark: 0, banner: '', bannerT: 0, showMap: true, revealed: 0, returnMark: null,
-  sound: true, perf: false, runT: 0, gfx: 1
+  sound: true, perf: false, runT: 0, gfx: 1, continueAvailable: false, returnTrip: null
 };
 const P = {
   x: 2.5, y: 2.5, ang: 0, pitch: 0, vx: 0, vy: 0,
-  hp: 100, armor: 0, armorPolicy: 'AUTO', z: 0, vz: 0, air: false,     // z is the feet's ABSOLUTE altitude - floorAt(x, y) is what holds it up
+  hp: 100, armor: 0, armorPolicy: 'AUTO', bankedKit: false, z: 0, vz: 0, air: false,     // z is the feet's ABSOLUTE altitude - floorAt(x, y) is what holds it up
   // The eye's knee after a landing (#634): seconds since touchdown (-1 = none) and the downward
   // speed the fall handed it. Both are read by eyeGive() and settle back to no offset at all.
   // The feet's own vertical speed while a step down is FOLLOWED rather than fallen (STEP_FOLLOW_A,
