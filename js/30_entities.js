@@ -333,9 +333,11 @@ function tryMelee() {
     P.fireT = 0.3;
     return;
   }
-  if (!h.enemy && !deflected) return;
+  const barrel = h.info && h.info.barrel;
+  if (!h.enemy && !barrel && !deflected) return;
   P.fireT = 0.3;
   if (h.enemy) damageEnemy(h.enemy, 18, false, Math.cos(P.ang), Math.sin(P.ang));
+  else if (barrel) hurtBarrel(barrel, BARREL_HP);
 }
 function reload(partial = false) {
   const w = WEAPONS[P.weapon];
