@@ -284,6 +284,10 @@ const LEVELS = [
 let MAP = { w: 0, h: 0, cell: null, light: null, rooms: [] };
 let MW = 0, MH = 0;
 let LIGHTS = [], PROPS = [], PICKUPS = [], ENEMIES = [], PROJ = [], PARTS = [];
+/* The carried light is deliberately outside LIGHTS: it must not participate in generation,
+   lamp placement, glow rendering, or lamp dousing. It is added to the one existing light field
+   only while on, and the same kernel removes it when toggled off. */
+let playerFlashlight = null;
 /* decals are stored per cell so the wall/floor loops can skip cells with none */
 let DECALS = [], DECAL_GRID = [], DECAL_MASK = null;
 /* #400: wall-mounted decor, PART OF THE LEVEL the way PROPS are. It deliberately does not ride the
@@ -1183,6 +1187,7 @@ function inDousedPool(x, y) {
    nonlinear, and a late negative splat cannot restore the ambient baseline or preserve other lamps.
    Transient lights are re-splatted at their current contribution, after the static field is rebuilt. */
 function rebakeLightField() {
+  removeFlashlightLight();
   const authored = !!MAP.lightAuthored, transient = [];
   for (const a of [MAP.light, MAP.lw]) a.fill(0);
   for (const a of [MAP.lR, MAP.lG, MAP.lB]) a.fill(authored ? 0.6 : 0);
@@ -1196,6 +1201,7 @@ function rebakeLightField() {
     blurLight(); floorLampField();
   }
   for (const L of transient) splatLight(L, L.lit === undefined ? L.str : L.lit);
+  syncFlashlight();
   buildTint();
 }
 function douseLamp(p) {
@@ -2562,7 +2568,7 @@ function lightBand(L) {
 /* Adds one light's contribution to the lightmap; a negative amount takes it back out.
    Static lights are splatted once at generation, transient ones re-splat their delta
    each frame as they fade, which keeps add/remove exactly reversible. */
-function splatLight(L, amt) {
+function splatLight(L, amt, signedColor = false) {
   const lm = MAP.light, lr = MAP.lR, lg = MAP.lG, lb = MAP.lB, lw = MAP.lw, N = MAP.w, R = Math.ceil(L.r);
   const c = L.col || [255, 205, 150];
   /* A light that carries no z emits from the FLOOR of the cell it emits in: a muzzle flash,
@@ -2599,11 +2605,51 @@ function splatLight(L, amt) {
       const wv = Math.abs(lf - floorAt(x + 0.5, y + 0.5)) <= ZQ + 1e-9 ? 1 : 0;
       const w = Math.pow(1 - d / L.r, 1.6) * wv, i = y * N + x;
       lm[i] += amt * w;
-      const k = Math.abs(amt * w);
+      // Existing transient lamps retain their historical absolute color delta. The carried
+      // light opts into signed deltas so its removal also removes color and weight.
+      const k = signedColor ? amt * w : Math.abs(amt * w);
       lr[i] += c[0] / 255 * k; lg[i] += c[1] / 255 * k; lb[i] += c[2] / 255 * k; lw[i] += k;
     }
   MAP.tintDirty = true;
 }
+function removeFlashlightLight() {
+  const L = playerFlashlight;
+  if (!L) return false;
+  if (L.map === MAP && L.lit) splatLight(L, -L.lit, true);
+  playerFlashlight = null;
+  if (MAP) MAP.tintDirty = true;
+  return true;
+}
+function syncFlashlight() {
+  if (!MAP || !MAP.light) return false;
+  if (!P.flashlight) return removeFlashlightLight();
+  const band = floorAt(P.x, P.y);
+  let L = playerFlashlight;
+  if (!L || L.map !== MAP) {
+    // A replaced map owns a fresh field; never subtract into that new field.
+    L = playerFlashlight = { x: P.x, y: P.y, r: 6.5, str: 0.9,
+      col: [255, 238, 190], band, lit: 0, map: MAP };
+  }
+  let changed = false;
+  if (L.lit && (L.x !== P.x || L.y !== P.y || L.band !== band)) {
+    splatLight(L, -L.lit, true);
+    L.lit = 0;
+    changed = true;
+  }
+  if (!L.lit) {
+    L.x = P.x; L.y = P.y; L.band = band; L.lit = L.str;
+    splatLight(L, L.lit, true);
+    changed = true;
+  }
+  return changed;
+}
+function toggleFlashlight() {
+  P.flashlight = !P.flashlight;
+  syncFlashlight();
+  if (MAP.tintDirty) buildTint();
+  banner(P.flashlight ? 'FLASHLIGHT ON' : 'FLASHLIGHT OFF', 1.2);
+}
+
 /* one smoothing pass so per-cell light reads as a pool, not a chessboard.
    #206: the pass gains the band term the splat kernel has had since #203/#208 — a neighbour
    carries light only if its floor is within one quantum of the cell's own, the same predicate

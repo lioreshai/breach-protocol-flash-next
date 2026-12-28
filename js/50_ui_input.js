@@ -29,6 +29,8 @@ function setLoadout(i) {
 
 function resetRun() {
   clearLean();
+  P.flashlight = false;
+  removeFlashlightLight();
   S.returnMark = null;
   S.returnTrip = null;
   S.continueAvailable = false;
@@ -58,7 +60,11 @@ function copySectorMap(map) {
 }
 function copySectorGrid(grid) { return grid.map(row => row ? row.slice() : row); }
 function captureSectorState() {
-  return {
+  // A snapshot owns a clean field, not a second baked copy of the carried light.
+  const flashlight = P.flashlight;
+  removeFlashlightLight();
+  if (MAP.tintDirty) buildTint();
+  const snap = {
     level: S.level, map: copySectorMap(MAP), mw: MW, mh: MH,
     lights: LIGHTS.slice(), props: PROPS.slice(), pickups: PICKUPS.slice(),
     enemies: ENEMIES.slice(), proj: PROJ.slice(), parts: PARTS.slice(),
@@ -67,10 +73,16 @@ function captureSectorState() {
     exitX, exitY, explored: explored.slice(), bfsDist: bfsDist ? bfsDist.slice() : bfsDist,
     fog: FOGC.slice(), exitOpen: S.exitOpen, revealed: S.revealed,
     returnMark: S.returnMark ? { x: S.returnMark.x, y: S.returnMark.y } : null,
-    player: { x: P.x, y: P.y, ang: P.ang, pitch: P.pitch }
+    player: { x: P.x, y: P.y, ang: P.ang, pitch: P.pitch, flashlight }
   };
+  if (flashlight) {
+    syncFlashlight();
+    if (MAP.tintDirty) buildTint();
+  }
+  return snap;
 }
 function restoreSectorState(snap) {
+  removeFlashlightLight();
   MAP = copySectorMap(snap.map); MW = snap.mw; MH = snap.mh;
   LIGHTS = snap.lights.slice(); PROPS = snap.props.slice(); PICKUPS = snap.pickups.slice();
   ENEMIES = snap.enemies.slice(); PROJ = snap.proj.slice(); PARTS = snap.parts.slice();
@@ -82,14 +94,17 @@ function restoreSectorState(snap) {
   S.level = snap.level; S.exitOpen = snap.exitOpen; S.revealed = snap.revealed;
   S.returnMark = snap.returnMark ? { x: snap.returnMark.x, y: snap.returnMark.y } : null;
   P.x = snap.player.x; P.y = snap.player.y; P.ang = snap.player.ang; P.pitch = snap.player.pitch;
+  P.flashlight = snap.player.flashlight === true;
   P.z = floorAt(P.x, P.y); P.vx = P.vy = P.vz = 0; P.air = false;
   P.deadT = 0; P.reloadT = 0; P.reloadPartial = false; P.fireT = 0;
   P.swapT = 0; P.swapFrom = -1; P.meleeQueued = false; P.shoveQueued = false;
   P.landT = -1; P.landV = 0; P.dzV = 0; P.riseLag = 0; P.riseV = 0;
   clearLean(); S.dmgDirT = 0;
+  syncFlashlight();
   if (MAP.tintDirty) buildTint();
 }
 function startLevel(i, fresh) {
+  removeFlashlightLight();
   S.level = i;
   S.returnMark = null;
   S.returnTrip = null;
@@ -104,6 +119,8 @@ function startLevel(i, fresh) {
   P.z = floorAt(P.x, P.y); P.vz = 0; P.air = false;
   P.landT = -1; P.landV = 0; P.dzV = 0;         // and the eye's knee is resting, same reason (#634)
   P.riseLag = 0; P.riseV = 0;                   // the eye's climb is resting too (#765)
+  syncFlashlight();
+  if (MAP.tintDirty) buildTint();
   banner('SECTOR ' + (i + 1) + ' · ' + LEVELS[i].name, 3.4);
   if (enemiesLeft() === 0) openExit();
 }
@@ -190,6 +207,8 @@ function toMenu() {
   S.mode = 'title'; show('menu'); updateContinueButton();
   if (!canContinue) {
     S.returnTrip = null;
+    P.flashlight = false;
+    removeFlashlightLight();
     genLevel(0); S.exitOpen = false;
     PROJ.length = 0; PARTS.length = 0;
   }
@@ -305,6 +324,7 @@ addEventListener('keydown', e => {
   }
   else if (c === 'KeyM') S.showMap = !S.showMap;
   else if (c === 'KeyY') P.armorPolicy = P.armorPolicy === 'AUTO' ? 'PRESERVE' : 'AUTO';
+  else if (c === 'KeyL') toggleFlashlight();
   else if (c === 'KeyT') { S.sound = !S.sound; if (SND.musicGain) SND.musicGain.gain.value = S.sound ? 0.05 : 0; banner(S.sound ? 'AUDIO ON' : 'AUDIO MUTED', 1.2); }
   else if (c === 'F3') S.perf = !S.perf;
   else if (c === 'F4') { S.gfx = (S.gfx + 1) % QUAL.length; resize(); banner('QUALITY: ' + QUAL[S.gfx].name, 1.4); SND.ui(760); }
@@ -323,6 +343,7 @@ addEventListener('keyup', e => {
 function update(dt) {
   S.runT += dt;
   updatePlayer(dt);
+  syncFlashlight();
   updateEnemies(dt);
   updateProjectiles(dt);
   updateProps(dt);
