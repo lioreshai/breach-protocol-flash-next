@@ -6651,6 +6651,7 @@ function renderOverlay() {
   drawDamageDirs(U);
   drawGrain(q);
   drawHUD(U);
+  drawTargetStatus(U, cx, cy);
   if (S.showMap) drawMinimap(U);
   drawFeed(U);
   if (S.bannerT > 0) {
@@ -6688,6 +6689,33 @@ function drawCrosshair(U, cx, cy) {
       ctx.beginPath(); ctx.moveTo(cx + ax * s2 * 0.4, cy + ay * s2 * 0.4); ctx.lineTo(cx + ax * s2, cy + ay * s2); ctx.stroke();
     }
   }
+}
+/* Keep inspection on the original read-only ray query, independent of caller-side shot instrumentation. */
+const targetStatusHitscan = hitscan;
+/* ADS target inspection uses the same ray as the shot, so walls, props and band faces cannot
+   reveal a hostile through cover. It is a read-only query: aiming never changes damage or AI. */
+function targetedStatusEnemy() {
+  if (S.mode !== 'play' || P.deadT > 0 || !mouse.rdown || P.ads < 0.85) return null;
+  const hit = targetStatusHitscan(P.ang, pitchTan(), 46, 0);
+  const e = hit.enemy;
+  return e && e.state !== 'dead' && e.hp > 0 ? e : null;
+}
+function drawTargetStatus(U, cx, cy) {
+  const e = targetedStatusEnemy();
+  if (!e) return;
+  const hp = Math.max(0, Math.ceil(e.hp));
+  const max = Math.max(1, Math.ceil(e.maxhp || e.type.hp));
+  const x = cx, y = cy + 42 * U;
+  ctx.save();
+  ctx.fillStyle = 'rgba(4,8,14,.78)';
+  ctx.fillRect(x - 70 * U, y - 17 * U, 140 * U, 42 * U);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `700 ${14 * U}px ui-monospace,monospace`;
+  ctx.fillStyle = '#ffdcc0'; ctx.fillText(`${hp}/${max}`, x, y - 5 * U);
+  ctx.font = `700 ${10 * U}px ui-monospace,monospace`;
+  ctx.fillStyle = e.alert ? '#ff6a4a' : '#8fa6bf';
+  ctx.fillText(e.alert ? 'ALERT' : 'IDLE', x, y + 12 * U);
+  ctx.restore();
 }
 function drawDamageDirs(U) {
   if (!S.dmgDirT || S.dmgDirT <= 0) return;

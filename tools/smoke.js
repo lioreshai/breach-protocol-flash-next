@@ -4586,6 +4586,71 @@ const release = () => fire('mouseup', { button: 0 });
       thrown.gren === 3 && thrown.reloadT === 0 && !thrown.partial && thrown.mag === 5 && thrown.reserve === 20 && reloadState().mag === 5, JSON.stringify(thrown));
   }
 
+  // #1206: ADS target inspection is a read-only view of the hostile under the crosshair.
+  // Drive the real right-button handler, then read the text painted by the actual overlay.
+  {
+    const lane = vm.runInContext(`(()=>{
+      startGame(); S.locked=true; S.mode='play'; ENEMIES.length=0; PROPS.length=0; PROJ.length=0;
+      for (const k in keys) delete keys[k]; mouse.down=false; mouse.rdown=false;
+      for (const r of MAP.rooms) for (let ry=r.y+1;ry<r.y+r.h-1;ry++) for (let rx=r.x+1;rx<r.x+r.w-1;rx++) {
+        if (isSolid(rx+0.5,ry+0.5)) continue;
+        for (let k=0;k<24;k++) {
+          const a=k*Math.PI/12,dx=Math.cos(a),dy=Math.sin(a),ex=rx+0.5+dx*3,ey=ry+0.5+dy*3;
+          if (isSolid(ex,ey) || castRayDist(rx+0.5,ry+0.5,dx,dy,3.2).dist<3.2) continue;
+          if (floorAt(rx+0.5,ry+0.5)!==floorAt(ex,ey)) continue;
+          P.x=rx+0.5;P.y=ry+0.5;P.z=floorAt(P.x,P.y);P.vx=P.vy=P.vz=0;P.air=false;
+          P.ang=a;P.pitch=0;P.recoil=0;P.ads=0;P.crouch=0;P.deadT=0;P.hp=100;
+          const e=makeEnemy('grunt',ex,ey);e.hp=17;e.maxhp=34;e.alert=true;e.state='sleep';e.cd=999;
+          ENEMIES.push(e);return {x:P.x,y:P.y,ex:e.x,ey:e.y,a};
+        }
+      }
+      return null;
+    })()`, ctxVm);
+    expect('ADS status setup found a same-band clear lane (#1206)', !!lane, JSON.stringify(lane));
+    if (lane) {
+      const draw = () => {
+        capturedText.length=0; captureText=true;
+        step('ADS status HUD render', 'renderWorld(); renderOverlay()');
+        captureText=false;
+        return capturedText.slice();
+      };
+      const inspectionState = () => vm.runInContext(`({
+        mag:P.mag.slice(),reserve:P.reserve.slice(),shots:P.shots,hits:P.hits,kills:P.kills,dmg:P.dmg,
+        enemy:ENEMIES[0] ? {hp:ENEMIES[0].hp,maxhp:ENEMIES[0].maxhp,alert:ENEMIES[0].alert,
+          state:ENEMIES[0].state,cd:ENEMIES[0].cd,atkT:ENEMIES[0].atkT,x:ENEMIES[0].x,y:ENEMIES[0].y,
+          vx:ENEMIES[0].vx,vy:ENEMIES[0].vy,svx:ENEMIES[0].svx,svy:ENEMIES[0].svy,
+          search:ENEMIES[0].search,loseT:ENEMIES[0].loseT} : null
+      })`, ctxVm);
+      const beforeInspection = inspectionState();
+      const hip = draw();
+      fire('mousedown', {button:2});
+      for (let i=0;i<60;i++) vm.runInContext('updatePlayer(1/60)', ctxVm);
+      const aimed = draw();
+      const aimedInspection = inspectionState();
+      const aimedState = vm.runInContext('({ads:P.ads,rdown:mouse.rdown,hp:ENEMIES[0].hp,maxhp:ENEMIES[0].maxhp,alert:ENEMIES[0].alert})', ctxVm);
+      expect('hip does not draw targeted hostile status (#1206)',
+        !hip.includes('17/34') && !hip.includes('ALERT'), JSON.stringify(hip));
+      expect('aimed ADS draws current/max HP and alert state (#1206)',
+        aimedState.ads >= 0.85 && aimedState.rdown && aimed.includes('17/34') && aimed.includes('ALERT'), JSON.stringify({aimedState,aimed}));
+      expect('ADS inspection leaves ammo, shot counters, and hostile AI state unchanged (#1206)',
+        JSON.stringify(aimedInspection) === JSON.stringify(beforeInspection), JSON.stringify({beforeInspection,aimedInspection}));
+      vm.runInContext('ENEMIES[0].hp=34;ENEMIES[0].maxhp=34;ENEMIES[0].alert=false;', ctxVm);
+      const healthy = draw();
+      expect('target status updates HP and non-alert state (#1206)',
+        healthy.includes('34/34') && healthy.includes('IDLE') && !healthy.includes('17/34'), JSON.stringify(healthy));
+      vm.runInContext('P.ang+=Math.PI/2;', ctxVm);
+      const offTarget = draw();
+      expect('target status clears when crosshair leaves hostile (#1206)',
+        !offTarget.includes('34/34') && !offTarget.includes('IDLE'), JSON.stringify(offTarget));
+      vm.runInContext(`P.ang=${lane.a};PROPS.push({tex:PROP.crate,x:(P.x+ENEMIES[0].x)/2,y:(P.y+ENEMIES[0].y)/2,
+        scale:CRATE_SCALE,z:floorAt((P.x+ENEMIES[0].x)/2,(P.y+ENEMIES[0].y)/2),kind:'crate',yaw:0});`, ctxVm);
+      const covered = draw();
+      expect('target status clears when cover blocks line of sight (#1206)',
+        !covered.includes('34/34') && !covered.includes('IDLE'), JSON.stringify(covered));
+      fire('mouseup', {button:2});
+    }
+  }
+
   /* #1203: one real-key return trip, with the sector snapshots and live supplies kept separate. */
   {
     const sector = () => vm.runInContext(`(()=>{const h=a=>{let x=2166136261;for(let i=0;i<a.length;i++)x=Math.imul(x^(a[i]|0),16777619);return x>>>0};
