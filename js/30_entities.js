@@ -329,6 +329,10 @@ function tryMelee() {
     deflected = true;
   }
   const h = hitscan(P.ang, 0, 1.35, 0);
+  if (!deflected && h.info && h.info.prop && h.info.prop.kind === 'lamp' && douseLamp(h.info.prop)) {
+    P.fireT = 0.3;
+    return;
+  }
   if (!h.enemy && !deflected) return;
   P.fireT = 0.3;
   if (h.enemy) damageEnemy(h.enemy, 18, false, Math.cos(P.ang), Math.sin(P.ang));
