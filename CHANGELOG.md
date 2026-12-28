@@ -1,5 +1,22 @@
 # Changelog
 
+## [v1.4.61] - 2026-12-28
+
+### Added
+
+- **Choose a loadout before deployment** (#1198, PR #1201). The title menu offers **All weapons**, **Breach** (M9 + M870), or **Precision** (M9 + VK-36). The carried pair is reflected in number keys, the wheel, and the HUD; starting ammunition is unchanged.
+- **Toggle a player flashlight with L** (#1211, PR #1212). The carried light makes dark routes readable without spending ammunition, but it can make the player easier for hostiles to detect in a doused pool. Press **L** again to restore the dark behavior.
+- **Douse lamps quietly with melee** (#1214, PR #1216). Press **F** within melee reach of a lamp to remove its light through the normal hitscan path, without ammunition, a shot count, or a gunfire alert. The lamp post remains solid and pistol behavior is unchanged.
+- **Trade portal ammunition for a grenade** (#1215, PR #1217). At an open sector portal, press **U** to convert 12 reserve rounds of the equipped weapon into one grenade. The current sector, health, armor, banked kit, magazines, and other weapon reserves stay unchanged; insufficient ammunition and a full pouch are refused with feedback.
+- **Detonate a barrel with melee** (#1218, PR #1219). Press **F** at close range to trigger a barrel without spending ammunition or counting a shot. The existing blast can damage hostiles and the player; gunfire remains the ranged alternative.
+- **Shove a hostile to make space** (#1220, PR #1221). Press **X** alone beside a living hostile directly ahead to use the existing reach, stagger, and knockback without reducing its HP or spending ammunition. **X+W** remains the crate shove, while **F** remains the damaging melee and orb-deflection action.
+- **Inspect hostile status while aiming** (#1206, PR #1222). With ADS held and the crosshair on a living hostile in clear line of sight, the HUD shows current/max HP and **ALERT** or **IDLE**. The readout clears when the target leaves the crosshair or cover blocks sight; hip HUD and the minimap are unchanged.
+
+### Still open
+
+- **Loadout remains a pre-deployment choice** (#1198). There are no mid-run loadout changes, weapon pickups, or transfers between the selected pair.
+- **The flashlight is a visibility tradeoff, not free stealth** (#1211). Turning it on can reveal the player to hostiles; turning it off does not add cover or make other lights disappear.
+
 ## [v1.4.60] - 2026-12-27
 
 ### Added
