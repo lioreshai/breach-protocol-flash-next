@@ -3603,7 +3603,7 @@ const release = () => fire('mouseup', { button: 0 });
   /* #1198: the title choice limits the weapons available to the run, not their ammunition. */
   {
     const loadoutState = () => vm.runInContext(`({loadout:S.loadout,carried:P.carried.slice(),weapon:P.weapon,
-      mag:P.mag.slice(),reserve:P.reserve.slice(),swapT:P.swapT})`, ctxVm);
+      mag:P.mag.slice(),reserve:P.reserve.slice(),swapT:P.swapT,reloadT:P.reloadT,reloadPartial:P.reloadPartial})`, ctxVm);
     const deploy = id => {
       vm.runInContext('toMenu()', ctxVm);
       el(id).onclick();
@@ -3677,6 +3677,54 @@ const release = () => fire('mouseup', { button: 0 });
         allWheelSecond.weapon === 1 && allWheelThird.weapon === 2 && allWheelWrap.weapon === 0 &&
         allWheelBack.weapon === 2 && allSlots.length === 3,
         JSON.stringify({allInitial,allSecond,allThird,allFirst,allWheelSecond,allWheelThird,allWheelWrap,allWheelBack,allSlots}));
+
+      deploy('l1');
+      vm.runInContext(`P.weapon=0; P.mag=[3,6,34]; P.reserve=[150,66,280];
+        P.reloadT=0; P.reloadPartial=false; P.swapT=0; P.swapFrom=-1; P.fireT=0;
+        for (const k in keys) delete keys[k]; mouse.down=false; mouse.rdown=false;`, ctxVm);
+      const shiftReload = () => {
+        fire('keydown', {code:'ShiftLeft', shiftKey:true, preventDefault:noop, repeat:false});
+        fire('keydown', {code:'KeyR', shiftKey:true, preventDefault:noop, repeat:false});
+        fire('keyup', {code:'KeyR', shiftKey:true, preventDefault:noop});
+        fire('keyup', {code:'ShiftLeft', shiftKey:false, preventDefault:noop});
+      };
+      shiftReload();
+      const reloadStarted = loadoutState();
+      frames(60);
+      const reloaded = loadoutState();
+      shiftReload();
+      frames(10);
+      const reloadRestarted = loadoutState();
+      press('Digit2');
+      const switched = loadoutState();
+      press('Digit3');
+      const blocked = loadoutState();
+      settleSwap();
+      wheel(1);
+      settleSwap();
+      const wheelForward = loadoutState();
+      wheel(-1);
+      settleSwap();
+      const wheelBack = loadoutState();
+      vm.runInContext(`P.weapon=1; P.swapT=0; P.swapFrom=-1; P.mag[1]=1; P.reserve[1]=66;
+        P.reloadT=0; P.reloadPartial=false; P.fireT=0;`, ctxVm);
+      press('KeyR');
+      const cancelStarted = loadoutState();
+      press('KeyR');
+      const cancelled = loadoutState();
+      expect('Breach Shift+R partially reloads and switching cancels it without losing carried-only input (#1198)',
+        reloadStarted.reloadT > 0 && reloadStarted.reloadPartial &&
+        reloaded.reloadT === 0 && !reloaded.reloadPartial && reloaded.mag[0] === 7 && reloaded.reserve[0] === 146 &&
+        reloadRestarted.reloadT > 0 && reloadRestarted.reloadPartial &&
+        switched.weapon === 1 && switched.reloadT === 0 && !switched.reloadPartial && switched.swapT > 0 &&
+        switched.mag[0] === 7 && switched.reserve[0] === 146 &&
+        blocked.weapon === 1 && blocked.swapT === switched.swapT &&
+        wheelForward.weapon === 0 && wheelBack.weapon === 1,
+        JSON.stringify({reloadStarted,reloaded,reloadRestarted,switched,blocked,wheelForward,wheelBack}));
+      expect('Breach R cancellation leaves the M870 magazine and reserve unchanged (#1198)',
+        cancelStarted.reloadT > 0 && cancelled.reloadT === 0 && !cancelled.reloadPartial &&
+        cancelled.mag[1] === 1 && cancelled.reserve[1] === 66,
+        JSON.stringify({cancelStarted,cancelled}));
     } catch (e) {
       expect('loadout regression setup (#1198)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
     } finally {
