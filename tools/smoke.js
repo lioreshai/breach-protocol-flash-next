@@ -4583,6 +4583,75 @@ const release = () => fire('mouseup', { button: 0 });
     }
   }
 
+  /* #1218: melee is a close-range alternative to spending a round on a barrel.
+     Reset the same flat encounter for each real-input arm, including the normal-HP
+     barrel, a hostile in the existing blast, and the player inside self-damage range. */
+  {
+    const random = sandbox.Math.random;
+    let seed = 0x1218;
+    sandbox.Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+    const setup = action => vm.runInContext(`(() => {
+      startLevel(0, true); S.mode = 'play'; S.locked = true; S.diff = 1; S.exitOpen = false;
+      Math.random = () => 0.5;
+      const x0 = 2, y0 = 2, SZ = 10;
+      for (let y = y0 - 1; y <= y0 + SZ; y++) for (let x = x0 - 1; x <= x0 + SZ; x++) {
+        const i = y * MW + x, edge = x === x0 - 1 || x === x0 + SZ || y === y0 - 1 || y === y0 + SZ;
+        MAP.cell[i] = edge ? 1 : 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+      }
+      linkBoundaries();
+      ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0;
+      DECALS.length = 0; LIGHTS.length = 0;
+      for (const k in keys) delete keys[k]; mouse.down = mouse.rdown = false; mouse.dx = mouse.dy = 0;
+      P.x = x0 + 2.5; P.y = y0 + 5.5; P.z = 0; P.air = false; P.vx = P.vy = P.vz = 0;
+      P.hp = 100; P.armor = 0; P.deadT = 0; P.crouch = 0; P.lean = 0; P.ang = 0; P.pitch = 0;
+      P.recoil = 0; P.kick = 0; P.ads = 0; P.fireT = 0; P.reloadT = 0; P.swapT = 0; P.semiLock = false; P.weapon = 0;
+      P.mag = [12, 6, 34]; P.reserve = [150, 66, 280]; P.shots = 0; P.hits = 0; P.kills = 0; P.dmg = 0;
+      const barrel = { tex: PROP.barrel, x: P.x + (${action === 'far' ? '1.8' : '0.8'}), y: P.y,
+        scale: 0.86, z: 0, kind: 'barrel', hp: BARREL_HP, dead: false, yaw: 0 };
+      PROPS.push(barrel); window.__meleeBarrel = barrel;
+      const e = makeEnemy('grunt', barrel.x + 0.8, P.y);
+      e.hp = e.maxhp = 34; e.state = 'sleep'; e.alert = false; e.cd = 999; e.atkT = 0;
+      e.type = Object.assign({}, e.type, { sight: 0, spd: 0, reach: 0, proj: 0 });
+      e.vx = e.vy = e.svx = e.svy = 0; e.air = false; ENEMIES.push(e); window.__meleeEnemy = e;
+      return { normalHp: BARREL_HP };
+    })()`, ctxVm);
+    const read = () => vm.runInContext(`({ barrelDead: __meleeBarrel.dead, barrelHp: __meleeBarrel.hp,
+      enemyHp: __meleeEnemy.hp, enemyState: __meleeEnemy.state, playerHp: P.hp,
+      mag: P.mag[0], reserve: P.reserve[0], shots: P.shots })`, ctxVm);
+    const arm = action => {
+      const seat = setup(action), initial = read();
+      if (action === 'pistol') {
+        press('Numpad0'); frames(12); press('Numpad0'); frames(30);
+      } else {
+        press('KeyF'); frames(30);
+      }
+      return { seat, initial, final: read() };
+    };
+    let arms;
+    try {
+      arms = { melee: arm('melee'), pistol: arm('pistol'), far: arm('far') };
+    } catch (e) {
+      expect('melee barrel regression setup (#1218)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      sandbox.Math.random = random;
+      vm.runInContext('delete window.__meleeBarrel; delete window.__meleeEnemy', ctxVm);
+    }
+    if (arms) {
+      const m = arms.melee, p = arms.pistol, f = arms.far;
+      expect('melee barrel regression setup (#1218)', m.seat.normalHp === 26 && p.seat.normalHp === 26 && f.seat.normalHp === 26,
+        JSON.stringify({ melee: m.seat, pistol: p.seat, far: f.seat }));
+      expect('real F detonates a reachable normal-HP barrel without spending ammunition (#1218)',
+        m.initial.barrelHp === 26 && m.final.barrelDead && m.final.enemyHp < 34 && m.final.playerHp < 100 &&
+        m.final.mag === 12 && m.final.reserve === 150 && m.final.shots === 0, JSON.stringify(m));
+      expect('pistol control spends rounds and produces the same barrel blast (#1218)',
+        p.initial.barrelHp === 26 && p.final.barrelDead && p.final.shots === 2 && p.final.mag === 10 && p.final.reserve === 150 &&
+        p.final.enemyHp === m.final.enemyHp && p.final.playerHp === m.final.playerHp, JSON.stringify(p));
+      expect('real F leaves a barrel beyond melee reach unchanged (#1218)',
+        f.initial.barrelHp === 26 && !f.final.barrelDead && f.final.barrelHp === 26 && f.final.enemyHp === 34 &&
+        f.final.playerHp === 100 && f.final.mag === 12 && f.final.reserve === 150 && f.final.shots === 0, JSON.stringify(f));
+    }
+  }
+
   if (RASTER_SUMMARY) console.log(RASTER_SUMMARY);
   console.log(`${failed} assertion(s) failed`);
   console.log(process.exitCode ? 'SMOKE FAILED' : 'SMOKE PASSED');
