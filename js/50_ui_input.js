@@ -150,6 +150,24 @@ function nextLevel(bankRecovery = false) {
   S.returnTrip = { previous, next: null, phase: 'next', fromLevel, toLevel: S.level, arrivalX: P.x, arrivalY: P.y };
   SND.portal(); S.flash = 0.6; S.flashCol = [140, 230, 255];
 }
+function convertPortalAmmo() {
+  if (!atExitPortal()) {
+    killfeed('OPEN PORTAL REQUIRED · AMMO TRADE', '#ffb04a');
+    return;
+  }
+  const cost = 12, weapon = P.weapon;
+  if (P.reserve[weapon] < cost) {
+    killfeed('INSUFFICIENT AMMO · NEED ' + cost + ' ' + WEAPONS[weapon].name + ' RESERVE ROUNDS', '#ffb04a');
+    return;
+  }
+  if (P.gren >= GREN_CAP) {
+    killfeed('GRENADE POUCH FULL · MAX ' + GREN_CAP, '#ffb04a');
+    return;
+  }
+  P.reserve[weapon] -= cost;
+  P.gren++;
+  killfeed('-' + cost + ' ' + WEAPONS[weapon].name + ' AMMO · +1 GRENADE', '#c8e05a');
+}
 function returnToPreviousSector() {
   const trip = S.returnTrip;
   if (!atReturnArrival()) return;
@@ -276,6 +294,7 @@ addEventListener('keydown', e => {
   if (c === 'KeyP' && atReturnArrival()) { returnToPreviousSector(); return; }
   if (c === 'Enter' && atExitPortal()) { nextLevel(); return; }
   if (c === 'KeyN' && atExitPortal()) { nextLevel(true); return; }
+  if (c === 'KeyU') { convertPortalAmmo(); return; }
   if (c === 'KeyN' && P.bankedKit) {
     const before = P.hp;
     P.hp = Math.min(100, P.hp + 15);

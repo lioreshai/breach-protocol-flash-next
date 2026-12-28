@@ -4422,6 +4422,57 @@ const release = () => fire('mouseup', { button: 0 });
     vm.runInContext('P.bankedKit=true; startGame();', ctxVm);
     const fresh = portalState();
     expect('a new run starts without a banked field kit (#1191)', fresh.level === 0 && fresh.hp === 100 && fresh.banked === false, JSON.stringify(fresh));
+
+    // #1215: U is a separate portal choice. Spend only the equipped weapon's reserve,
+    // and leave the established Enter/N recovery choices untouched.
+    const armTradePortal = (reserve, gren, banked) => {
+      armPortal();
+      vm.runInContext(`P.weapon=0; P.reserve=[${reserve},20,30]; P.gren=${gren}; P.bankedKit=${banked};
+        ENEMIES.length=0; S.exitOpen=true; S.returnTrip=null; feed.length=0;`, ctxVm);
+    };
+    const tradeResources = () => vm.runInContext(`({level:S.level,hp:P.hp,armor:P.armor,reserve:P.reserve.slice(),gren:P.gren,
+      banked:P.bankedKit,weapon:P.weapon,mag:P.mag.slice()})`, ctxVm);
+    const tradeFeed = () => vm.runInContext('feed.map(f => f.text)', ctxVm);
+    armTradePortal(30, 3, true);
+    press('KeyU');
+    const traded = tradeResources();
+    const tradedFeed = tradeFeed();
+    const tradedHud = hudText();
+    expect('portal U spends 12 equipped reserve rounds for one grenade without advancing (#1215)',
+      traded.level === 0 && traded.hp === 50 && traded.armor === 20 && traded.banked === true &&
+      traded.weapon === 0 && traded.reserve.join(',') === '18,20,30' && traded.gren === 4 &&
+      traded.mag.join(',') === '12,6,34', JSON.stringify(traded));
+    expect('portal U reports its ammo cost and grenade gain in the rendered feed (#1215)',
+      tradedFeed.some(t => t.includes('12') && t.includes('+1 GRENADE')) &&
+      tradedHud.some(t => t.includes('12') && t.includes('+1 GRENADE')), JSON.stringify({tradedFeed, tradedHud}));
+    armTradePortal(30, 3, false); press('Enter');
+    const tradeEntered = tradeResources();
+    expect('portal Enter still recovers without an ammo or grenade conversion (#1215)',
+      tradeEntered.level === 1 && tradeEntered.hp === 65 && tradeEntered.armor === 20 &&
+      tradeEntered.reserve.join(',') === '30,20,30' && tradeEntered.gren === 3 && tradeEntered.banked === false,
+      JSON.stringify(tradeEntered));
+    armTradePortal(30, 3, false); press('KeyN');
+    const tradeBanked = tradeResources();
+    expect('portal N still banks recovery without an ammo or grenade conversion (#1215)',
+      tradeBanked.level === 1 && tradeBanked.hp === 50 && tradeBanked.armor === 20 &&
+      tradeBanked.reserve.join(',') === '30,20,30' && tradeBanked.gren === 3 && tradeBanked.banked === true,
+      JSON.stringify(tradeBanked));
+    armTradePortal(11, 3, false);
+    const insufficientBefore = tradeResources();
+    press('KeyU');
+    const insufficientAfter = tradeResources();
+    const insufficientFeed = tradeFeed();
+    expect('portal U refuses insufficient equipped reserve without changing resources (#1215)',
+      JSON.stringify(insufficientBefore) === JSON.stringify(insufficientAfter) &&
+      insufficientFeed.some(t => t.includes('INSUFFICIENT AMMO') && t.includes('12')), JSON.stringify({insufficientAfter, insufficientFeed}));
+    armTradePortal(30, 6, false);
+    const fullBefore = tradeResources();
+    press('KeyU');
+    const fullAfter = tradeResources();
+    const fullFeed = tradeFeed();
+    expect('portal U refuses a full grenade pouch without changing resources (#1215)',
+      JSON.stringify(fullBefore) === JSON.stringify(fullAfter) &&
+      fullFeed.some(t => t.includes('GRENADE POUCH FULL')), JSON.stringify({fullAfter, fullFeed}));
   }
 
   /* #1199: abort is a choice to hold an in-memory run, not a fresh deal. Drive the real
