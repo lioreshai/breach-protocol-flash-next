@@ -3512,6 +3512,111 @@ const release = () => fire('mouseup', { button: 0 });
     } else expect('crate-shove regression produced a result (#1157)', false, 'no result');
   }
 
+  /* #1220: X alone buys space without dealing damage or spending ammunition. Keep F and X+W
+     as separate actions in the same deterministic, real-input encounter. */
+  {
+    sandbox.__hostileShoveKey = (code, down) => fire(down ? 'keydown' : 'keyup',
+      { code, preventDefault: noop, repeat: false });
+    const random = sandbox.Math.random;
+    let encounter;
+    try {
+      encounter = vm.runInContext(`(() => {
+        const R0 = Math.random;
+        const setup = action => {
+          let seed = 0x1220;
+          Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+          startLevel(0, true); S.mode = 'play'; S.locked = false; S.diff = 1; S.exitOpen = false;
+          Math.random = () => 0.5;
+          const x0 = 2, y0 = 2, SZ = 12;
+          for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++) {
+            const i = y * MW + x;
+            MAP.cell[i] = 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+          }
+          linkBoundaries();
+          const reach = bfsReach(MAP.cell, MAP.fz, MW, (y0 + 2) * MW + x0 + 2, MAP.vb, MAP.feat);
+          for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++)
+            if (reach[y * MW + x] < 0) { Math.random = R0; return { skip: 'unreachable hostile-shove lane' }; }
+          ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0;
+          for (const k in keys) delete keys[k];
+          mouse.down = false; mouse.rdown = false; mouse.dx = mouse.dy = 0;
+          P.x = x0 + 2.5; P.y = y0 + 2.5; P.z = floorAt(P.x, P.y); P.air = false; P.vz = 0;
+          P.vx = P.vy = 0; P.hp = 100; P.armor = 0; P.deadT = 0; P.crouch = 0; P.lean = 0;
+          P.ang = 0; P.pitch = 0; P.recoil = 0; P.kick = 0; P.ads = 0;
+          P.fireT = 0; P.reloadT = 0; P.swapT = 0; P.semiLock = false; P.weapon = 0;
+          P.mag = [12, 6, 34]; P.reserve = [150, 66, 280]; P.shots = 0; P.hits = 0; P.dmg = 0;
+          P.shoveQueued = false; P.meleeQueued = false;
+          const away = action === 'range' || action === 'crate';
+          const e = makeEnemy('grunt', P.x + (action === 'range' ? 2 : away ? -0.8 : 0.8), P.y);
+          e.hp = e.maxhp = 34; e.state = away ? 'sleep' : 'chase'; e.alert = !away;
+          e.cd = 999; e.atkT = 0; e.atkMode = 'melee'; e.lx = P.x; e.ly = P.y; e.loseT = 9;
+          e.vx = e.vy = e.svx = e.svy = 0; e.air = false;
+          if (away) e.type = Object.assign({}, e.type, { spd: 0, reach: 0, proj: 0 });
+          ENEMIES.push(e); window.__hostileShoveEnemy = e;
+          if (action === 'crate') PROPS.push({ tex: PROP.crate, x: x0 + 3.5, y: y0 + 2.5,
+            scale: CRATE_SCALE, z: floorAt(x0 + 3.5, y0 + 2.5), kind: 'crate', yaw: 0 });
+          if (action === 'melee') PROJ.push({ kind: 'orb', x: P.x - 1, y: P.y, z: P.z + 0.6,
+            vx: 8.6, vy: 0, vz: 0, t: 4.5, tex: PROP.orb[0], scale: 0.42, dmg: 9 });
+          return null;
+        };
+        const snap = () => {
+          const e = window.__hostileShoveEnemy, crate = PROPS.find(p => p.kind === 'crate');
+          return { enemy: { x: e.x, y: e.y, hp: e.hp, stagger: e.stagger },
+            playerHp: P.hp, mag: P.mag.slice(), reserve: P.reserve.slice(), shots: P.shots,
+            hits: P.hits, damage: P.dmg, crate: crate ? [crate.x, crate.y] : null,
+            orbs: PROJ.filter(p => p.kind === 'orb').map(p => ({ x: p.x, y: p.y, vx: p.vx, vy: p.vy,
+              deflected: !!p.deflected })) };
+        };
+        const arm = action => {
+          const skip = setup(action); if (skip) return skip;
+          const before = snap();
+          if (action === 'crate') window.__hostileShoveKey('KeyW', true);
+          if (action !== 'melee') {
+            window.__hostileShoveKey('KeyX', true); window.__hostileShoveKey('KeyX', false);
+          } else {
+            window.__hostileShoveKey('KeyF', true); window.__hostileShoveKey('KeyF', false);
+          }
+          update(1 / 60);
+          const immediate = snap();
+          if (action === 'shove') for (let f = 0; f < 8; f++) update(1 / 60);
+          const after = snap();
+          if (action === 'crate') window.__hostileShoveKey('KeyW', false);
+          for (const k in keys) delete keys[k];
+          Math.random = R0;
+          return { action, before, immediate, after };
+        };
+        const out = { shove: arm('shove'), melee: arm('melee'), crate: arm('crate'), range: arm('range') };
+        Math.random = R0; delete window.__hostileShoveEnemy;
+        return out;
+      })()`, ctxVm);
+    } catch (e) {
+      expect('hostile-shove regression setup (#1220)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      sandbox.Math.random = random;
+      delete sandbox.__hostileShoveKey;
+      vm.runInContext('delete window.__hostileShoveEnemy', ctxVm);
+    }
+    if (encounter) {
+      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+      const sameAmmo = a => same(a.before.mag, a.after.mag) && same(a.before.reserve, a.after.reserve) &&
+        a.before.shots === a.after.shots;
+      const s = encounter.shove, f = encounter.melee, c = encounter.crate, r = encounter.range;
+      expect('X alone shoves a nearby hostile away without damage, ammunition, shots or player HP (#1220)',
+        !!(s && !s.skip && s.after.enemy.x > s.before.enemy.x + 0.05 && s.after.enemy.stagger > 0 &&
+          s.after.enemy.hp === 34 && s.after.playerHp === 100 && sameAmmo(s) && s.after.damage === 0 &&
+          s.after.hits === 0), JSON.stringify(encounter.shove));
+      expect('F still damages and deflects without spending ammunition (#1220)',
+        !!(f && !f.skip && f.after.enemy.hp === 16 && f.after.damage === 18 && f.after.playerHp === 100 &&
+          sameAmmo(f) && f.after.orbs.length === 1 && f.after.orbs[0].deflected && f.after.orbs[0].vx < 0),
+        JSON.stringify(encounter.melee));
+      expect('X+W still moves only the crate and does not shove a hostile (#1220)',
+        !!(c && !c.skip && c.after.crate[0] === c.before.crate[0] + 1 && c.after.crate[1] === c.before.crate[1] &&
+          c.after.enemy.stagger === 0 && c.after.enemy.hp === 34 && sameAmmo(c)), JSON.stringify(encounter.crate));
+      expect('X leaves a hostile beyond melee reach unchanged (#1220)',
+        !!(r && !r.skip && r.after.enemy.x === r.before.enemy.x && r.after.enemy.y === r.before.enemy.y &&
+          r.after.enemy.stagger === 0 && r.after.enemy.hp === 34 && sameAmmo(r)), JSON.stringify(encounter.range));
+    } else expect('hostile-shove regression produced a result (#1220)', false, 'no result');
+  }
+
   /* #1159: grounded Z/V lean moves the eye and shot origin, never the body. This is deliberately
      a crate fixture: the centered +x ray hits it, while either leaned ray clears its footprint. */
   {

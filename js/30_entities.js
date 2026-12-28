@@ -749,6 +749,17 @@ function atReturnArrival() {
     dist2(P.x, P.y, trip.arrivalX, trip.arrivalY) < 0.55);
 }
 
+/* X without forward is a non-damaging close-range shove. Use the melee hit solver's reach
+   and the established stagger impulse, but leave HP, ammunition and attack state alone. */
+function shoveHostile() {
+  const h = hitscan(P.ang, 0, 1.35, 0);
+  if (!h.enemy) return false;
+  const e = h.enemy;
+  e.stagger = 0.26;
+  e.stgx = Math.cos(P.ang) * 2.2;
+  e.stgy = Math.sin(P.ang) * 2.2;
+  return true;
+}
 /* X is a one-shot action, consumed by the next simulation frame. A crate must be in the
    adjacent cell the player is facing; its destination must be open terrain on the same band
    and clear of every other live prop. No terrain or random stream is touched. */
@@ -819,7 +830,10 @@ function updatePlayer(dt) {
   let shoveFrame = false;
   if (P.shoveQueued) {
     P.shoveQueued = false;
-    if (!dead && (keys['KeyW'] || keys['ArrowUp'])) shoveFrame = shoveCrate();
+    if (!dead) {
+      if (keys['KeyW'] || keys['ArrowUp']) shoveFrame = shoveCrate();
+      else shoveFrame = shoveHostile();
+    }
   }
   if (dead) { P.vx *= 0.9; P.vy *= 0.9; }
   else {
