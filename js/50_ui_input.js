@@ -188,6 +188,24 @@ function convertPortalHealthAmmo() {
   P.reserve[weapon] += amount;
   killfeed('-' + cost + ' HP · +' + amount + ' ' + WEAPONS[weapon].name + ' AMMO', '#7ee08a');
 }
+function convertPortalGrenadeAmmo() {
+  if (!atExitPortal()) {
+    killfeed('OPEN PORTAL REQUIRED · GRENADE FOR AMMO', '#ffb04a');
+    return;
+  }
+  const amount = 6, weapon = P.weapon;
+  if (P.gren < 1) {
+    killfeed('NO GRENADES · NEED 1 GRENADE FOR AMMO', '#ffb04a');
+    return;
+  }
+  if (P.reserve[weapon] + amount > WEAPONS[weapon].cap) {
+    killfeed('RESERVE FULL · NEED ROOM FOR ' + amount + ' ' + WEAPONS[weapon].name + ' ROUNDS', '#ffb04a');
+    return;
+  }
+  P.gren--;
+  P.reserve[weapon] += amount;
+  killfeed('-1 GRENADE · +' + amount + ' ' + WEAPONS[weapon].name + ' AMMO', '#c8e05a');
+}
 function returnToPreviousSector() {
   const trip = S.returnTrip;
   if (!atReturnArrival()) return;
@@ -431,6 +449,7 @@ addEventListener('keydown', e => {
   if (c === 'KeyN' && atExitPortal()) { nextLevel(true); return; }
   if (c === 'KeyU') { convertPortalAmmo(); return; }
   if (c === 'KeyI') { convertPortalHealthAmmo(); return; }
+  if (c === 'KeyO') { convertPortalGrenadeAmmo(); return; }
   if (c === 'KeyN' && P.bankedKit) {
     const before = P.hp;
     P.hp = Math.min(100, P.hp + 15);
