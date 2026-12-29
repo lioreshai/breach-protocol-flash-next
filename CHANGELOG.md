@@ -1,5 +1,23 @@
 # Changelog
 
+## [v1.4.62] - 2026-12-29
+
+### Added
+
+- **Play with basic touch controls** (#1229, PR #1232). On touch screens, use the on-screen joystick to move, drag to look, and the **AIM**, **FIRE**, and **USE** buttons to aim, fire, and interact. Keyboard and mouse controls remain available; not every desktop action has a touch equivalent yet.
+- **Trade health for ammunition at an open portal** (#1228, PR #1231). Press **I** to spend 15 HP for 12 reserve rounds of the equipped weapon. Lethal-HP trades and trades that would exceed the reserve cap are refused.
+- **Trade a grenade for ammunition at an open portal** (#1234, PR #1235). Press **O** to spend one grenade for six reserve rounds of the equipped weapon. Missing grenades and insufficient reserve capacity are refused without changing the other resources.
+- **Douse lamps with a grenade blast** (#1226, PR #1227). A grenade can extinguish lamps within its blast band and radius, creating a darker route while retaining the blast's damage and distraction of nearby hostiles.
+
+### Changed
+
+- **Make hostile wind-ups easier to read at combat range** (#1164, PR #1224). Hostiles raise and spread their arms and lift their weapons earlier in the existing attack animation. Combat timing and damage are unchanged.
+
+### Still open
+
+- **Touch support is a basic control flow** (#1229). Movement, look, aiming, firing, and interaction are covered; the complete desktop control scheme still requires a keyboard and mouse.
+- **Grenade lamp dousing keeps the blast risk** (#1226). The blast can still hurt the player and hostiles, so it is not a safe substitute for careful movement or cover.
+
 ## [v1.4.61] - 2026-12-28
 
 ### Added
