@@ -4676,6 +4676,11 @@ const CZ_AUTH_STOREY = 11;
 const AUTHORED = {
   size: 20,
   rects: [{ x: 1, y: 1, w: 8, h: 18, cx: 5, cy: 9 }, { x: 13, y: 1, w: 6, h: 18, cx: 16, cy: 9 }],
+  /* #1230: one bounded route, not a second terrain system. The datum cell at the east doorway is
+     flat outdoor ground; the existing four-tread approach is the outdoor slope, and the existing
+     raised east room is the flat landing. Mark only those columns so the renderer can show open sky
+     there. The alt and feat layers remain unchanged: movement still answers canEnter/EK_STEP. */
+  outdoorRects: [{ x: 9, y: 9, w: 10, h: 1 }, { x: 13, y: 1, w: 6, h: 18 }],
   geo: [
     "####" + "####" + "####" + "####" + "####",   //  0
     "#..." + "...." + ".###" + "#..." + "...#",   //  1
@@ -4802,7 +4807,10 @@ function buildAuthored(li) {
       return bad(pair[0] + ' row ' + y + ' is ' + pair[1][y].length + ' chars, not ' + N);
   }
   const cell = new Uint8Array(N * N), fz = new Int8Array(N * N),
-    cz = new Uint8Array(N * N).fill(CZ_DEF), feat = new Uint8Array(N * N);
+    cz = new Uint8Array(N * N).fill(CZ_DEF), feat = new Uint8Array(N * N),
+    outdoor = new Uint8Array(N * N);
+  for (const r of A.outdoorRects || []) for (let y = r.y; y < r.y + r.h; y++)
+    for (let x = r.x; x < r.x + r.w; x++) if (x >= 0 && y >= 0 && x < N && y < N) outdoor[y * N + x] = 1;
   const spots = [];
   let sx = -1, sy = -1, ex = -1, ey = -1, openCells = 0;
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
@@ -4874,7 +4882,7 @@ function buildAuthored(li) {
     // single default (js/40_render.js `tileF`), which is the one place that number lives - the authored path
     // used to declare nothing at all, which is how THE STACK stayed on 1.15 m after the rest of the game moved.
     floorTile: cfgL.floorTile,
-    fz, cz, vb: new Uint16Array(N * N), feat, ceilPlane: new Float64Array(N * N),
+    fz, cz, vb: new Uint16Array(N * N), feat, outdoor, ceilPlane: new Float64Array(N * N),
     ceilSlab: new Uint16Array(N * N)
   };
   // the same finalisation every path through this file ends with: the derived arrays are derived,

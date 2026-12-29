@@ -1014,6 +1014,33 @@ const RANK_YIELD_IN = 0.62;         // metres of lateral offset that puts a prop
 const RANK_YIELD_OUT = 0.95;        // its exit band, wider: hysteresis at the seam, not a strobe
 const PROPRANK = { props: 0, yields: 0, bodies: 0, at: [] };
 
+/* #1230: an authored outdoor column has no ceiling sheet. The ground pass still solves the old
+   indoor plane so its depth and the two deferred copies stay unchanged; this pass only replaces
+   the above-horizon answer when that answer lands in a marked outdoor air cell. Walls and sprites
+   are drawn afterwards and keep their normal depth tests. With no outdoor mask the pass is inert. */
+function paintOutdoorSky() {
+  const outdoor = MAP && MAP.outdoor;
+  if (!outdoor) return;
+  const N = MAP.w, cellArr = MAP.cell, cz = MAP.cz, hInt = Math.round(horizon);
+  for (let y = 0; y < hInt; y++) {
+    const sky = clamp((hInt - y) / Math.max(1, hInt), 0, 1);
+    const r = clampi(104 + 28 * sky), g = clampi(139 + 30 * sky), b = clampi(174 + 35 * sky);
+    for (let x = 0; x < BW; x++) {
+      const i = y * BW + x, d = zbuf[i];
+      if (!isFinite(d) || d <= 0) continue;
+      const cam = x * 2 / BW - 1;
+      const wx = camX + (dirX + planeX * cam) * d, wy = camY + (dirY + planeY * cam) * d;
+      const gx = Math.floor(wx), gy = Math.floor(wy);
+      if (gx < 0 || gy < 0 || gx >= N || gy >= N) continue;
+      const ci = gy * N + gx;
+      if (!outdoor[ci] || cellArr[ci] || cz[ci] <= CZ_DEF) continue;
+      px[i] = pack(r, g, b);
+      zbuf[i] = Infinity;                 // open sky is a background, not a ceiling occluder
+      if (SURF) SURF[i] = 0;
+    }
+  }
+}
+
 function renderWorld() {
   // Probes and direct frame captures may render without an update; keep the carried field live.
   if (syncFlashlight() && MAP.tintDirty) buildTint();
@@ -1058,6 +1085,7 @@ function renderWorld() {
   buildShadowGrid();
 
   castGround(flash, fcR, fcG, fcB);
+  paintOutdoorSky();
   castWalls(flash, fcR, fcG, fcB);
   drawCeilPanes(flash, fcR, fcG, fcB);
 
