@@ -568,16 +568,34 @@
         "js/90_dev.js": "5221c97eddd1d73adcdbed6e2859e88409a6476ddd67150512b0cd263f4371cd"
       },
       "note": "The twelve blobs this page serves - index.html plus every script its own index.html loads - read off this checkout after the main-sync, and each one read back off the live page at https://lioreshai.github.io/breach-protocol-flash-next/ on 2026-12-10 with the same sha256, twelve for twelve. This is v1.4.45 plus the generated deck tile (#952) plus THE STACK declaring its own (#1039), so one blob - js/20_level.js - moved under the dd083a9 entry below after these eight frames were taken. It moves no pixel: the declaration is `floorTile: 1.15` and renderWorld computes `MAP.floorTile || 1.15`, the same value either way, and recap's arbiter painted L0c0, L2c0 and L3c0 out of both trees and got frames back byte-identical. That is the FRAME-EQUIV verdict - re-key the record, no shutter is owed (#910) - which is why the eight rows name this build and the PNGs are still the ones the dd083a9 pass photographed."
+    },
+    "2f66c9f": {
+      "at": "2026-12-29",
+      "files": {
+        "index.html": "08ae6233a572479436e6287eb8970483d20c0fa61d48782a0c269a0340b85113",
+        "js/00_core.js": "ac82edc7225065194cf858e8cc21ea788fb84092dcbff7068012a100b662a106",
+        "js/05_paint.js": "a5ec9c69ad6aebd6ca18ad1f0d8256418e88e6b019d70bcfeab5e5e88d65f5ae",
+        "js/10_assets.js": "d684c02a2094c2252006142632a71c592f0eebeb7442f5193733a622753e45df",
+        "js/11_rig.js": "e4a6ef3f1c939e4a5e8a7e13a82d8319210253eac7562c9348bfc86d12ed042a",
+        "js/12_sprites.js": "b3088cda462e24cda63f00902f9aed279310279d0c582d255c6c9d4bb90fcaba",
+        "js/13_mesh.js": "d2910906c527fa0929dd4497c0c90e91a66614e05da97b5b1e51ea1499eaa8eb",
+        "js/20_level.js": "881fa469d9b2bcd208cbd568fb7704667500fc376a71a9474a14750337005ef7",
+        "js/30_entities.js": "2b79fa3b984694bb9628797373dfbf104a6f299874328077334ab9afe4f5993e",
+        "js/40_render.js": "eb4885297b9017fd114239ca96447f1512b50ad3926b1f6661df420881077ab5",
+        "js/50_ui_input.js": "ec38822e002e10f960bfd39dd295afb7388ef406bf4e0b178171fe68bc788faf",
+        "js/90_dev.js": "3c1c02bc6c14c2062387510a20d1d10972ecda81e371ad50eeb1c17c0f1a639b"
+      },
+      "note": "All twelve blobs served by the deployed page were read back before the 2026-12-29 capture and sha256-match origin/main at 2f66c9f. The eight front-page frames were re-taken from that page because the 1894fce bind had moved nine shipped blobs; this is a new capture, not a re-key."
     }
   },
   "shots": [
     {
       "file": "level0-enemies",
-      "sha256": "6450568aa82261bbe17042b72691ece2ab5f53427d3bde986545d25d5ade94cb",
+      "sha256": "5d60d1737735146355c8731125b18905e52b9e750c9381eadfd32cd797774ebb",
       "replaces": {
-        "rev": "dd083a9",
-        "sha256": "8ab61d7d6e8249fb456d44a9924f55d977216621d802dcc760e57f27f40996aa",
-        "mean": 60.4106
+        "rev": "2f66c9f",
+        "sha256": "6450568aa82261bbe17042b72691ece2ab5f53427d3bde986545d25d5ade94cb",
+        "mean": 60.2699
       },
       "canvas": "1440x763",
       "origin": "https",
@@ -585,22 +603,20 @@
       "url": "https://lioreshai.github.io/breach-protocol-flash-next/?dev=1&seed=60&boot=0",
       "seed": "60",
       "level": 0,
-      "layout": 4083630493,
-      "build": "1894fce",
-      "at": "2026-12-10",
-      "sampleRate": 44100,
-      "note": "Re-taken off the deployed page for #1036 while that page served build dd083a9, and bound to 1894fce, the build that ships now: one page load and one DEV.boot per pose at ?dev=1&seed=60&boot=0 (boot=0 is load-bearing - without it the same load deals a second level, #1028), DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and re-encoded to colour type 2 through tools/png_rgb.js. Pose: the dealt spawn seat with one grunt put 5.64 m down the view line by the cov-gated search. The page it looked at was proved off the wire at both ends: at the shutter, twelve blobs equal to `git show dd083a9:<file>`, and again for the build this row now binds - `git show 1894fce:<file>` equal to the live page and to this checkout, twelve for twelve - so this row addresses the picture the shipping page draws. The re-key from dd083a9 to 1894fce is owed because one shipped blob moved between them: js/20_level.js, THE STACK declaring its own deck tile at 1.15 m (#1039), which computes the same value as the default it replaces; recap's arbiter painted L0c0, L2c0 and L3c0 from both trees and got frames back byte-identical, which is the verdict that asks for a re-key and not a second shutter (#910). The shutter was armed because recap came back FRAME-MOVED, not FRAME-EQUIV: the bind named 743887c and two of the twelve blobs had moved under it - js/13_mesh.js (the seam ceiling read on the face's own period, #983, shipped in v1.4.45) and js/20_level.js (the deck's authored tile brought down to 0.75 m, #952, merged after that release) - and the arbiter painted these seats from both trees and got frames that paint differently, which is the verdict that asks for a camera (#910). Against the frame this row replaces (dd083a9, 8ab61d7d, mean 60.4106), 129,982 px of 1,098,720 - 11.83% - clear the kept-pixel rule at -0.85 lumas each, 0/24,464/105,518 across the three bands, and the other 968,738 move -0.045 each. Mean 60.2699. The loads carried no audio output device, so SND.init's AudioContext returned before setting SND.ac and sampleRate was never readable off the page; this row carries the 44100 Hz its replaced row recorded, which is the instrument term and not a read (#404).",
-      "staleByBuild": null,
-      "_keptPx": 129982,
-      "_keptPct": 11.83
+      "layout": 194786048,
+      "build": "2f66c9f",
+      "at": "2026-12-29",
+      "sampleRate": null,
+      "note": "Re-taken off the deployed page for #1211 at build 2f66c9f: one page load and one DEV.boot per pose at ?dev=1&seed=60&boot=0, DEV.freeze(true), grain off, DEV.clear() before the shutter, display pinned to 1440x763, and lossless RGB conversion through tools/png_rgb.js. All twelve served blobs matched this checkout before capture. The live capture reported no audio output device, so sampleRate is null rather than carried forward. Pose: the dealt spawn seat with one grunt put 5.64 m down the view line by the cov-gated search. The composited frame does not clearly show that grunt; this capture-pose defect is disclosed in the README caption. Mean 65.6545; replacement mean 60.2699.",
+      "staleByBuild": null
     },
     {
       "file": "level0-facing-wall",
-      "sha256": "fd7a3a1c388f91411a9ff5d8f3bb1a5d552192e16ebe2f3d4c8a3f15ab239838",
+      "sha256": "e19372b96de05a07a93cd0b5ea1b94c98bb780ef491fe08b76405c14e1ce47e3",
       "replaces": {
-        "rev": "dd083a9",
-        "sha256": "c07aa331c83d109f6c333b547da0096e825a89e2d4865163e7956684098dcb20",
-        "mean": 81.3514
+        "rev": "2f66c9f",
+        "sha256": "fd7a3a1c388f91411a9ff5d8f3bb1a5d552192e16ebe2f3d4c8a3f15ab239838",
+        "mean": 81.7182
       },
       "canvas": "1440x763",
       "origin": "https",
@@ -608,22 +624,20 @@
       "url": "https://lioreshai.github.io/breach-protocol-flash-next/?dev=1&seed=60&boot=0",
       "seed": "60",
       "level": 0,
-      "layout": 4083630493,
-      "build": "1894fce",
-      "at": "2026-12-10",
-      "sampleRate": 44100,
-      "note": "Re-taken off the deployed page for #1036 while that page served build dd083a9, and bound to 1894fce, the build that ships now: one page load and one DEV.boot per pose at ?dev=1&seed=60&boot=0 (boot=0 is load-bearing - without it the same load deals a second level, #1028), DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and re-encoded to colour type 2 through tools/png_rgb.js. Pose: DEV.cam(1.5, 8.5, undefined, Math.PI/2). The page it looked at was proved off the wire at both ends: at the shutter, twelve blobs equal to `git show dd083a9:<file>`, and again for the build this row now binds - `git show 1894fce:<file>` equal to the live page and to this checkout, twelve for twelve - so this row addresses the picture the shipping page draws. The re-key from dd083a9 to 1894fce is owed because one shipped blob moved between them: js/20_level.js, THE STACK declaring its own deck tile at 1.15 m (#1039), which computes the same value as the default it replaces; recap's arbiter painted L0c0, L2c0 and L3c0 from both trees and got frames back byte-identical, which is the verdict that asks for a re-key and not a second shutter (#910). The shutter was armed because recap came back FRAME-MOVED, not FRAME-EQUIV: the bind named 743887c and two of the twelve blobs had moved under it - js/13_mesh.js (the seam ceiling read on the face's own period, #983, shipped in v1.4.45) and js/20_level.js (the deck's authored tile brought down to 0.75 m, #952, merged after that release) - and the arbiter painted these seats from both trees and got frames that paint differently, which is the verdict that asks for a camera (#910). Against the frame this row replaces (dd083a9, c07aa331, mean 81.3514), 183,685 px of 1,098,720 - 16.72% - clear the kept-pixel rule at +2.05 lumas each, 0/37,921/145,764 across the three bands, and the other 915,035 move +0.028 each. Mean 81.7182. The loads carried no audio output device, so SND.init's AudioContext returned before setting SND.ac and sampleRate was never readable off the page; this row carries the 44100 Hz its replaced row recorded, which is the instrument term and not a read (#404).",
-      "staleByBuild": null,
-      "_keptPx": 183685,
-      "_keptPct": 16.72
+      "layout": 194786048,
+      "build": "2f66c9f",
+      "at": "2026-12-29",
+      "sampleRate": null,
+      "note": "Re-taken off the deployed page for #1211 at build 2f66c9f: one page load and one DEV.boot per pose at ?dev=1&seed=60&boot=0, DEV.freeze(true), grain off, DEV.clear() before the shutter, display pinned to 1440x763, and lossless RGB conversion through tools/png_rgb.js. All twelve served blobs matched this checkout before capture. The live capture reported no audio output device, so sampleRate is null rather than carried forward. Pose: DEV.cam(1.5, 8.5, undefined, Math.PI/2). The frame shows a long deck, wall run, lamps, and slab roof. Mean 81.5817; replacement mean 81.7182.",
+      "staleByBuild": null
     },
     {
       "file": "level0-pitfloor",
-      "sha256": "f15039e010faa996a6392a5866a79819941ac25fc6ab75fb138c45d3d38c2349",
+      "sha256": "143554602a64bade3c819d164e60ca661f9674e5e7660dea5f08ab3ef8c1af61",
       "replaces": {
-        "rev": "dd083a9",
-        "sha256": "58fcc111dfdc06e3672e8dd5ad618a7dfdd2c121ed9c3fca2695c8666874c7d0",
-        "mean": 65.2535
+        "rev": "2f66c9f",
+        "sha256": "f15039e010faa996a6392a5866a79819941ac25fc6ab75fb138c45d3d38c2349",
+        "mean": 65.3793
       },
       "canvas": "1440x763",
       "origin": "https",
@@ -631,22 +645,20 @@
       "url": "https://lioreshai.github.io/breach-protocol-flash-next/?dev=1&seed=60&boot=0",
       "seed": "60",
       "level": 0,
-      "layout": 4083630493,
-      "build": "1894fce",
-      "at": "2026-12-10",
-      "sampleRate": 44100,
-      "note": "Re-taken off the deployed page for #1036 while that page served build dd083a9, and bound to 1894fce, the build that ships now: one page load and one DEV.boot per pose at ?dev=1&seed=60&boot=0 (boot=0 is load-bearing - without it the same load deals a second level, #1028), DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and re-encoded to colour type 2 through tools/png_rgb.js. Pose: DEV.cam(19.5, 14.5, undefined, 1.1071). The page it looked at was proved off the wire at both ends: at the shutter, twelve blobs equal to `git show dd083a9:<file>`, and again for the build this row now binds - `git show 1894fce:<file>` equal to the live page and to this checkout, twelve for twelve - so this row addresses the picture the shipping page draws. The re-key from dd083a9 to 1894fce is owed because one shipped blob moved between them: js/20_level.js, THE STACK declaring its own deck tile at 1.15 m (#1039), which computes the same value as the default it replaces; recap's arbiter painted L0c0, L2c0 and L3c0 from both trees and got frames back byte-identical, which is the verdict that asks for a re-key and not a second shutter (#910). The shutter was armed because recap came back FRAME-MOVED, not FRAME-EQUIV: the bind named 743887c and two of the twelve blobs had moved under it - js/13_mesh.js (the seam ceiling read on the face's own period, #983, shipped in v1.4.45) and js/20_level.js (the deck's authored tile brought down to 0.75 m, #952, merged after that release) - and the arbiter painted these seats from both trees and got frames that paint differently, which is the verdict that asks for a camera (#910). Against the frame this row replaces (dd083a9, 58fcc111, mean 65.2535), 159,092 px of 1,098,720 - 14.48% - clear the kept-pixel rule at +0.76 lumas each, 0/18,978/140,114 across the three bands, and the other 939,628 move +0.019 each. Mean 65.3793. The loads carried no audio output device, so SND.init's AudioContext returned before setting SND.ac and sampleRate was never readable off the page; this row carries the 44100 Hz its replaced row recorded, which is the instrument term and not a read (#404).",
-      "staleByBuild": null,
-      "_keptPx": 159092,
-      "_keptPct": 14.48
+      "layout": 194786048,
+      "build": "2f66c9f",
+      "at": "2026-12-29",
+      "sampleRate": null,
+      "note": "Re-taken off the deployed page for #1211 at build 2f66c9f: one page load and one DEV.boot per pose at ?dev=1&seed=60&boot=0, DEV.freeze(true), grain off, DEV.clear() before the shutter, display pinned to 1440x763, and lossless RGB conversion through tools/png_rgb.js. All twelve served blobs matched this checkout before capture. The live capture reported no audio output device, so sampleRate is null rather than carried forward. Pose: DEV.cam(19.5, 14.5, undefined, 1.1071). The frame shows the datum deck, crates, wall run, and ceiling; the old pit-lip caption is not retained as a claim about this pose. Mean 65.1344; replacement mean 65.3793.",
+      "staleByBuild": null
     },
     {
       "file": "level0-props",
-      "sha256": "e0c850a6b8ce70b390dcd38f304999a0223b50a1c787b10f9a68bbae3a5f64b1",
+      "sha256": "88901bf282059fca71f70dd488bafd3051c3b1412d18be0c9ddce9a18bef69fc",
       "replaces": {
-        "rev": "dd083a9",
-        "sha256": "307cd42041bad592315db47a20b753dde59673f8053df631463465ed02696f84",
-        "mean": 69.0418
+        "rev": "2f66c9f",
+        "sha256": "e0c850a6b8ce70b390dcd38f304999a0223b50a1c787b10f9a68bbae3a5f64b1",
+        "mean": 69.0791
       },
       "canvas": "1440x763",
       "origin": "https",
@@ -654,22 +666,20 @@
       "url": "https://lioreshai.github.io/breach-protocol-flash-next/?dev=1&seed=60&boot=0",
       "seed": "60",
       "level": 0,
-      "layout": 4083630493,
-      "build": "1894fce",
-      "at": "2026-12-10",
-      "sampleRate": 44100,
-      "note": "Re-taken off the deployed page for #1036 while that page served build dd083a9, and bound to 1894fce, the build that ships now: one page load and one DEV.boot per pose at ?dev=1&seed=60&boot=0 (boot=0 is load-bearing - without it the same load deals a second level, #1028), DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and re-encoded to colour type 2 through tools/png_rgb.js. Pose: DEV.cam(20.5, 11.5, undefined, Math.PI/2). The page it looked at was proved off the wire at both ends: at the shutter, twelve blobs equal to `git show dd083a9:<file>`, and again for the build this row now binds - `git show 1894fce:<file>` equal to the live page and to this checkout, twelve for twelve - so this row addresses the picture the shipping page draws. The re-key from dd083a9 to 1894fce is owed because one shipped blob moved between them: js/20_level.js, THE STACK declaring its own deck tile at 1.15 m (#1039), which computes the same value as the default it replaces; recap's arbiter painted L0c0, L2c0 and L3c0 from both trees and got frames back byte-identical, which is the verdict that asks for a re-key and not a second shutter (#910). The shutter was armed because recap came back FRAME-MOVED, not FRAME-EQUIV: the bind named 743887c and two of the twelve blobs had moved under it - js/13_mesh.js (the seam ceiling read on the face's own period, #983, shipped in v1.4.45) and js/20_level.js (the deck's authored tile brought down to 0.75 m, #952, merged after that release) - and the arbiter painted these seats from both trees and got frames that paint differently, which is the verdict that asks for a camera (#910). Against the frame this row replaces (dd083a9, 307cd420, mean 69.0418), 76,784 px of 1,098,720 - 6.99% - clear the kept-pixel rule at +0.25 lumas each, 0/24,755/52,029 across the three bands, and the other 1,021,936 move +0.021 each. Mean 69.0791. The loads carried no audio output device, so SND.init's AudioContext returned before setting SND.ac and sampleRate was never readable off the page; this row carries the 44100 Hz its replaced row recorded, which is the instrument term and not a read (#404).",
-      "staleByBuild": null,
-      "_keptPx": 76784,
-      "_keptPct": 6.99
+      "layout": 194786048,
+      "build": "2f66c9f",
+      "at": "2026-12-29",
+      "sampleRate": null,
+      "note": "Re-taken off the deployed page for #1211 at build 2f66c9f: one page load and one DEV.boot per pose at ?dev=1&seed=60&boot=0, DEV.freeze(true), grain off, DEV.clear() before the shutter, display pinned to 1440x763, and lossless RGB conversion through tools/png_rgb.js. All twelve served blobs matched this checkout before capture. The live capture reported no audio output device, so sampleRate is null rather than carried forward. Pose: DEV.cam(20.5, 11.5, undefined, Math.PI/2). The frame is dominated by a nearby ceiling/beam and does not clearly show the old deck-edge subject; this capture-pose defect is disclosed in the README caption. Mean 64.9506; replacement mean 69.0791.",
+      "staleByBuild": null
     },
     {
       "file": "level0-spawn",
-      "sha256": "a1d7b687e58a06c44c62f318ace44c5488c2b6260780f431e235dc2dca3ec4d9",
+      "sha256": "e3805e9a10baab41116ff8b36f8a68384c2e22e4720838e69f676c09ec60203b",
       "replaces": {
-        "rev": "dd083a9",
-        "sha256": "64190ac827960e4480088d5ad7bb52ec202473fab1d6c19f528cf77763400b2e",
-        "mean": 60.4254
+        "rev": "2f66c9f",
+        "sha256": "a1d7b687e58a06c44c62f318ace44c5488c2b6260780f431e235dc2dca3ec4d9",
+        "mean": 60.2849
       },
       "canvas": "1440x763",
       "origin": "https",
@@ -677,22 +687,20 @@
       "url": "https://lioreshai.github.io/breach-protocol-flash-next/?dev=1&seed=60&boot=0",
       "seed": "60",
       "level": 0,
-      "layout": 4083630493,
-      "build": "1894fce",
-      "at": "2026-12-10",
-      "sampleRate": 44100,
-      "note": "Re-taken off the deployed page for #1036 while that page served build dd083a9, and bound to 1894fce, the build that ships now: one page load and one DEV.boot per pose at ?dev=1&seed=60&boot=0 (boot=0 is load-bearing - without it the same load deals a second level, #1028), DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and re-encoded to colour type 2 through tools/png_rgb.js. Pose: the dealt spawn seat, camera left where the deal put it. The page it looked at was proved off the wire at both ends: at the shutter, twelve blobs equal to `git show dd083a9:<file>`, and again for the build this row now binds - `git show 1894fce:<file>` equal to the live page and to this checkout, twelve for twelve - so this row addresses the picture the shipping page draws. The re-key from dd083a9 to 1894fce is owed because one shipped blob moved between them: js/20_level.js, THE STACK declaring its own deck tile at 1.15 m (#1039), which computes the same value as the default it replaces; recap's arbiter painted L0c0, L2c0 and L3c0 from both trees and got frames back byte-identical, which is the verdict that asks for a re-key and not a second shutter (#910). The shutter was armed because recap came back FRAME-MOVED, not FRAME-EQUIV: the bind named 743887c and two of the twelve blobs had moved under it - js/13_mesh.js (the seam ceiling read on the face's own period, #983, shipped in v1.4.45) and js/20_level.js (the deck's authored tile brought down to 0.75 m, #952, merged after that release) - and the arbiter painted these seats from both trees and got frames that paint differently, which is the verdict that asks for a camera (#910). Against the frame this row replaces (dd083a9, 64190ac8, mean 60.4254), 131,264 px of 1,098,720 - 11.95% - clear the kept-pixel rule at -0.86 lumas each, 0/24,525/106,739 across the three bands, and the other 967,456 move -0.043 each. Mean 60.2849. The loads carried no audio output device, so SND.init's AudioContext returned before setting SND.ac and sampleRate was never readable off the page; this row carries the 44100 Hz its replaced row recorded, which is the instrument term and not a read (#404).",
-      "staleByBuild": null,
-      "_keptPx": 131264,
-      "_keptPct": 11.95
+      "layout": 194786048,
+      "build": "2f66c9f",
+      "at": "2026-12-29",
+      "sampleRate": null,
+      "note": "Re-taken off the deployed page for #1211 at build 2f66c9f: one page load and one DEV.boot per pose at ?dev=1&seed=60&boot=0, DEV.freeze(true), grain off, DEV.clear() before the shutter, display pinned to 1440x763, and lossless RGB conversion through tools/png_rgb.js. All twelve served blobs matched this checkout before capture. The live capture reported no audio output device, so sampleRate is null rather than carried forward. Pose: the dealt spawn seat, camera left where the deal put it. The frame shows the spawn room, raised band/stairs, wall run, and first-person rig. Mean 65.6536; replacement mean 60.2849.",
+      "staleByBuild": null
     },
     {
       "file": "level2-abatoir",
-      "sha256": "43b9492f8b888538ac886f3346dca73adfddbc7ac1b1917770493e1c4867ba49",
+      "sha256": "6fbdf6d5063745fb144eab2ad3c481edd5b72371c8a2fc7a44bd4d3d1cce864f",
       "replaces": {
-        "rev": "dd083a9",
-        "sha256": "eeb8d34040155c5e42e5e6589e7b2e0f2652c3c4b17d451fca0a3842bf390283",
-        "mean": 67.2738
+        "rev": "2f66c9f",
+        "sha256": "43b9492f8b888538ac886f3346dca73adfddbc7ac1b1917770493e1c4867ba49",
+        "mean": 67.2750
       },
       "canvas": "1440x763",
       "origin": "https",
@@ -700,22 +708,20 @@
       "url": "https://lioreshai.github.io/breach-protocol-flash-next/?dev=1&seed=60&boot=0",
       "seed": "60",
       "level": 2,
-      "layout": 2343219222,
-      "build": "1894fce",
-      "at": "2026-12-10",
-      "sampleRate": 44100,
-      "note": "Re-taken off the deployed page for #1036 while that page served build dd083a9, and bound to 1894fce, the build that ships now: one page load and one DEV.boot per pose at ?dev=1&seed=60&boot=0 (boot=0 is load-bearing - without it the same load deals a second level, #1028), DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and re-encoded to colour type 2 through tools/png_rgb.js. Pose: ABATOIR CORE's arrival seat, camera left where the deal put it. The page it looked at was proved off the wire at both ends: at the shutter, twelve blobs equal to `git show dd083a9:<file>`, and again for the build this row now binds - `git show 1894fce:<file>` equal to the live page and to this checkout, twelve for twelve - so this row addresses the picture the shipping page draws. The re-key from dd083a9 to 1894fce is owed because one shipped blob moved between them: js/20_level.js, THE STACK declaring its own deck tile at 1.15 m (#1039), which computes the same value as the default it replaces; recap's arbiter painted L0c0, L2c0 and L3c0 from both trees and got frames back byte-identical, which is the verdict that asks for a re-key and not a second shutter (#910). The shutter was armed because recap came back FRAME-MOVED, not FRAME-EQUIV: the bind named 743887c and two of the twelve blobs had moved under it - js/13_mesh.js (the seam ceiling read on the face's own period, #983, shipped in v1.4.45) and js/20_level.js (the deck's authored tile brought down to 0.75 m, #952, merged after that release) - and the arbiter painted these seats from both trees and got frames that paint differently, which is the verdict that asks for a camera (#910). Against the frame this row replaces (dd083a9, eeb8d340, mean 67.2738), 128,073 px of 1,098,720 - 11.66% - clear the kept-pixel rule at +0.06 lumas each, 0/9,113/118,960 across the three bands, and the other 970,647 move -0.007 each. Mean 67.2750. The loads carried no audio output device, so SND.init's AudioContext returned before setting SND.ac and sampleRate was never readable off the page; this row carries the 44100 Hz its replaced row recorded, which is the instrument term and not a read (#404).",
-      "staleByBuild": null,
-      "_keptPx": 128073,
-      "_keptPct": 11.66
+      "layout": 4266063067,
+      "build": "2f66c9f",
+      "at": "2026-12-29",
+      "sampleRate": null,
+      "note": "Re-taken off the deployed page for #1211 at build 2f66c9f: one page load and one DEV.boot per pose at ?dev=1&seed=60&boot=0, DEV.freeze(true), grain off, DEV.clear() before the shutter, display pinned to 1440x763, and lossless RGB conversion through tools/png_rgb.js. All twelve served blobs matched this checkout before capture. The live capture reported no audio output device, so sampleRate is null rather than carried forward. Pose: the dealt ABATOIR arrival seat, camera left where the deal put it. The current deal places the camera close to a wall and green portal; it does not show the old wide slab-over-room composition, and that capture-pose defect is disclosed in the README caption. Mean 81.7869; replacement mean 67.2750.",
+      "staleByBuild": null
     },
     {
       "file": "level2-abatoir-ceiling",
-      "sha256": "98f6bbadeeeb40d4982ef1a48c7cafb753e80a5e98be6b7e172c58233be10a67",
+      "sha256": "c36fbcf7285fc2c3f7103e0c8693bda4ea42865dcf8c4ff326a65087aae1cb0c",
       "replaces": {
-        "rev": "dd083a9",
-        "sha256": "3d93f4a685fa00ae66611dbccdd8335c2fed24665127ff5b64c42523e3e8b27a",
-        "mean": 64.0494
+        "rev": "2f66c9f",
+        "sha256": "98f6bbadeeeb40d4982ef1a48c7cafb753e80a5e98be6b7e172c58233be10a67",
+        "mean": 64.0318
       },
       "canvas": "1440x763",
       "origin": "https",
@@ -723,22 +729,20 @@
       "url": "https://lioreshai.github.io/breach-protocol-flash-next/?dev=1&seed=60&boot=0",
       "seed": "60",
       "level": 2,
-      "layout": 2343219222,
-      "build": "1894fce",
-      "at": "2026-12-10",
-      "sampleRate": 44100,
-      "note": "Re-taken off the deployed page for #1036 while that page served build dd083a9, and bound to 1894fce, the build that ships now: one page load and one DEV.boot per pose at ?dev=1&seed=60&boot=0 (boot=0 is load-bearing - without it the same load deals a second level, #1028), DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and re-encoded to colour type 2 through tools/png_rgb.js. Pose: the same arrival seat, tilted up by BH*0.25 (DEV.cam(P.x, P.y, undefined, P.ang, BH*0.25)). The page it looked at was proved off the wire at both ends: at the shutter, twelve blobs equal to `git show dd083a9:<file>`, and again for the build this row now binds - `git show 1894fce:<file>` equal to the live page and to this checkout, twelve for twelve - so this row addresses the picture the shipping page draws. The re-key from dd083a9 to 1894fce is owed because one shipped blob moved between them: js/20_level.js, THE STACK declaring its own deck tile at 1.15 m (#1039), which computes the same value as the default it replaces; recap's arbiter painted L0c0, L2c0 and L3c0 from both trees and got frames back byte-identical, which is the verdict that asks for a re-key and not a second shutter (#910). The shutter was armed because recap came back FRAME-MOVED, not FRAME-EQUIV: the bind named 743887c and two of the twelve blobs had moved under it - js/13_mesh.js (the seam ceiling read on the face's own period, #983, shipped in v1.4.45) and js/20_level.js (the deck's authored tile brought down to 0.75 m, #952, merged after that release) - and the arbiter painted these seats from both trees and got frames that paint differently, which is the verdict that asks for a camera (#910). Against the frame this row replaces (dd083a9, 3d93f4a6, mean 64.0494), 12,805 px of 1,098,720 - 1.17% - clear the kept-pixel rule at -1.13 lumas each, 0/0/12,805 across the three bands, and the other 1,085,915 move -0.005 each. Mean 64.0318. The loads carried no audio output device, so SND.init's AudioContext returned before setting SND.ac and sampleRate was never readable off the page; this row carries the 44100 Hz its replaced row recorded, which is the instrument term and not a read (#404).",
-      "staleByBuild": null,
-      "_keptPx": 12805,
-      "_keptPct": 1.17
+      "layout": 4266063067,
+      "build": "2f66c9f",
+      "at": "2026-12-29",
+      "sampleRate": null,
+      "note": "Re-taken off the deployed page for #1211 at build 2f66c9f: one page load and one DEV.boot per pose at ?dev=1&seed=60&boot=0, DEV.freeze(true), grain off, DEV.clear() before the shutter, display pinned to 1440x763, and lossless RGB conversion through tools/png_rgb.js. All twelve served blobs matched this checkout before capture. The live capture reported no audio output device, so sampleRate is null rather than carried forward. Pose: DEV.cam(P.x, P.y, undefined, P.ang, BH*0.25). The frame shows the nearby wall/portal and part of the ceiling, not a clear wide ceiling study; this capture-pose defect is disclosed in the README caption. Mean 80.4412; replacement mean 64.0318.",
+      "staleByBuild": null
     },
     {
       "file": "level3-stack",
-      "sha256": "c0b119e7737bf36082c0958dec4d5a084da1eaa519b492ec2b5fda21cf79d30b",
+      "sha256": "fd7b4d0964850751fddf6f30fee4da254a6b72e232b3ca27cca9cd3f63462e64",
       "replaces": {
-        "rev": "dd083a9",
-        "sha256": "1fa57ddcd055ca03d2be9b166bd7be83e095b63dbb2accaa2718278fd3eeb38e",
-        "mean": 72.7961
+        "rev": "2f66c9f",
+        "sha256": "c0b119e7737bf36082c0958dec4d5a084da1eaa519b492ec2b5fda21cf79d30b",
+        "mean": 72.7972
       },
       "canvas": "1440x763",
       "origin": "https",
@@ -746,14 +750,12 @@
       "url": "https://lioreshai.github.io/breach-protocol-flash-next/?dev=1&seed=60&boot=0",
       "seed": "60",
       "level": 3,
-      "layout": 3132488476,
-      "build": "1894fce",
-      "at": "2026-12-10",
-      "sampleRate": 44100,
-      "note": "Re-taken off the deployed page for #1036 while that page served build dd083a9, and bound to 1894fce, the build that ships now: one page load and one DEV.boot per pose at ?dev=1&seed=60&boot=0 (boot=0 is load-bearing - without it the same load deals a second level, #1028), DEV.freeze(true), grain off, DEV.clear() before the shutter, the display pinned to 1440x763 by livecap --vp, toDataURL handed back RGBA and re-encoded to colour type 2 through tools/png_rgb.js. Pose: THE STACK's own spawn seat, camera left where the deal put it. The page it looked at was proved off the wire at both ends: at the shutter, twelve blobs equal to `git show dd083a9:<file>`, and again for the build this row now binds - `git show 1894fce:<file>` equal to the live page and to this checkout, twelve for twelve - so this row addresses the picture the shipping page draws. The re-key from dd083a9 to 1894fce is owed because one shipped blob moved between them: js/20_level.js, THE STACK declaring its own deck tile at 1.15 m (#1039), which computes the same value as the default it replaces; recap's arbiter painted L0c0, L2c0 and L3c0 from both trees and got frames back byte-identical, which is the verdict that asks for a re-key and not a second shutter (#910). The shutter was armed because recap came back FRAME-MOVED, not FRAME-EQUIV: the bind named 743887c and two of the twelve blobs had moved under it - js/13_mesh.js (the seam ceiling read on the face's own period, #983, shipped in v1.4.45) and js/20_level.js (the deck's authored tile brought down to 0.75 m, #952, merged after that release) - and the arbiter painted these seats from both trees and got frames that paint differently, which is the verdict that asks for a camera (#910). Against the frame this row replaces (dd083a9, 1fa57ddc, mean 72.7961), 551 px of 1,098,720 - 0.05% - clear the kept-pixel rule at +1.25 lumas each, 0/18/533 across the three bands, and the other 1,098,169 move +0.000 each. Mean 72.7972. The loads carried no audio output device, so SND.init's AudioContext returned before setting SND.ac and sampleRate was never readable off the page; this row carries the 44100 Hz its replaced row recorded, which is the instrument term and not a read (#404).",
-      "staleByBuild": null,
-      "_keptPx": 551,
-      "_keptPct": 0.05
+      "layout": 969134740,
+      "build": "2f66c9f",
+      "at": "2026-12-29",
+      "sampleRate": null,
+      "note": "Re-taken off the deployed page for #1211 at build 2f66c9f: one page load and one DEV.boot per pose at ?dev=1&seed=60&boot=0, DEV.freeze(true), grain off, DEV.clear() before the shutter, display pinned to 1440x763, and lossless RGB conversion through tools/png_rgb.js. All twelve served blobs matched this checkout before capture. The live capture reported no audio output device, so sampleRate is null rather than carried forward. Pose: THE STACK's own spawn seat, camera left where the deal put it. The frame shows the authored spawn room, lamps, wall run, and first-person rig. Mean 71.3162; replacement mean 72.7972.",
+      "staleByBuild": null
     }
   ]
 }
