@@ -1035,8 +1035,62 @@ function paintOutdoorSky() {
       const ci = gy * N + gx;
       if (!outdoor[ci] || cellArr[ci] || cz[ci] <= CZ_DEF) continue;
       px[i] = pack(r, g, b);
-      zbuf[i] = Infinity;                 // open sky is a background, not a ceiling occluder
+      /* Keep the original ceiling depth.  An infinite value would make every later
+         wall face win, including a face behind the open sky; the ground pass already
+         answered which surface owns this pixel. */
       if (SURF) SURF[i] = 0;
+    }
+  }
+}
+
+/* #1230: draw the continuous outdoor support surface. The ground pass still
+   supplies the flat grid and its depth; this pass only replaces pixels whose
+   first ramp intersection is nearer. castWalls afterwards keeps normal occlusion. */
+function paintOutdoorRamp() {
+  const r = MAP && MAP.ramp;
+  if (!r) return;
+  const N = MAP.w, hInt = Math.round(horizon), mid = (r.x0 + r.x1) * 0.5;
+  const tex = MAP.floorTex || FLOORS.CONCRETE;
+  const mm = tex && tex.mips ? tex.mips[0] : tex;
+  const tileF = MAP.floorTile || 1.15;
+  for (let y = hInt + 1; y < BH; y++) {
+    const p = y - hInt;
+    for (let x = 0; x < BW; x++) {
+      const cam = x * 2 / BW - 1;
+      const rx = dirX + planeX * cam, ry = dirY + planeY * cam;
+      let best = Infinity, wx = 0, wy = 0, ci = -1;
+      for (let s = 0; s < 2; s++) {
+        const xa = s === 0 ? r.x0 : mid, xb = s === 0 ? mid : r.x1;
+        const ha = s === 0 ? 0 : r.height, hb = s === 0 ? r.height : 0;
+        const m = (hb - ha) / (xb - xa);
+        const den = p / BH + m * rx;
+        if (Math.abs(den) < 1e-9) continue;
+        const d = (eyeZ - ha - m * (camX - xa)) / den;
+        if (d <= 0 || d >= best) continue;
+        const pxw = camX + rx * d, pyw = camY + ry * d;
+        if (pxw < xa - 1e-6 || pxw > xb + 1e-6 || pyw < r.y0 || pyw >= r.y1) continue;
+        const gx = Math.floor(pxw), gy = Math.floor(pyw);
+        if (gx < 0 || gy < 0 || gx >= N || gy >= N) continue;
+        const j = gy * N + gx;
+        if (MAP.cell[j] || !MAP.outdoor[j]) continue;
+        best = d; wx = pxw; wy = pyw; ci = j;
+      }
+      const i = y * BW + x;
+      if (best >= zbuf[i]) continue;
+      const fog = fogAt(best), light = MAP.light[ci] || 0;
+      const base = clamp(AMB + 0.30 + light * 0.30, 0.25, 1.5);
+      let sr = 112, sg = 122, sb = 82;
+      if (mm && mm.data && mm.w && mm.h) {
+        const tx = ((wx / tileF * mm.w) | 0) % mm.w;
+        const ty = ((wy / tileF * mm.h) | 0) % mm.h;
+        const v = mm.data[(ty < 0 ? ty + mm.h : ty) * mm.w + (tx < 0 ? tx + mm.w : tx)];
+        sr = v & 255; sg = v >> 8 & 255; sb = v >> 16 & 255;
+      }
+      px[i] = pack(clampi(sr * base * (1 - fog) + FOGC[0] * fog),
+        clampi(sg * base * (1 - fog) + FOGC[1] * fog),
+        clampi(sb * base * (1 - fog) + FOGC[2] * fog));
+      zbuf[i] = best;
+      if (SURF) SURF[i] = 1;
     }
   }
 }
@@ -1085,6 +1139,7 @@ function renderWorld() {
   buildShadowGrid();
 
   castGround(flash, fcR, fcG, fcB);
+  paintOutdoorRamp();
   paintOutdoorSky();
   castWalls(flash, fcR, fcG, fcB);
   drawCeilPanes(flash, fcR, fcG, fcB);
@@ -5488,7 +5543,10 @@ function castWalls(flash, fcR, fcG, fcB) {
       /* #421: a guarded edge's span top is `rzt`, the deck line plus its guard; every other face keeps
          the top it had. `rz1` below and beside this line still means the higher FLOOR, which is what the
          crease, the lip band and the nosing are anchored on. */
-      const z0 = riser ? rz0 : faceZ0(ox, oy, fd), z1 = riser ? rzt : (ox >= 0 && oy >= 0 && ox < N && oy < N ? cp[oy * N + ox] : 1), dz = z1 - z0;
+      const outdoorFace = !riser && ox >= 0 && oy >= 0 && ox < N && oy < N && MAP.outdoor && MAP.outdoor[oy * N + ox];
+      const z0 = riser ? rz0 : faceZ0(ox, oy, fd);
+      const z1 = riser ? rzt : outdoorFace ? Math.min(z0 + 1.25, eyeZ + 0.35) : (ox >= 0 && oy >= 0 && ox < N && oy < N ? cp[oy * N + ox] : 1);
+      const dz = z1 - z0;
       let y0 = horizon + (eyeZ - z1) * hpx, y1 = horizon + (eyeZ - z0) * hpx;
       let ds = Math.max(0, Math.ceil(y0));
       /* #517: A SLAB SIDE YIELDS TO THE TOP SURFACE OF ITS OWN SLAB. A wall face is always nearer than

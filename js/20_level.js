@@ -538,10 +538,21 @@ const DIRX = [1, 0, -1, 0], DIRY = [0, 1, 0, -1];
 const BFS_SIDES = [0, 2, 1, 3];
 
 /* Floor altitude of a column in world units; the void outside the map is the ground. */
+/* #1230: a bounded outdoor height field. The grid remains the collision/band
+   authority; only this authored rectangle interpolates the support surface. */
+function rampHeightAt(x, y) {
+  const r = MAP && MAP.ramp;
+  if (!r || x < r.x0 || x > r.x1 || y < r.y0 || y >= r.y1) return null;
+  const t = (x - r.x0) / (r.x1 - r.x0);
+  return r.height * (t < 0.5 ? t * 2 : (1 - t) * 2);
+}
 const floorAt = (x, y) => {
   const ix = x | 0, iy = y | 0;
   if (ix < 0 || iy < 0 || ix >= MW || iy >= MH) return 0;
-  return MAP.fz[iy * MW + ix] * ZQ;
+  const i = iy * MW + ix, base = MAP.fz[i] * ZQ;
+  if (MAP.cell[i]) return base;
+  const ramp = rampHeightAt(x, y);
+  return ramp === null ? base : ramp;
 };
 /* Is the descent the feet just took authored as a STEP? #634's airborne test asks this of the level
    instead of re-solving a height difference, because #633 stores one kind per directed boundary: a
@@ -4676,11 +4687,12 @@ const CZ_AUTH_STOREY = 11;
 const AUTHORED = {
   size: 20,
   rects: [{ x: 1, y: 1, w: 8, h: 18, cx: 5, cy: 9 }, { x: 13, y: 1, w: 6, h: 18, cx: 16, cy: 9 }],
-  /* #1230: one bounded route. Flat datum ground leads to a single authored outdoor ramp and a flat
-     raised landing. The ramp is a boundary, not a row of stair treads; movement and collision keep
-     answering the existing canEnter/EK_STEP path. */
+  /* #1230: one bounded outdoor route. Datum cells are flat outdoor ground; a new quantized hill
+     rises to a flat crest and descends again before the outer wall. The return walk uses the same
+     grounded step path. No ramp physics or indoor floor changes. */
   outdoorRects: [{ x: 9, y: 9, w: 10, h: 1 }, { x: 13, y: 1, w: 6, h: 18 }],
-  rampLinks: [[9, 9, 0]],
+  // Flat datum at both ends, then a continuous 1 m hill over the outdoor row.
+  ramp: { x0: 10, x1: 18, y0: 9, y1: 10, height: 1 },
   geo: [
     "####" + "####" + "####" + "####" + "####",   //  0
     "#..." + "...." + ".###" + "#..." + "...#",   //  1
@@ -4691,8 +4703,8 @@ const AUTHORED = {
     "#.A." + "...." + ".###" + "#..." + "...#",   //  6
     "#..." + ".L.." + ".###" + "#..." + "g..#",   //  7   // #421 the west hall's own fixture, SOUTH of the deck. Two things had to be true at once and only this side of the slab satisfies both: it must light the aisle the slab's underside stands over (so the slab stops being a dark sheet - the whole point of the increment), and it must not stand in a line of sight some other row is already measuring. At (7,3) it was 1.5 m in front of the east wall the `mip` wall-fetch row samples, and its disc raised that face's scene light from 0.06 to 0.59 - all-opaque mean 101 -> 143, emissive-vs-opaque gap 50 -> 8 against a floor of 20 - and it sat in the arrival row, which is how the same move took THE STACK's first frame to 77.9, outside the 35-75 band. Here it is 5.7 m off that face and 6.4 m from the seat, on the same datum band, still under the slab it is there to light.
     "#..." + "...." + ".###" + "#..." + "...#",   //  8   // #631 THIS ROW WAS TRIAL AND WITHDRAWN: the jamb north of the row-9 crossing stood at (8,8), and it turned `mip` red on THE STACK twice over - the ceiling-fan figure went 16 -> 52 against an accepted 25+4 and the #952 grazing-deck negative control landed inside its own ceiling - because the fan census seats at 8.50,6.50 and looks INTO that face, so a wall standing there replaces most of the roof the census measures with a wall it does not. A look census going red is a picture change, not a re-record, so the authored doorway form stays with the generated sectors (PR #1058) and this row is main's. The hall's own break is the pier on row 11.
-    "#.L." + "...." + "...." + ".L.." + "...#",   //  9   // #318: this lamp x12 -> x13, out of the doorway (see PROP COLLISION note in tools/view.js)
-    "#..." + "...." + ".###" + "#..." + "...#",   // 10   // #631 the jamb south of the row-9 crossing, withdrawn with its twin above for the same measured reason.
+    "#.L." + "...." + "...." + "...." + "...#",   //  9   // #318: this lamp x12 -> x13, out of the doorway (see PROP COLLISION note in tools/view.js)
+    "#..." + "...." + ".###" + "#.L." + "...#",   // 10   // #1230: the lamp is off the outdoor route, not on its hill   // #631 the jamb south of the row-9 crossing, withdrawn with its twin above for the same measured reason.
     "#..." + "pppp" + "B###" + "#..." + "C..#",   // 11   // #631/#1184 THE WEST HALL'S OWN BREAK: the pier now reaches x=7, leaving a one-cell east shortcut at x=8 with a live barrel and a longer west detour around the pier. The barrel is the route choice, not a new explosive mechanic; both aisles remain on the datum band through the shared destination at (8,12).
     "#.L." + "...." + ".###" + "#..L" + "...#",   // 12
     "#..." + "...." + ".###" + "#..." + "...#",   // 13
@@ -4713,7 +4725,7 @@ const AUTHORED = {
     "4444" + "9944" + "4444" + "4888" + "8884",   //  6   // #421 the mezzanine's north row at +1.25 m, one quantum ABOVE the datum hall's own ceiling plane (CZ_DEF = 1.00 m), which is what makes its underside a plane of its own instead of the hall roof
     "4444" + "4444" + "4444" + "4888" + "8884",   //  7
     "4444" + "4444" + "4444" + "4888" + "8884",   //  8
-    "4444" + "4444" + "4488" + "8888" + "8884",   //  9
+    "4444" + "4444" + "4444" + "4444" + "4444",   //  9   // #1230: flat grid; rampHeightAt supplies the outdoor hill
     "4444" + "4444" + "4444" + "4888" + "8884",   // 10
     "4444" + "4444" + "4444" + "4888" + "8884",   // 11
     "4444" + "4444" + "4444" + "4888" + "8884",   // 12
@@ -4882,14 +4894,12 @@ function buildAuthored(li) {
     // single default (js/40_render.js `tileF`), which is the one place that number lives - the authored path
     // used to declare nothing at all, which is how THE STACK stayed on 1.15 m after the rest of the game moved.
     floorTile: cfgL.floorTile,
-    fz, cz, vb: new Uint16Array(N * N), feat, outdoor, ceilPlane: new Float64Array(N * N),
-    ceilSlab: new Uint16Array(N * N)
+    fz, cz, vb: new Uint16Array(N * N), feat, outdoor, ramp: A.ramp || null,
+    ceilPlane: new Float64Array(N * N), ceilSlab: new Uint16Array(N * N)
   };
-  for (const [x, y, d] of A.rampLinks || []) {
-    const i = y * N + x, nx = x + DIRX[d], ny = y + DIRY[d], j = ny * N + nx;
-    MAP.vb[i] |= VB_RAMP << (d << 2);
-    MAP.vb[j] |= VB_RAMP << (((d ^ 2) << 2));
-  }
+  // Outdoor columns keep a tall playable band for collision, but the renderer treats their roof
+  // as open sky. This is clearance, not an indoor ceiling change.
+  for (let i = 0; i < N * N; i++) if (outdoor[i] && !cell[i]) cz[i] = CZ_AUTH_TALL;
   // the same finalisation every path through this file ends with: the derived arrays are derived,
   // never authored, and anything that wrote MAP.fz/MAP.cz without this would ship last frame's ceilings
   MW = N; MH = N; linkBoundaries(); decalGridInit(); explored = new Uint8Array(N * N); S.revealed = 0;
