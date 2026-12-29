@@ -439,7 +439,7 @@ function hurtBarrel(p, dmg) {
   burstParts(p.x, p.y, 0.6, 5, 1.6, '#ffcf70', 0.3, 0.05, true, 0.7);
   if (p.hp <= 0) { p.dead = true; p.boom = 0.02; }
 }
-function explode(x, y, z, radius, dmg, ownDmg) {
+function explode(x, y, z, radius, dmg, ownDmg, douseLamps = false) {
   SND.explosion(0);
   S.shake += 9; S.flash = 1.0; S.flashCol = [255, 170, 70];
   burstParts(x, y, z, 46, 5.5, '#ffd07a', 0.75, 0.13, true, 1.3);
@@ -471,6 +471,7 @@ function explode(x, y, z, radius, dmg, ownDmg) {
     }
   }
   for (const p of PROPS) if (p.kind === 'barrel' && !p.dead && Math.hypot(p.x - x, p.y - y) < radius * 0.9 && banded(p.x, p.y)) { p.dead = true; p.boom = 0.12 + Math.random() * 0.16; }
+  if (douseLamps) for (const p of PROPS) if (p.kind === 'lamp' && Math.hypot(p.x - x, p.y - y) < radius && banded(p.x, p.y)) douseLamp(p);
   const pd = Math.hypot(P.x - x, P.y - y);
   if (pd < radius * 1.1 && ownDmg && banded(P.x, P.y)) {
     if (pd < 0.9 || los(x, y, P.x, P.y)) damagePlayer(ownDmg * (1 - pd / (radius * 1.1)), Math.atan2(y - P.y, x - P.x), true);
@@ -1360,7 +1361,7 @@ function updateProjectiles(dt) {
       p.trail = (p.trail || 0) + dt;
       if (p.trail > 0.03) { p.trail = 0; addPart(p.x, p.y, p.z, rnd(0.3), rnd(0.3), 0.2, 0.5, '#ffdd88', 0.05, true); }
       if (p.t <= 0) {
-        explode(p.x, p.y, p.z, 3.4, 95, 42);
+        explode(p.x, p.y, p.z, 3.4, 95, 42, true);
         // A grenade can draw unaware hostiles to its blast instead of the player. Run after the
         // blast's damage and propagation so close hits keep their existing behavior; barrels do not cue here.
         alertEnemies(p.x, p.y, 9, 1);

@@ -4971,6 +4971,95 @@ const release = () => fire('mouseup', { button: 0 });
     }
   }
 
+  /* #1226: a grenade blast douses a lamp in its existing band and radius, while the blast
+     still draws unaware hostiles to its landing cell. The lit and dark arms use clear sight;
+     the blocked arm keeps the hostile outside damage range and the player outside self-blast. */
+  {
+    sandbox.__grenadeKey = (code, down) => fire(down ? 'keydown' : 'keyup',
+      { code, preventDefault: noop, repeat: false });
+    const random = sandbox.Math.random;
+    let arms;
+    try {
+      arms = vm.runInContext(`(() => {
+        const arm = action => {
+          let seed = 0x1226;
+          Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+          startLevel(0, true); S.mode = 'play'; S.locked = true; S.diff = 1; S.exitOpen = false;
+          Math.random = () => 0.5;
+          const x0 = 2, y0 = 2, SZ = 26;
+          for (let y = y0 - 1; y <= y0 + SZ; y++) for (let x = x0 - 1; x <= x0 + SZ; x++) {
+            const i = y * MW + x, edge = x === x0 - 1 || x === x0 + SZ || y === y0 - 1 || y === y0 + SZ;
+            MAP.cell[i] = edge ? 1 : 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+          }
+          const sightArm = action === 'lit' || action === 'dark';
+          if (!sightArm) MAP.cell[(y0 + 4) * MW + (x0 + 9)] = 1;
+          linkBoundaries();
+          ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0; DECALS.length = 0; LIGHTS.length = 0;
+          for (const a of [MAP.light, MAP.lR, MAP.lG, MAP.lB, MAP.lw]) a.fill(0);
+          MAP.lt.fill(128); MAP.tintDirty = false; MAP.dousedLights = []; MAP.lightAuthored = false;
+          for (const k in keys) delete keys[k]; mouse.down = mouse.rdown = false; mouse.dx = mouse.dy = 0;
+          P.x = 4.5; P.y = 6.5; P.z = 0; P.air = false; P.vx = P.vy = P.vz = 0;
+          P.hp = 100; P.armor = 0; P.deadT = 0; P.crouch = 0; P.lean = 0; P.ang = 0; P.pitch = -100;
+          P.recoil = 0; P.kick = 0; P.ads = 0; P.fireT = 0; P.reloadT = 0; P.swapT = 0; P.semiLock = false; P.weapon = 0;
+          P.mag = [12, 6, 34]; P.reserve = [150, 66, 280]; P.shots = 0; P.hits = 0; P.kills = 0; P.dmg = 0; P.gren = 1;
+          const lx = action === 'far' ? 17.5 : 9.753142857100888, ly = 6.5;
+          const L = { x: lx, y: ly, z: LHOVER, r: 7.2, str: 1, col: [255, 220, 160], stat: 1 };
+          const lamp = { tex: PROP.lamp, x: lx, y: ly, scale: 0.95, z: 0, kind: 'lamp', yaw: 0, light: L };
+          PROPS.push(lamp); LIGHTS.push(L); window.__lampProp = lamp; window.__lampLight = L;
+          const e = makeEnemy('grunt', sightArm ? 4.5 : 13.5, sightArm ? 16.5 : 6.5);
+          e.hp = e.maxhp = 34; e.state = 'sleep'; e.alert = false; e.cd = 999; e.atkT = 0; e.loseT = 1.6; e.search = 0;
+          e.type = Object.assign({}, e.type, { sight: 12, spd: 0, reach: 0, proj: 0, cd: 999 });
+          e.vx = e.vy = e.svx = e.svy = 0; e.air = false; ENEMIES.push(e); window.__lampEnemy = e;
+          rebakeLightField();
+          const snap = () => ({ doused: !!lamp.doused, lightDoused: !!L.doused, str: L.str,
+            solid: propSolid(lamp), light: cellLightAt(P.x, P.y), pooled: inDousedPool(P.x, P.y),
+            sight: losZ(e.x, e.y, bodyAlt(e) + e.scale * 0.62, P.x, P.y, eyeH()),
+            alert: e.alert, state: e.state, lx: e.lx, ly: e.ly, enemyHp: e.hp, playerHp: P.hp,
+            gren: P.gren, mag: P.mag[0], shots: P.shots, projectiles: PROJ.length,
+            band: floorAt(P.x, P.y) === floorAt(lamp.x, lamp.y) && floorAt(e.x, e.y) === floorAt(P.x, P.y) });
+          const before = snap();
+          if (action !== 'lit') {
+            window.__grenadeKey('KeyG', true); window.__grenadeKey('KeyG', false);
+            let n = 0; for (; n < 240 && PROJ.some(p => p.kind === 'gren'); n++) updateProjectiles(1 / 60);
+            for (let i = 0; i < 40; i++) updateProps(1 / 60);
+          }
+          if (sightArm) updateEnemies(1 / 60);
+          return { action, before, after: snap() };
+        };
+        return { grenade: arm('grenade'), far: arm('far'), lit: arm('lit'), dark: arm('dark') };
+      })()`, ctxVm);
+    } catch (e) {
+      expect('grenade lamp regression setup (#1226)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      sandbox.Math.random = random;
+      delete sandbox.__grenadeKey;
+      vm.runInContext('delete window.__lampProp; delete window.__lampLight; delete window.__lampEnemy', ctxVm);
+    }
+    if (arms) {
+      const g = arms.grenade, f = arms.far, l = arms.lit, d = arms.dark;
+      expect('grenade lamp regression found same-band encounters (#1226)',
+        [g, f, l, d].every(a => a && a.before.band && a.after.band), JSON.stringify(arms));
+      expect('real G detonates one grenade and douses the lamp without changing blast damage (#1226)',
+        g.before.gren === 1 && !g.before.doused && !g.before.pooled && !g.before.sight &&
+        g.after.gren === 0 && g.after.projectiles === 0 && g.after.doused && g.after.lightDoused &&
+        g.after.str === 0 && g.after.solid && g.after.pooled && g.after.light <= 0.05 &&
+        g.after.enemyHp === 34 && g.after.playerHp === 100 && g.after.mag === 12 && g.after.shots === 0,
+        JSON.stringify(g));
+      expect('the grenade blast draws the sleeping grunt to the blast cell (#1226)',
+        g.after.alert && g.after.state === 'chase' && Math.abs(g.after.lx - 9.753142857100888) < 0.001 &&
+        Math.abs(g.after.ly - 6.5) < 0.001, JSON.stringify(g.after));
+      expect('a lamp outside the grenade blast remains lit (#1226)',
+        !f.after.doused && !f.after.lightDoused && f.after.str === 1 && f.after.solid && f.after.gren === 0,
+        JSON.stringify(f));
+      expect('the lit clear-sight control permits new acquisition (#1226)',
+        !l.before.pooled && l.before.sight && !l.after.doused && l.after.alert && l.after.state === 'chase',
+        JSON.stringify(l));
+      expect('the grenade-created dark pool prevents new sight acquisition (#1226)',
+        d.after.doused && d.after.lightDoused && d.after.pooled && d.after.light <= 0.05 && d.after.sight &&
+        !d.after.alert && d.after.state === 'sleep', JSON.stringify(d));
+    }
+  }
+
   if (RASTER_SUMMARY) console.log(RASTER_SUMMARY);
   console.log(`${failed} assertion(s) failed`);
   console.log(process.exitCode ? 'SMOKE FAILED' : 'SMOKE PASSED');
