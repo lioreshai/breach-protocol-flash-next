@@ -7,13 +7,14 @@ const OVS = ['menu', 'pause', 'dead', 'win'];
 let grenadeAim = false;
 let abandonHold = 0;
 let abandonLatch = false;
+let lastTouchAt = 0;
 function clearLean() {
   P.lean = 0;
   keys['KeyZ'] = false;
   keys['KeyV'] = false;
 }
-function show(id) { OVS.forEach(m => $(m).classList.toggle('show', m === id)); }
-function hideOv() { OVS.forEach(m => $(m).classList.remove('show')); }
+function show(id) { OVS.forEach(m => $(m).classList.toggle('show', m === id)); syncTouchControls(); }
+function hideOv() { OVS.forEach(m => $(m).classList.remove('show')); syncTouchControls(); }
 
 function setDiff(i) {
   S.diff = i;
@@ -31,6 +32,7 @@ function setLoadout(i) {
 
 function resetRun() {
   clearLean();
+  resetTouchInput();
   P.flashlight = false;
   removeFlashlightLight();
   S.returnMark = null;
@@ -188,6 +190,42 @@ function convertPortalAmmo() {
   P.gren++;
   killfeed('-' + cost + ' ' + WEAPONS[weapon].name + ' AMMO · +1 GRENADE', '#c8e05a');
 }
+function convertPortalHealthAmmo() {
+  if (!atExitPortal()) {
+    killfeed('OPEN PORTAL REQUIRED · HEALTH FOR AMMO', '#ffb04a');
+    return;
+  }
+  const cost = 15, amount = 12, weapon = P.weapon;
+  if (P.hp <= cost) {
+    killfeed('INSUFFICIENT HP · NEED MORE THAN 15 HP TO TRADE', '#ffb04a');
+    return;
+  }
+  if (P.reserve[weapon] + amount > WEAPONS[weapon].cap) {
+    killfeed('RESERVE FULL · NEED ROOM FOR ' + amount + ' ' + WEAPONS[weapon].name + ' ROUNDS', '#ffb04a');
+    return;
+  }
+  P.hp -= cost;
+  P.reserve[weapon] += amount;
+  killfeed('-' + cost + ' HP · +' + amount + ' ' + WEAPONS[weapon].name + ' AMMO', '#7ee08a');
+}
+function convertPortalGrenadeAmmo() {
+  if (!atExitPortal()) {
+    killfeed('OPEN PORTAL REQUIRED · GRENADE FOR AMMO', '#ffb04a');
+    return;
+  }
+  const amount = 6, weapon = P.weapon;
+  if (P.gren < 1) {
+    killfeed('NO GRENADES · NEED 1 GRENADE FOR AMMO', '#ffb04a');
+    return;
+  }
+  if (P.reserve[weapon] + amount > WEAPONS[weapon].cap) {
+    killfeed('RESERVE FULL · NEED ROOM FOR ' + amount + ' ' + WEAPONS[weapon].name + ' ROUNDS', '#ffb04a');
+    return;
+  }
+  P.gren--;
+  P.reserve[weapon] += amount;
+  killfeed('-1 GRENADE · +' + amount + ' ' + WEAPONS[weapon].name + ' AMMO', '#c8e05a');
+}
 function returnToPreviousSector() {
   const trip = S.returnTrip;
   if (!atReturnArrival()) return;
@@ -223,7 +261,7 @@ function continueRun() {
   S.continueAvailable = false; updateContinueButton();
   resume();
 }
-function resume() { clearLean(); S.mode = 'play'; hideOv(); lockPointer(); }
+function resume() { clearLean(); resetTouchInput(); S.mode = 'play'; hideOv(); lockPointer(); }
 
 function pauseGame() {
   if (S.mode !== 'play') return;
@@ -234,11 +272,13 @@ function pauseGame() {
   // a wall and keeps firing - and there were four ways in, each clearing something
   // different, so this is the one place that decides what pausing means.
   mouse.down = false; mouse.rdown = false; P.meleeQueued = false; P.shoveQueued = false; grenadeAim = false;
+  resetTouchInput();
   for (const k in keys) delete keys[k];
   abandonHold = 0; abandonLatch = false;
 }
 function toMenu() {
   clearLean();
+  resetTouchInput();
   // Only a living paused run is held for Continue. Death, victory, and other menu exits
   // keep the old fresh-deal behavior and never expose a stale continue action.
   const canContinue = S.mode === 'pause' && P.hp > 0 && P.deadT <= 0;
@@ -253,8 +293,118 @@ function toMenu() {
   }
 }
 function lockPointer() {
+  if (touchInput.enabled) return;
   try { const p = cv.requestPointerLock && cv.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
 }
+
+/* ---------------- touch controls ---------------- */
+function syncTouchControls() {
+  const panel = $('touch-controls');
+  if (panel) panel.classList.toggle('show', touchInput.enabled && S.mode === 'play');
+}
+function resetTouchInput() {
+  touchInput.moveX = touchInput.moveY = touchInput.lookDX = touchInput.lookDY = 0;
+  touchInput.fire = touchInput.aim = touchInput.interact = false;
+  for (const id in touchInput.pointers) delete touchInput.pointers[id];
+  const knob = $('touch-knob');
+  if (knob) knob.style.transform = 'translate(0px,0px)';
+}
+function enableTouch() {
+  lastTouchAt = Date.now();
+  if (!touchInput.enabled) {
+    touchInput.enabled = true;
+    S.locked = false;
+    if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+  }
+  syncTouchControls();
+}
+function noteDesktopInput(e, force = false) {
+  if (!touchInput.enabled) return;
+  if (!force && (Date.now() - lastTouchAt < 500 || (e && e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents))) return;
+  touchInput.enabled = false;
+  resetTouchInput();
+  syncTouchControls();
+}
+function updateTouchJoystick(p) {
+  const base = $('touch-move');
+  if (!base) return;
+  const r = base.getBoundingClientRect ? base.getBoundingClientRect() : { left: 0, top: 0, width: 124, height: 124 };
+  const radius = Math.max(24, r.width * 0.32);
+  let dx = p.x - (r.left + r.width / 2), dy = p.y - (r.top + r.height / 2);
+  const d = Math.hypot(dx, dy);
+  if (d > radius) { dx *= radius / d; dy *= radius / d; }
+  touchInput.moveX = dx / radius;
+  touchInput.moveY = -dy / radius;
+  const knob = $('touch-knob');
+  if (knob) knob.style.transform = `translate(${dx}px,${dy}px)`;
+}
+function refreshTouchState() {
+  touchInput.fire = touchInput.aim = touchInput.interact = false;
+  let move = null;
+  for (const id in touchInput.pointers) {
+    const p = touchInput.pointers[id];
+    if (p.kind === 'fire') touchInput.fire = true;
+    else if (p.kind === 'aim') touchInput.aim = true;
+    else if (p.kind === 'interact') touchInput.interact = true;
+    else if (p.kind === 'move' && !move) move = p;
+  }
+  if (move) updateTouchJoystick(move);
+  else {
+    touchInput.moveX = touchInput.moveY = 0;
+    const knob = $('touch-knob');
+    if (knob) knob.style.transform = 'translate(0px,0px)';
+  }
+}
+function touchInteract() {
+  if (S.mode !== 'play' || P.deadT > 0) return;
+  if (atExitPortal()) { nextLevel(); return; }
+  if (atReturnArrival()) { returnToPreviousSector(); return; }
+}
+function touchPointerDown(kind, e) {
+  if (e.pointerType && e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+  enableTouch();
+  const id = e.pointerId;
+  if (touchInput.pointers[id]) return;
+  touchInput.pointers[id] = { kind, x: e.clientX || 0, y: e.clientY || 0 };
+  if (kind === 'interact') touchInteract();
+  refreshTouchState();
+  if (e.preventDefault) e.preventDefault();
+  if (e.stopPropagation) e.stopPropagation();
+  const el = $(kind === 'move' ? 'touch-move' : kind === 'look' ? 'touch-look' : kind === 'fire' ? 'touch-fire' : kind === 'aim' ? 'touch-aim' : 'touch-use');
+  if (el && el.setPointerCapture) { try { el.setPointerCapture(id); } catch (err) {} }
+}
+function touchPointerMove(e) {
+  const p = touchInput.pointers[e.pointerId];
+  if (!p) return;
+  const dx = (e.clientX || 0) - p.x, dy = (e.clientY || 0) - p.y;
+  p.x = e.clientX || 0; p.y = e.clientY || 0;
+  if (p.kind === 'look') { touchInput.lookDX += dx; touchInput.lookDY += dy; }
+  else if (p.kind === 'move') updateTouchJoystick(p);
+  if (e.preventDefault) e.preventDefault();
+}
+function touchPointerUp(e) {
+  const p = touchInput.pointers[e.pointerId];
+  if (!p) return;
+  delete touchInput.pointers[e.pointerId];
+  // Keep an unreleased drag's look delta for updatePlayer, which consumes and clears it.
+  // Only the held pointer is released here; pause/menu resetTouchInput still cancels pending look.
+  refreshTouchState();
+  if (e.preventDefault) e.preventDefault();
+}
+function bindTouchControl(id, kind) {
+  const el = $(id);
+  if (el) el.addEventListener('pointerdown', e => touchPointerDown(kind, e));
+}
+bindTouchControl('touch-move', 'move');
+bindTouchControl('touch-look', 'look');
+bindTouchControl('touch-fire', 'fire');
+bindTouchControl('touch-aim', 'aim');
+bindTouchControl('touch-use', 'interact');
+addEventListener('pointermove', touchPointerMove, { passive: false });
+addEventListener('pointerup', touchPointerUp);
+addEventListener('pointercancel', touchPointerUp);
+addEventListener('lostpointercapture', touchPointerUp);
+addEventListener('pointerdown', e => { if (e.pointerType === 'touch' || e.pointerType === 'pen') enableTouch(); }, { passive: true });
 
 /* ---------------- menus ---------------- */
 $('start').onclick = startGame;
@@ -272,10 +422,12 @@ $('quit').onclick = toMenu; $('quit2').onclick = toMenu;
 $('again').onclick = () => { resetRun(); startLevel(S.level, false); resume(); };
 $('again2').onclick = () => { resetRun(); startLevel(0, false); resume(); };
 cv.addEventListener('mousedown', e => {
+  noteDesktopInput(e);
   // The click that grants pointer lock must not also pull the trigger.
   if (S.mode === 'play' && !S.locked) { lockPointer(); e.stopPropagation(); }
 });
 addEventListener('mousedown', e => {
+  noteDesktopInput(e);
   if (S.mode !== 'play' || !S.locked) return;
   if (e.button === 0) {
     mouse.down = true;
@@ -297,12 +449,13 @@ addEventListener('mousemove', e => {
 addEventListener('wheel', e => { if (S.mode === 'play') cycleWeapon(e.deltaY > 0 ? 1 : -1); }, { passive: true });
 document.addEventListener('pointerlockchange', () => {
   S.locked = document.pointerLockElement === cv;
-  if (!S.locked && S.mode === 'play') pauseGame();
+  if (!S.locked && S.mode === 'play' && !touchInput.enabled) pauseGame();
 });
 addEventListener('blur', () => { pauseGame(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
 
 addEventListener('keydown', e => {
+  noteDesktopInput(e, true);
   const c = e.code;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'F3', 'Numpad0', 'Numpad2', 'Numpad4', 'Numpad6', 'Numpad8'].includes(c)) e.preventDefault();
   if (e.repeat) { keys[c] = true; return; }
@@ -316,6 +469,8 @@ addEventListener('keydown', e => {
   if (c === 'Enter' && atExitPortal()) { abandonLatch = true; nextLevel(); return; }
   if (c === 'KeyN' && atExitPortal()) { nextLevel(true); return; }
   if (c === 'KeyU') { convertPortalAmmo(); return; }
+  if (c === 'KeyI') { convertPortalHealthAmmo(); return; }
+  if (c === 'KeyO') { convertPortalGrenadeAmmo(); return; }
   if (c === 'KeyN' && P.bankedKit) {
     const before = P.hp;
     P.hp = Math.min(100, P.hp + 15);
@@ -583,6 +738,11 @@ addEventListener('resize', () => { resize(); });
 setDiff(1);
 genLevel(0);
 S.mode = 'title';
+const coarseTouch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+const finePointer = typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
+const touchPoints = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
+touchInput.enabled = !!(coarseTouch || (touchPoints && !finePointer));
+syncTouchControls();
 updateContinueButton();
 banner('', 0);
 requestAnimationFrame(frame);

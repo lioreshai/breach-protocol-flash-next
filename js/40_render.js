@@ -7059,16 +7059,18 @@ function drawHUD(U) {
     const returning = S.returnTrip && S.returnTrip.phase === 'previous';
     const y = DH * 0.72;
     ctx.fillStyle = 'rgba(5,10,16,.78)';
-    ctx.fillRect(DW / 2 - 250 * U, y - 30 * U, 500 * U, 82 * U);
+    ctx.fillRect(DW / 2 - 250 * U, y - 30 * U, 500 * U, (returning ? 82 : 102) * U);
     ctx.textAlign = 'center';
     ctx.font = `800 ${15 * U}px ui-monospace,monospace`; ctx.fillStyle = '#7ff0ff';
     ctx.fillText(returning ? 'PRESS ENTER TO RETURN TO SECTOR ' + (S.returnTrip.toLevel + 1) : 'PRESS ENTER TO ADVANCE · +15 HP', DW / 2, y);
     if (!returning) {
+      ctx.font = `600 ${11 * U}px ui-monospace,monospace`; ctx.fillStyle = '#c8e05a';
+      ctx.fillText('U: 12 AMMO → +1 GRENADE   I: 15 HP → +12 AMMO   O: 1 GRENADE → +6 AMMO', DW / 2, y + 20 * U);
       ctx.fillStyle = '#7ee08a';
-      ctx.fillText('N: BANK +15 HP / ADVANCE', DW / 2, y + 20 * U);
+      ctx.fillText('N: BANK +15 HP / ADVANCE', DW / 2, y + 40 * U);
     }
     ctx.font = `600 ${11 * U}px ui-monospace,monospace`; ctx.fillStyle = 'rgba(200,220,235,.9)';
-    ctx.fillText(returning ? 'NO SECOND CLEAR RECOVERY' : 'STAY TO COLLECT SUPPLIES', DW / 2, y + 40 * U);
+    ctx.fillText(returning ? 'NO SECOND CLEAR RECOVERY' : 'STAY TO COLLECT SUPPLIES', DW / 2, y + (returning ? 40 : 60) * U);
   } else if (S.mode === 'play' && atClosedExitPortal()) {
     const y = DH * 0.72;
     ctx.fillStyle = 'rgba(5,10,16,.78)';

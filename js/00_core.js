@@ -301,6 +301,12 @@ const P = {
 };
 const keys = Object.create(null);
 const mouse = { down: false, rdown: false, dx: 0, dy: 0 };
+// Touch mirrors the existing input state instead of creating a second player controller.
+// Pointer IDs own each held control so releasing one finger cannot clear another finger's action.
+const touchInput = {
+  enabled: false, moveX: 0, moveY: 0, lookDX: 0, lookDY: 0,
+  fire: false, aim: false, interact: false, pointers: Object.create(null)
+};
 const feed = [];
 function banner(text, t = 2.6) { S.banner = text; S.bannerT = t; }
 function killfeed(text, col) { feed.unshift({ text, col: col || '#ffcbb3', t: 3.4 }); if (feed.length > 6) feed.pop(); }
