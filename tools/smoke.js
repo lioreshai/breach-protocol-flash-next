@@ -34,6 +34,7 @@ function canvasStub() {
 }
 const elements = {};
 function elStub(id) {
+  if (elements[id]) return elements[id];
   const reg = {};
   const base = {
     id, classList: { add: noop, remove: noop, toggle: noop, contains: () => false }, textContent: '', onclick: null,
@@ -3132,6 +3133,104 @@ const release = () => fire('mouseup', { button: 0 });
     }
   }
 
+  /* #1214: F can douse a lamp at melee reach without firing a shot or making gunfire noise.
+     The pistol arm is the control; the sight arms use the same flat encounter with a clear sight line. */
+  {
+    sandbox.__lampKey = (code, down) => fire(down ? 'keydown' : 'keyup',
+      { code, preventDefault: noop, repeat: false });
+    sandbox.__lampMouse = down => fire(down ? 'mousedown' : 'mouseup', { button: 0 });
+    const random = sandbox.Math.random;
+    let encounter;
+    try {
+      encounter = vm.runInContext(`(() => {
+        const R0 = Math.random;
+        const arm = action => {
+          let seed = 0x1214;
+          Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+          startLevel(0, true); S.mode = 'play'; S.locked = true; S.diff = 1; S.exitOpen = false;
+          const x0 = 2, y0 = 2, SZ = 12;
+          for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++) {
+            const i = y * MW + x;
+            MAP.cell[i] = 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+          }
+          if (action === 'gun' || action === 'melee') MAP.cell[(y0 + 2) * MW + (x0 + 4)] = 1;
+          linkBoundaries();
+          const reach = bfsReach(MAP.cell, MAP.fz, MW, (y0 + 2) * MW + x0 + 2, MAP.vb, MAP.feat);
+          const reachable = reach[(y0 + 2) * MW + x0 + 6] >= 0;
+          ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0; LIGHTS.length = 0;
+          for (const k in keys) delete keys[k];
+          mouse.down = false; mouse.rdown = false; mouse.dx = mouse.dy = 0;
+          P.x = x0 + 2.5; P.y = y0 + 2.5; P.z = floorAt(P.x, P.y); P.air = false; P.vz = 0;
+          P.vx = P.vy = 0; P.hp = 100; P.armor = 0; P.deadT = 0; P.crouch = 0; P.lean = 0;
+          P.ang = Math.PI / 4; P.pitch = 0; P.recoil = 0; P.kick = 0; P.ads = 0;
+          P.fireT = 0; P.reloadT = 0; P.swapT = 0; P.semiLock = false; P.weapon = 0;
+          P.mag = [12, 6, 34]; P.reserve = [150, 66, 280]; P.shots = 0; P.flashlight = false;
+          const e = makeEnemy('grunt', P.x + 4, P.y);
+          e.hp = e.maxhp = 34; e.state = 'sleep'; e.alert = false; e.cd = 999; e.atkT = 0;
+          e.vx = e.vy = e.svx = e.svy = 0; e.air = false;
+          e.type = Object.assign({}, e.type, { sight: 8, spd: 0, reach: 0, proj: 0, cd: 999 });
+          ENEMIES.push(e); window.__lampEnemy = e;
+          const L = { x: P.x + 0.8, y: P.y + 0.8, z: 0.78, r: 7.2, str: 1, col: [255, 220, 160], stat: 1 };
+          const p = { tex: PROP.lamp, x: L.x, y: L.y, scale: 0.95, z: 0, kind: 'lamp', yaw: 0, light: L };
+          PROPS.push(p); LIGHTS.push(L); window.__lampProp = p; window.__lampLight = L;
+          MAP.dousedLights = []; MAP.lightAuthored = false;
+          rebakeLightField();
+          const snap = () => ({
+            doused: !!p.doused, lightDoused: !!L.doused, str: L.str, solid: propSolid(p),
+            blocked: propBlocks(p.x, p.y, 0.28, P.z), mag: P.mag.slice(), reserve: P.reserve.slice(),
+            shots: P.shots, fireT: P.fireT, alert: e.alert, state: e.state, pooled: inDousedPool(P.x, P.y),
+            light: cellLightAt(P.x, P.y), sight: losZ(e.x, e.y, bodyAlt(e) + e.scale * 0.62, P.x, P.y, eyeH())
+          });
+          const before = snap();
+          Math.random = () => 0;
+          if (action === 'gun') {
+            window.__lampMouse(true); update(1 / 60); window.__lampMouse(false);
+          } else if (action === 'melee' || action === 'sightDoused') {
+            window.__lampKey('KeyF', true); window.__lampKey('KeyF', false);
+            update(1 / 60); update(1 / 60);
+          } else if (action === 'sightLit') {
+            updateEnemies(1 / 60);
+          }
+          const after = snap();
+          Math.random = R0;
+          return { action, reachable, before, after };
+        };
+        return { gun: arm('gun'), melee: arm('melee'), sightLit: arm('sightLit'), sightDoused: arm('sightDoused') };
+      })()`, ctxVm);
+    } catch (e) {
+      expect('melee lamp regression setup (#1214)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      sandbox.Math.random = random;
+      delete sandbox.__lampKey; delete sandbox.__lampMouse;
+      vm.runInContext('delete window.__lampEnemy; delete window.__lampProp; delete window.__lampLight', ctxVm);
+    }
+    if (encounter) {
+      const g = encounter.gun, m = encounter.melee, lit = encounter.sightLit, dark = encounter.sightDoused;
+      const sameAmmo = a => JSON.stringify(a.before.mag) === JSON.stringify(a.after.mag) &&
+        JSON.stringify(a.before.reserve) === JSON.stringify(a.after.reserve);
+      const ready = [g, m, lit, dark].every(a => a && a.reachable);
+      expect('melee lamp regression found reachable flat encounters (#1214)', ready, JSON.stringify(encounter));
+      if (ready) {
+        expect('pistol lamp control keeps its shot, ammunition and gunfire alert (#1214)',
+          g.after.doused && g.after.lightDoused && g.after.solid && g.after.blocked &&
+          g.after.shots === 1 && g.after.mag[0] === 11 && g.after.alert && g.after.state === 'chase' && !g.after.sight,
+          JSON.stringify(g));
+        expect('KeyF douses a lamp quietly without ammunition or a gunfire alert (#1214)',
+          m.after.doused && m.after.lightDoused && m.after.solid && m.after.blocked && sameAmmo(m) &&
+          m.after.shots === 0 && !m.after.alert && m.after.state === 'sleep' && m.after.fireT > 0 &&
+          m.after.pooled && m.after.light === 0 && !m.after.sight,
+          JSON.stringify(m));
+        expect('the lit sight control restores grunt acquisition (#1214)',
+          !lit.before.pooled && lit.before.sight && lit.after.alert && lit.after.state === 'chase' && !lit.after.doused,
+          JSON.stringify(lit));
+        expect('melee dousing prevents new sight acquisition in the dark pool (#1214)',
+          dark.after.doused && dark.after.lightDoused && dark.after.pooled && dark.after.sight &&
+          !dark.after.alert && dark.after.state === 'sleep' && sameAmmo(dark) && dark.after.shots === 0,
+          JSON.stringify(dark));
+      }
+    }
+  }
+
   /* #1177: F turns an orb that is about to hit back without spending ammunition. The same real-key
      encounter also checks that an early press and no input still take damage, and that strafing remains
      an independent dodge. Enemy wind-up interruption is covered by the #1152 melee regression above. */
@@ -3413,6 +3512,111 @@ const release = () => fire('mouseup', { button: 0 });
     } else expect('crate-shove regression produced a result (#1157)', false, 'no result');
   }
 
+  /* #1220: X alone buys space without dealing damage or spending ammunition. Keep F and X+W
+     as separate actions in the same deterministic, real-input encounter. */
+  {
+    sandbox.__hostileShoveKey = (code, down) => fire(down ? 'keydown' : 'keyup',
+      { code, preventDefault: noop, repeat: false });
+    const random = sandbox.Math.random;
+    let encounter;
+    try {
+      encounter = vm.runInContext(`(() => {
+        const R0 = Math.random;
+        const setup = action => {
+          let seed = 0x1220;
+          Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+          startLevel(0, true); S.mode = 'play'; S.locked = false; S.diff = 1; S.exitOpen = false;
+          Math.random = () => 0.5;
+          const x0 = 2, y0 = 2, SZ = 12;
+          for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++) {
+            const i = y * MW + x;
+            MAP.cell[i] = 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+          }
+          linkBoundaries();
+          const reach = bfsReach(MAP.cell, MAP.fz, MW, (y0 + 2) * MW + x0 + 2, MAP.vb, MAP.feat);
+          for (let y = y0; y < y0 + SZ; y++) for (let x = x0; x < x0 + SZ; x++)
+            if (reach[y * MW + x] < 0) { Math.random = R0; return { skip: 'unreachable hostile-shove lane' }; }
+          ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0;
+          for (const k in keys) delete keys[k];
+          mouse.down = false; mouse.rdown = false; mouse.dx = mouse.dy = 0;
+          P.x = x0 + 2.5; P.y = y0 + 2.5; P.z = floorAt(P.x, P.y); P.air = false; P.vz = 0;
+          P.vx = P.vy = 0; P.hp = 100; P.armor = 0; P.deadT = 0; P.crouch = 0; P.lean = 0;
+          P.ang = 0; P.pitch = 0; P.recoil = 0; P.kick = 0; P.ads = 0;
+          P.fireT = 0; P.reloadT = 0; P.swapT = 0; P.semiLock = false; P.weapon = 0;
+          P.mag = [12, 6, 34]; P.reserve = [150, 66, 280]; P.shots = 0; P.hits = 0; P.dmg = 0;
+          P.shoveQueued = false; P.meleeQueued = false;
+          const away = action === 'range' || action === 'crate';
+          const e = makeEnemy('grunt', P.x + (action === 'range' ? 2 : away ? -0.8 : 0.8), P.y);
+          e.hp = e.maxhp = 34; e.state = away ? 'sleep' : 'chase'; e.alert = !away;
+          e.cd = 999; e.atkT = 0; e.atkMode = 'melee'; e.lx = P.x; e.ly = P.y; e.loseT = 9;
+          e.vx = e.vy = e.svx = e.svy = 0; e.air = false;
+          if (away) e.type = Object.assign({}, e.type, { spd: 0, reach: 0, proj: 0 });
+          ENEMIES.push(e); window.__hostileShoveEnemy = e;
+          if (action === 'crate') PROPS.push({ tex: PROP.crate, x: x0 + 3.5, y: y0 + 2.5,
+            scale: CRATE_SCALE, z: floorAt(x0 + 3.5, y0 + 2.5), kind: 'crate', yaw: 0 });
+          if (action === 'melee') PROJ.push({ kind: 'orb', x: P.x - 1, y: P.y, z: P.z + 0.6,
+            vx: 8.6, vy: 0, vz: 0, t: 4.5, tex: PROP.orb[0], scale: 0.42, dmg: 9 });
+          return null;
+        };
+        const snap = () => {
+          const e = window.__hostileShoveEnemy, crate = PROPS.find(p => p.kind === 'crate');
+          return { enemy: { x: e.x, y: e.y, hp: e.hp, stagger: e.stagger },
+            playerHp: P.hp, mag: P.mag.slice(), reserve: P.reserve.slice(), shots: P.shots,
+            hits: P.hits, damage: P.dmg, crate: crate ? [crate.x, crate.y] : null,
+            orbs: PROJ.filter(p => p.kind === 'orb').map(p => ({ x: p.x, y: p.y, vx: p.vx, vy: p.vy,
+              deflected: !!p.deflected })) };
+        };
+        const arm = action => {
+          const skip = setup(action); if (skip) return skip;
+          const before = snap();
+          if (action === 'crate') window.__hostileShoveKey('KeyW', true);
+          if (action !== 'melee') {
+            window.__hostileShoveKey('KeyX', true); window.__hostileShoveKey('KeyX', false);
+          } else {
+            window.__hostileShoveKey('KeyF', true); window.__hostileShoveKey('KeyF', false);
+          }
+          update(1 / 60);
+          const immediate = snap();
+          if (action === 'shove') for (let f = 0; f < 8; f++) update(1 / 60);
+          const after = snap();
+          if (action === 'crate') window.__hostileShoveKey('KeyW', false);
+          for (const k in keys) delete keys[k];
+          Math.random = R0;
+          return { action, before, immediate, after };
+        };
+        const out = { shove: arm('shove'), melee: arm('melee'), crate: arm('crate'), range: arm('range') };
+        Math.random = R0; delete window.__hostileShoveEnemy;
+        return out;
+      })()`, ctxVm);
+    } catch (e) {
+      expect('hostile-shove regression setup (#1220)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      sandbox.Math.random = random;
+      delete sandbox.__hostileShoveKey;
+      vm.runInContext('delete window.__hostileShoveEnemy', ctxVm);
+    }
+    if (encounter) {
+      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+      const sameAmmo = a => same(a.before.mag, a.after.mag) && same(a.before.reserve, a.after.reserve) &&
+        a.before.shots === a.after.shots;
+      const s = encounter.shove, f = encounter.melee, c = encounter.crate, r = encounter.range;
+      expect('X alone shoves a nearby hostile away without damage, ammunition, shots or player HP (#1220)',
+        !!(s && !s.skip && s.after.enemy.x > s.before.enemy.x + 0.05 && s.after.enemy.stagger > 0 &&
+          s.after.enemy.hp === 34 && s.after.playerHp === 100 && sameAmmo(s) && s.after.damage === 0 &&
+          s.after.hits === 0), JSON.stringify(encounter.shove));
+      expect('F still damages and deflects without spending ammunition (#1220)',
+        !!(f && !f.skip && f.after.enemy.hp === 16 && f.after.damage === 18 && f.after.playerHp === 100 &&
+          sameAmmo(f) && f.after.orbs.length === 1 && f.after.orbs[0].deflected && f.after.orbs[0].vx < 0),
+        JSON.stringify(encounter.melee));
+      expect('X+W still moves only the crate and does not shove a hostile (#1220)',
+        !!(c && !c.skip && c.after.crate[0] === c.before.crate[0] + 1 && c.after.crate[1] === c.before.crate[1] &&
+          c.after.enemy.stagger === 0 && c.after.enemy.hp === 34 && sameAmmo(c)), JSON.stringify(encounter.crate));
+      expect('X leaves a hostile beyond melee reach unchanged (#1220)',
+        !!(r && !r.skip && r.after.enemy.x === r.before.enemy.x && r.after.enemy.y === r.before.enemy.y &&
+          r.after.enemy.stagger === 0 && r.after.enemy.hp === 34 && sameAmmo(r)), JSON.stringify(encounter.range));
+    } else expect('hostile-shove regression produced a result (#1220)', false, 'no result');
+  }
+
   /* #1159: grounded Z/V lean moves the eye and shot origin, never the body. This is deliberately
      a crate fixture: the centered +x ray hits it, while either leaned ray clears its footprint. */
   {
@@ -3596,6 +3800,138 @@ const release = () => fire('mouseup', { button: 0 });
       expect('VK-36 AUTO keeps the existing automatic rate (#1169)',
         vk.autoHold.shots - vk.semiSecond.shots === 5 && vk.autoHold.mag === vk.semiSecond.mag - 5,
         JSON.stringify(vk));
+    }
+  }
+
+  /* #1198: the title choice limits the weapons available to the run, not their ammunition. */
+  {
+    const loadoutState = () => vm.runInContext(`({loadout:S.loadout,carried:P.carried.slice(),weapon:P.weapon,
+      mag:P.mag.slice(),reserve:P.reserve.slice(),swapT:P.swapT,reloadT:P.reloadT,reloadPartial:P.reloadPartial})`, ctxVm);
+    const deploy = id => {
+      vm.runInContext('toMenu()', ctxVm);
+      el(id).onclick();
+      el('start').onclick();
+      vm.runInContext(`S.locked=true; ENEMIES.length=0; PROPS.length=0; PROJ.length=0;
+        PICKUPS.length=0; PARTS.length=0; P.hp=100; P.deadT=0;`, ctxVm);
+    };
+    const settleSwap = () => frames(25);
+    const wheel = deltaY => fire('wheel', { deltaY });
+    const hudSlots = () => {
+      capturedText.length = 0; captureText = true;
+      vm.runInContext('drawHUD(1)', ctxVm);
+      captureText = false;
+      return capturedText.filter(t => /^\d  /.test(t));
+    };
+    const initialAmmo = s => JSON.stringify(s.mag) === JSON.stringify([12,6,34]) &&
+      JSON.stringify(s.reserve) === JSON.stringify([150,66,280]);
+    const sameWeapon = (a, b) => a.weapon === b.weapon && a.swapT === b.swapT;
+    try {
+      const runs = {};
+      for (const [id, loadout, carried, digit, other] of [
+        ['l1', 1, [0,1], 'Digit3', 1],
+        ['l2', 2, [0,2], 'Digit2', 2]
+      ]) {
+        deploy(id);
+        const initial = loadoutState();
+        const slots = hudSlots();
+        press(digit);
+        const blocked = loadoutState();
+        press(other === 1 ? 'Digit2' : 'Digit3');
+        const selected = loadoutState();
+        settleSwap();
+        wheel(1);
+        const forward = loadoutState();
+        settleSwap();
+        wheel(-1);
+        const backward = loadoutState();
+        runs[id] = { initial, slots, blocked, selected, forward, backward };
+        expect(`${id} deploys only its carried weapons with normal ammunition (#1198)`,
+          initial.loadout === loadout && JSON.stringify(initial.carried) === JSON.stringify(carried) &&
+          initial.weapon === 0 && initialAmmo(initial) && sameWeapon(initial, blocked) &&
+          selected.weapon === other && selected.swapT > 0 && initialAmmo(selected) &&
+          forward.weapon === 0 && backward.weapon === other,
+          JSON.stringify(runs[id]));
+        expect(`${id} HUD lists only carried weapon slots (#1198)`,
+          slots.length === 2 && slots.some(t => t.includes('M9 SIDEARM')) &&
+          slots.some(t => t.includes(other === 1 ? 'M870 BREACHER' : 'VK-36 AUTOGUN')) &&
+          !slots.some(t => t.includes(other === 1 ? 'VK-36 AUTOGUN' : 'M870 BREACHER')),
+          JSON.stringify(slots));
+      }
+      deploy('l0');
+      const allInitial = loadoutState();
+      const allSlots = hudSlots();
+      press('Digit2'); settleSwap();
+      const allSecond = loadoutState();
+      press('Digit3'); settleSwap();
+      const allThird = loadoutState();
+      press('Digit1'); settleSwap();
+      const allFirst = loadoutState();
+      wheel(1); settleSwap();
+      const allWheelSecond = loadoutState();
+      wheel(1); settleSwap();
+      const allWheelThird = loadoutState();
+      wheel(1); settleSwap();
+      const allWheelWrap = loadoutState();
+      wheel(-1);
+      const allWheelBack = loadoutState();
+      expect('All weapons preserves number-key and wheel selection (#1198)',
+        JSON.stringify(allInitial.carried) === JSON.stringify([0,1,2]) && initialAmmo(allInitial) &&
+        allSecond.weapon === 1 && allThird.weapon === 2 && allFirst.weapon === 0 &&
+        allWheelSecond.weapon === 1 && allWheelThird.weapon === 2 && allWheelWrap.weapon === 0 &&
+        allWheelBack.weapon === 2 && allSlots.length === 3,
+        JSON.stringify({allInitial,allSecond,allThird,allFirst,allWheelSecond,allWheelThird,allWheelWrap,allWheelBack,allSlots}));
+
+      deploy('l1');
+      vm.runInContext(`P.weapon=0; P.mag=[3,6,34]; P.reserve=[150,66,280];
+        P.reloadT=0; P.reloadPartial=false; P.swapT=0; P.swapFrom=-1; P.fireT=0;
+        for (const k in keys) delete keys[k]; mouse.down=false; mouse.rdown=false;`, ctxVm);
+      const shiftReload = () => {
+        fire('keydown', {code:'ShiftLeft', shiftKey:true, preventDefault:noop, repeat:false});
+        fire('keydown', {code:'KeyR', shiftKey:true, preventDefault:noop, repeat:false});
+        fire('keyup', {code:'KeyR', shiftKey:true, preventDefault:noop});
+        fire('keyup', {code:'ShiftLeft', shiftKey:false, preventDefault:noop});
+      };
+      shiftReload();
+      const reloadStarted = loadoutState();
+      frames(60);
+      const reloaded = loadoutState();
+      shiftReload();
+      frames(10);
+      const reloadRestarted = loadoutState();
+      press('Digit2');
+      const switched = loadoutState();
+      press('Digit3');
+      const blocked = loadoutState();
+      settleSwap();
+      wheel(1);
+      settleSwap();
+      const wheelForward = loadoutState();
+      wheel(-1);
+      settleSwap();
+      const wheelBack = loadoutState();
+      vm.runInContext(`P.weapon=1; P.swapT=0; P.swapFrom=-1; P.mag[1]=1; P.reserve[1]=66;
+        P.reloadT=0; P.reloadPartial=false; P.fireT=0;`, ctxVm);
+      press('KeyR');
+      const cancelStarted = loadoutState();
+      press('KeyR');
+      const cancelled = loadoutState();
+      expect('Breach Shift+R partially reloads and switching cancels it without losing carried-only input (#1198)',
+        reloadStarted.reloadT > 0 && reloadStarted.reloadPartial &&
+        reloaded.reloadT === 0 && !reloaded.reloadPartial && reloaded.mag[0] === 7 && reloaded.reserve[0] === 146 &&
+        reloadRestarted.reloadT > 0 && reloadRestarted.reloadPartial &&
+        switched.weapon === 1 && switched.reloadT === 0 && !switched.reloadPartial && switched.swapT > 0 &&
+        switched.mag[0] === 7 && switched.reserve[0] === 146 &&
+        blocked.weapon === 1 && blocked.swapT === switched.swapT &&
+        wheelForward.weapon === 0 && wheelBack.weapon === 1,
+        JSON.stringify({reloadStarted,reloaded,reloadRestarted,switched,blocked,wheelForward,wheelBack}));
+      expect('Breach R cancellation leaves the M870 magazine and reserve unchanged (#1198)',
+        cancelStarted.reloadT > 0 && cancelled.reloadT === 0 && !cancelled.reloadPartial &&
+        cancelled.mag[1] === 1 && cancelled.reserve[1] === 66,
+        JSON.stringify({cancelStarted,cancelled}));
+    } catch (e) {
+      expect('loadout regression setup (#1198)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      el('l0').onclick();
     }
   }
 
@@ -4147,6 +4483,57 @@ const release = () => fire('mouseup', { button: 0 });
     vm.runInContext('P.bankedKit=true; startGame();', ctxVm);
     const fresh = portalState();
     expect('a new run starts without a banked field kit (#1191)', fresh.level === 0 && fresh.hp === 100 && fresh.banked === false, JSON.stringify(fresh));
+
+    // #1215: U is a separate portal choice. Spend only the equipped weapon's reserve,
+    // and leave the established Enter/N recovery choices untouched.
+    const armTradePortal = (reserve, gren, banked) => {
+      armPortal();
+      vm.runInContext(`P.weapon=0; P.reserve=[${reserve},20,30]; P.gren=${gren}; P.bankedKit=${banked};
+        ENEMIES.length=0; S.exitOpen=true; S.returnTrip=null; feed.length=0;`, ctxVm);
+    };
+    const tradeResources = () => vm.runInContext(`({level:S.level,hp:P.hp,armor:P.armor,reserve:P.reserve.slice(),gren:P.gren,
+      banked:P.bankedKit,weapon:P.weapon,mag:P.mag.slice()})`, ctxVm);
+    const tradeFeed = () => vm.runInContext('feed.map(f => f.text)', ctxVm);
+    armTradePortal(30, 3, true);
+    press('KeyU');
+    const traded = tradeResources();
+    const tradedFeed = tradeFeed();
+    const tradedHud = hudText();
+    expect('portal U spends 12 equipped reserve rounds for one grenade without advancing (#1215)',
+      traded.level === 0 && traded.hp === 50 && traded.armor === 20 && traded.banked === true &&
+      traded.weapon === 0 && traded.reserve.join(',') === '18,20,30' && traded.gren === 4 &&
+      traded.mag.join(',') === '12,6,34', JSON.stringify(traded));
+    expect('portal U reports its ammo cost and grenade gain in the rendered feed (#1215)',
+      tradedFeed.some(t => t.includes('12') && t.includes('+1 GRENADE')) &&
+      tradedHud.some(t => t.includes('12') && t.includes('+1 GRENADE')), JSON.stringify({tradedFeed, tradedHud}));
+    armTradePortal(30, 3, false); press('Enter');
+    const tradeEntered = tradeResources();
+    expect('portal Enter still recovers without an ammo or grenade conversion (#1215)',
+      tradeEntered.level === 1 && tradeEntered.hp === 65 && tradeEntered.armor === 20 &&
+      tradeEntered.reserve.join(',') === '30,20,30' && tradeEntered.gren === 3 && tradeEntered.banked === false,
+      JSON.stringify(tradeEntered));
+    armTradePortal(30, 3, false); press('KeyN');
+    const tradeBanked = tradeResources();
+    expect('portal N still banks recovery without an ammo or grenade conversion (#1215)',
+      tradeBanked.level === 1 && tradeBanked.hp === 50 && tradeBanked.armor === 20 &&
+      tradeBanked.reserve.join(',') === '30,20,30' && tradeBanked.gren === 3 && tradeBanked.banked === true,
+      JSON.stringify(tradeBanked));
+    armTradePortal(11, 3, false);
+    const insufficientBefore = tradeResources();
+    press('KeyU');
+    const insufficientAfter = tradeResources();
+    const insufficientFeed = tradeFeed();
+    expect('portal U refuses insufficient equipped reserve without changing resources (#1215)',
+      JSON.stringify(insufficientBefore) === JSON.stringify(insufficientAfter) &&
+      insufficientFeed.some(t => t.includes('INSUFFICIENT AMMO') && t.includes('12')), JSON.stringify({insufficientAfter, insufficientFeed}));
+    armTradePortal(30, 6, false);
+    const fullBefore = tradeResources();
+    press('KeyU');
+    const fullAfter = tradeResources();
+    const fullFeed = tradeFeed();
+    expect('portal U refuses a full grenade pouch without changing resources (#1215)',
+      JSON.stringify(fullBefore) === JSON.stringify(fullAfter) &&
+      fullFeed.some(t => t.includes('GRENADE POUCH FULL')), JSON.stringify({fullAfter, fullFeed}));
   }
 
   /* #1199: abort is a choice to hold an in-memory run, not a fresh deal. Drive the real
@@ -4258,6 +4645,71 @@ const release = () => fire('mouseup', { button: 0 });
     const thrown = reloadState(); frames(30);
     expect('grenade throw cancels a partial reload without transferring ammo (#1196)',
       thrown.gren === 3 && thrown.reloadT === 0 && !thrown.partial && thrown.mag === 5 && thrown.reserve === 20 && reloadState().mag === 5, JSON.stringify(thrown));
+  }
+
+  // #1206: ADS target inspection is a read-only view of the hostile under the crosshair.
+  // Drive the real right-button handler, then read the text painted by the actual overlay.
+  {
+    const lane = vm.runInContext(`(()=>{
+      startGame(); S.locked=true; S.mode='play'; ENEMIES.length=0; PROPS.length=0; PROJ.length=0;
+      for (const k in keys) delete keys[k]; mouse.down=false; mouse.rdown=false;
+      for (const r of MAP.rooms) for (let ry=r.y+1;ry<r.y+r.h-1;ry++) for (let rx=r.x+1;rx<r.x+r.w-1;rx++) {
+        if (isSolid(rx+0.5,ry+0.5)) continue;
+        for (let k=0;k<24;k++) {
+          const a=k*Math.PI/12,dx=Math.cos(a),dy=Math.sin(a),ex=rx+0.5+dx*3,ey=ry+0.5+dy*3;
+          if (isSolid(ex,ey) || castRayDist(rx+0.5,ry+0.5,dx,dy,3.2).dist<3.2) continue;
+          if (floorAt(rx+0.5,ry+0.5)!==floorAt(ex,ey)) continue;
+          P.x=rx+0.5;P.y=ry+0.5;P.z=floorAt(P.x,P.y);P.vx=P.vy=P.vz=0;P.air=false;
+          P.ang=a;P.pitch=0;P.recoil=0;P.ads=0;P.crouch=0;P.deadT=0;P.hp=100;
+          const e=makeEnemy('grunt',ex,ey);e.hp=17;e.maxhp=34;e.alert=true;e.state='sleep';e.cd=999;
+          ENEMIES.push(e);return {x:P.x,y:P.y,ex:e.x,ey:e.y,a};
+        }
+      }
+      return null;
+    })()`, ctxVm);
+    expect('ADS status setup found a same-band clear lane (#1206)', !!lane, JSON.stringify(lane));
+    if (lane) {
+      const draw = () => {
+        capturedText.length=0; captureText=true;
+        step('ADS status HUD render', 'renderWorld(); renderOverlay()');
+        captureText=false;
+        return capturedText.slice();
+      };
+      const inspectionState = () => vm.runInContext(`({
+        mag:P.mag.slice(),reserve:P.reserve.slice(),shots:P.shots,hits:P.hits,kills:P.kills,dmg:P.dmg,
+        enemy:ENEMIES[0] ? {hp:ENEMIES[0].hp,maxhp:ENEMIES[0].maxhp,alert:ENEMIES[0].alert,
+          state:ENEMIES[0].state,cd:ENEMIES[0].cd,atkT:ENEMIES[0].atkT,x:ENEMIES[0].x,y:ENEMIES[0].y,
+          vx:ENEMIES[0].vx,vy:ENEMIES[0].vy,svx:ENEMIES[0].svx,svy:ENEMIES[0].svy,
+          search:ENEMIES[0].search,loseT:ENEMIES[0].loseT} : null
+      })`, ctxVm);
+      const beforeInspection = inspectionState();
+      const hip = draw();
+      fire('mousedown', {button:2});
+      for (let i=0;i<60;i++) vm.runInContext('updatePlayer(1/60)', ctxVm);
+      const aimed = draw();
+      const aimedInspection = inspectionState();
+      const aimedState = vm.runInContext('({ads:P.ads,rdown:mouse.rdown,hp:ENEMIES[0].hp,maxhp:ENEMIES[0].maxhp,alert:ENEMIES[0].alert})', ctxVm);
+      expect('hip does not draw targeted hostile status (#1206)',
+        !hip.includes('17/34') && !hip.includes('ALERT'), JSON.stringify(hip));
+      expect('aimed ADS draws current/max HP and alert state (#1206)',
+        aimedState.ads >= 0.85 && aimedState.rdown && aimed.includes('17/34') && aimed.includes('ALERT'), JSON.stringify({aimedState,aimed}));
+      expect('ADS inspection leaves ammo, shot counters, and hostile AI state unchanged (#1206)',
+        JSON.stringify(aimedInspection) === JSON.stringify(beforeInspection), JSON.stringify({beforeInspection,aimedInspection}));
+      vm.runInContext('ENEMIES[0].hp=34;ENEMIES[0].maxhp=34;ENEMIES[0].alert=false;', ctxVm);
+      const healthy = draw();
+      expect('target status updates HP and non-alert state (#1206)',
+        healthy.includes('34/34') && healthy.includes('IDLE') && !healthy.includes('17/34'), JSON.stringify(healthy));
+      vm.runInContext('P.ang+=Math.PI/2;', ctxVm);
+      const offTarget = draw();
+      expect('target status clears when crosshair leaves hostile (#1206)',
+        !offTarget.includes('34/34') && !offTarget.includes('IDLE'), JSON.stringify(offTarget));
+      vm.runInContext(`P.ang=${lane.a};PROPS.push({tex:PROP.crate,x:(P.x+ENEMIES[0].x)/2,y:(P.y+ENEMIES[0].y)/2,
+        scale:CRATE_SCALE,z:floorAt((P.x+ENEMIES[0].x)/2,(P.y+ENEMIES[0].y)/2),kind:'crate',yaw:0});`, ctxVm);
+      const covered = draw();
+      expect('target status clears when cover blocks line of sight (#1206)',
+        !covered.includes('34/34') && !covered.includes('IDLE'), JSON.stringify(covered));
+      fire('mouseup', {button:2});
+    }
   }
 
   /* #1203: one real-key return trip, with the sector snapshots and live supplies kept separate. */
@@ -4426,6 +4878,246 @@ const release = () => fire('mouseup', { button: 0 });
           arms.wall.immediate.shots === 1 && arms.wall.immediate.mag === 11,
           JSON.stringify({ hostile: arms.hostile, wall: arms.wall }));
       }
+    }
+  }
+
+  // #1211: a carried light is a player choice, not another resource or a level-generation input.
+  // Use the real key listeners and a controlled flat dark pool; keep the fixture identical for
+  // every render so the off/on/off frame comparison cannot be explained by animation.
+  {
+    const random = sandbox.Math.random;
+    let seed = 0x1211;
+    sandbox.Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+    const setup = () => vm.runInContext(`(() => {
+      startLevel(0, true); S.mode = 'play'; S.locked = true; S.exitOpen = false;
+      const x0 = 2, y0 = 2, SZ = 10;
+      for (let y = y0 - 1; y <= y0 + SZ; y++) for (let x = x0 - 1; x <= x0 + SZ; x++) {
+        const i = y * MW + x, edge = x === x0 - 1 || x === x0 + SZ || y === y0 - 1 || y === y0 + SZ;
+        MAP.cell[i] = edge ? 1 : 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+      }
+      linkBoundaries();
+      ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0;
+      DECALS.length = 0; LIGHTS.length = 0;
+      for (const k in keys) delete keys[k]; mouse.down = mouse.rdown = false; mouse.dx = mouse.dy = 0;
+      P.x = x0 + 2.5; P.y = y0 + 5.5; P.z = 0; P.air = false; P.vx = P.vy = P.vz = 0;
+      P.hp = 100; P.deadT = 0; P.crouch = 0; P.lean = 0; P.ang = 0; P.pitch = 0; P.recoil = 0; P.kick = 0; P.ads = 0; P.bob = 0;
+      P.fireT = 0; P.reloadT = 0; P.swapT = 0; P.semiLock = false; P.weapon = 0;
+      P.mag = [12, 6, 34]; P.reserve = [150, 66, 280]; P.shots = 0; P.hits = 0; P.dmg = 0;
+      S.flash = 0; S.muzzle = 0; S.shake = 0; S.t = 0; S.bannerT = 0;
+      for (const a of [MAP.light, MAP.lw, MAP.lR, MAP.lG, MAP.lB]) a.fill(0);
+      MAP.dousedLights = [{ x: P.x, y: P.y, r: 4, band: 0 }]; MAP.tintDirty = true; buildTint();
+      const e = makeEnemy('grunt', P.x + 3, P.y); e.hp = e.maxhp = 1000; e.state = 'sleep'; e.alert = false;
+      e.cd = 999; e.atkT = 0; e.air = false; e.vx = e.vy = 0;
+      e.type = Object.assign({}, e.type, { sight: 8, spd: 0, reach: 0, proj: 0, cd: 999 });
+      ENEMIES.push(e); window.__flashEnemy = e;
+      P.flashlight = false; removeFlashlightLight(); buildTint();
+      window.__flashOffLight = MAP.light.slice(); window.__flashOffLt = MAP.lt.slice();
+    })()`, ctxVm);
+    const read = () => JSON.parse(vm.runInContext(`(() => {
+      const e = window.__flashEnemy, hash = a => { let h = 2166136261; for (let i = 0; i < a.length; i++) h = Math.imul(h ^ (a[i] | 0), 16777619); return h >>> 0; };
+      let lightDelta = 0, tintDelta = 0;
+      for (let i = 0; i < MAP.light.length; i++) lightDelta = Math.max(lightDelta, Math.abs(MAP.light[i] - window.__flashOffLight[i]));
+      for (let i = 0; i < MAP.lt.length; i++) if (MAP.lt[i] !== window.__flashOffLt[i]) tintDelta++;
+      return JSON.stringify({ on: P.flashlight, banner: S.banner, light: cellLightAt(P.x, P.y), lightDelta, tintDelta, pooled: inDousedPool(P.x, P.y),
+        alert: e.alert, state: e.state, x: P.x, y: P.y, shots: P.shots, mag: P.mag.slice(), projectiles: PROJ.length,
+        cell: hash(MAP.cell), fz: hash(MAP.fz), props: PROPS.length, lamps: LIGHTS.length });
+    })()`, ctxVm));
+    const frameHash = () => vm.runInContext(`(() => { let h = 2166136261; for (let i = 0; i < px.length; i++) h = Math.imul(h ^ (px[i] | 0), 16777619); return h >>> 0; })()`, ctxVm);
+    const render = () => vm.runInContext('renderWorld()', ctxVm);
+    const resetEnemy = () => vm.runInContext(`(() => { const e = window.__flashEnemy;
+      e.state = 'sleep'; e.alert = false; e.loseT = 0; e.search = 0; e.cd = 999; e.atkT = 0; e.vx = e.vy = 0; })()`, ctxVm);
+    let result;
+    try {
+      setup(); const off = read(); render(); const offHash = frameHash();
+      press('KeyL'); const on = read(); render(); const onHash = frameHash();
+      press('KeyL'); const offAgain = read(); render(); const offAgainHash = frameHash();
+      resetEnemy(); vm.runInContext('updateEnemies(1/60)', ctxVm); const offSeen = read();
+      press('KeyL'); resetEnemy(); vm.runInContext('updateEnemies(1/60)', ctxVm); const onSeen = read();
+      press('KeyL'); resetEnemy(); vm.runInContext('updateEnemies(1/60)', ctxVm); const offAgainSeen = read();
+      result = { off, on, offAgain, offSeen, onSeen, offAgainSeen, offHash, onHash, offAgainHash };
+    } catch (e) {
+      expect('flashlight regression setup (#1211)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      sandbox.Math.random = random;
+      vm.runInContext('delete window.__flashEnemy', ctxVm);
+    }
+    if (result) {
+      const r = result;
+      expect('flashlight off control remains dark and hidden (#1211)',
+        !r.off.on && r.off.light <= 0.05 && r.off.pooled && !r.offSeen.alert && r.offSeen.state === 'sleep', JSON.stringify(r.offSeen));
+      expect('real L key lights the local field and identifies flashlight on (#1211)',
+        r.on.on && r.on.banner === 'FLASHLIGHT ON' && r.on.light > 0.05 && !r.on.pooled && r.onHash !== r.offHash,
+        JSON.stringify({ light: r.on.light, pooled: r.on.pooled, offHash: r.offHash, onHash: r.onHash }));
+      expect('the same sleeping grunt acquires only while the flashlight is on (#1211)',
+        r.onSeen.alert && r.onSeen.state === 'chase' && !r.offAgainSeen.alert && r.offAgainSeen.state === 'sleep',
+        JSON.stringify({ on: r.onSeen, offAgain: r.offAgainSeen }));
+      expect('flashlight off again restores the off light field and dark pool (#1211)',
+        !r.offAgain.on && r.offAgain.banner === 'FLASHLIGHT OFF' && Math.abs(r.offAgain.light) < 0.001 &&
+        r.offAgain.lightDelta < 0.001 && r.offAgain.tintDelta === 0 && r.offAgain.pooled,
+        JSON.stringify({ light: r.offAgain.light, lightDelta: r.offAgain.lightDelta, tintDelta: r.offAgain.tintDelta,
+          offHash: r.offHash, offAgainHash: r.offAgainHash }));
+      expect('flashlight toggles preserve player, ammunition, shots, projectiles, props, lamps, and level grids (#1211)',
+        [r.on, r.offAgain, r.onSeen, r.offAgainSeen].every(s => s.x === r.off.x && s.y === r.off.y &&
+          s.shots === r.off.shots && s.mag.join(',') === r.off.mag.join(',') && s.projectiles === r.off.projectiles &&
+          s.cell === r.off.cell && s.fz === r.off.fz && s.props === r.off.props && s.lamps === r.off.lamps), JSON.stringify(r));
+    }
+  }
+
+  /* #1218: melee is a close-range alternative to spending a round on a barrel.
+     Reset the same flat encounter for each real-input arm, including the normal-HP
+     barrel, a hostile in the existing blast, and the player inside self-damage range. */
+  {
+    const random = sandbox.Math.random;
+    let seed = 0x1218;
+    sandbox.Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+    const setup = action => vm.runInContext(`(() => {
+      startLevel(0, true); S.mode = 'play'; S.locked = true; S.diff = 1; S.exitOpen = false;
+      Math.random = () => 0.5;
+      const x0 = 2, y0 = 2, SZ = 10;
+      for (let y = y0 - 1; y <= y0 + SZ; y++) for (let x = x0 - 1; x <= x0 + SZ; x++) {
+        const i = y * MW + x, edge = x === x0 - 1 || x === x0 + SZ || y === y0 - 1 || y === y0 + SZ;
+        MAP.cell[i] = edge ? 1 : 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+      }
+      linkBoundaries();
+      ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0;
+      DECALS.length = 0; LIGHTS.length = 0;
+      for (const k in keys) delete keys[k]; mouse.down = mouse.rdown = false; mouse.dx = mouse.dy = 0;
+      P.x = x0 + 2.5; P.y = y0 + 5.5; P.z = 0; P.air = false; P.vx = P.vy = P.vz = 0;
+      P.hp = 100; P.armor = 0; P.deadT = 0; P.crouch = 0; P.lean = 0; P.ang = 0; P.pitch = 0;
+      P.recoil = 0; P.kick = 0; P.ads = 0; P.fireT = 0; P.reloadT = 0; P.swapT = 0; P.semiLock = false; P.weapon = 0;
+      P.mag = [12, 6, 34]; P.reserve = [150, 66, 280]; P.shots = 0; P.hits = 0; P.kills = 0; P.dmg = 0;
+      const barrel = { tex: PROP.barrel, x: P.x + (${action === 'far' ? '1.8' : '0.8'}), y: P.y,
+        scale: 0.86, z: 0, kind: 'barrel', hp: BARREL_HP, dead: false, yaw: 0 };
+      PROPS.push(barrel); window.__meleeBarrel = barrel;
+      const e = makeEnemy('grunt', barrel.x + 0.8, P.y);
+      e.hp = e.maxhp = 34; e.state = 'sleep'; e.alert = false; e.cd = 999; e.atkT = 0;
+      e.type = Object.assign({}, e.type, { sight: 0, spd: 0, reach: 0, proj: 0 });
+      e.vx = e.vy = e.svx = e.svy = 0; e.air = false; ENEMIES.push(e); window.__meleeEnemy = e;
+      return { normalHp: BARREL_HP };
+    })()`, ctxVm);
+    const read = () => vm.runInContext(`({ barrelDead: __meleeBarrel.dead, barrelHp: __meleeBarrel.hp,
+      enemyHp: __meleeEnemy.hp, enemyState: __meleeEnemy.state, playerHp: P.hp,
+      mag: P.mag[0], reserve: P.reserve[0], shots: P.shots })`, ctxVm);
+    const arm = action => {
+      const seat = setup(action), initial = read();
+      if (action === 'pistol') {
+        press('Numpad0'); frames(12); press('Numpad0'); frames(30);
+      } else {
+        press('KeyF'); frames(30);
+      }
+      return { seat, initial, final: read() };
+    };
+    let arms;
+    try {
+      arms = { melee: arm('melee'), pistol: arm('pistol'), far: arm('far') };
+    } catch (e) {
+      expect('melee barrel regression setup (#1218)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      sandbox.Math.random = random;
+      vm.runInContext('delete window.__meleeBarrel; delete window.__meleeEnemy', ctxVm);
+    }
+    if (arms) {
+      const m = arms.melee, p = arms.pistol, f = arms.far;
+      expect('melee barrel regression setup (#1218)', m.seat.normalHp === 26 && p.seat.normalHp === 26 && f.seat.normalHp === 26,
+        JSON.stringify({ melee: m.seat, pistol: p.seat, far: f.seat }));
+      expect('real F detonates a reachable normal-HP barrel without spending ammunition (#1218)',
+        m.initial.barrelHp === 26 && m.final.barrelDead && m.final.enemyHp < 34 && m.final.playerHp < 100 &&
+        m.final.mag === 12 && m.final.reserve === 150 && m.final.shots === 0, JSON.stringify(m));
+      expect('pistol control spends rounds and produces the same barrel blast (#1218)',
+        p.initial.barrelHp === 26 && p.final.barrelDead && p.final.shots === 2 && p.final.mag === 10 && p.final.reserve === 150 &&
+        p.final.enemyHp === m.final.enemyHp && p.final.playerHp === m.final.playerHp, JSON.stringify(p));
+      expect('real F leaves a barrel beyond melee reach unchanged (#1218)',
+        f.initial.barrelHp === 26 && !f.final.barrelDead && f.final.barrelHp === 26 && f.final.enemyHp === 34 &&
+        f.final.playerHp === 100 && f.final.mag === 12 && f.final.reserve === 150 && f.final.shots === 0, JSON.stringify(f));
+    }
+  }
+
+  /* #1226: a grenade blast douses a lamp in its existing band and radius, while the blast
+     still draws unaware hostiles to its landing cell. The lit and dark arms use clear sight;
+     the blocked arm keeps the hostile outside damage range and the player outside self-blast. */
+  {
+    sandbox.__grenadeKey = (code, down) => fire(down ? 'keydown' : 'keyup',
+      { code, preventDefault: noop, repeat: false });
+    const random = sandbox.Math.random;
+    let arms;
+    try {
+      arms = vm.runInContext(`(() => {
+        const arm = action => {
+          let seed = 0x1226;
+          Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+          startLevel(0, true); S.mode = 'play'; S.locked = true; S.diff = 1; S.exitOpen = false;
+          Math.random = () => 0.5;
+          const x0 = 2, y0 = 2, SZ = 26;
+          for (let y = y0 - 1; y <= y0 + SZ; y++) for (let x = x0 - 1; x <= x0 + SZ; x++) {
+            const i = y * MW + x, edge = x === x0 - 1 || x === x0 + SZ || y === y0 - 1 || y === y0 + SZ;
+            MAP.cell[i] = edge ? 1 : 0; MAP.fz[i] = 0; MAP.cz[i] = CZ_DEF; MAP.feat[i] = 0; MAP.vb[i] = 0;
+          }
+          const sightArm = action === 'lit' || action === 'dark';
+          if (!sightArm) MAP.cell[(y0 + 4) * MW + (x0 + 9)] = 1;
+          linkBoundaries();
+          ENEMIES.length = 0; PROPS.length = 0; PROJ.length = 0; PICKUPS.length = 0; PARTS.length = 0; DECALS.length = 0; LIGHTS.length = 0;
+          for (const a of [MAP.light, MAP.lR, MAP.lG, MAP.lB, MAP.lw]) a.fill(0);
+          MAP.lt.fill(128); MAP.tintDirty = false; MAP.dousedLights = []; MAP.lightAuthored = false;
+          for (const k in keys) delete keys[k]; mouse.down = mouse.rdown = false; mouse.dx = mouse.dy = 0;
+          P.x = 4.5; P.y = 6.5; P.z = 0; P.air = false; P.vx = P.vy = P.vz = 0;
+          P.hp = 100; P.armor = 0; P.deadT = 0; P.crouch = 0; P.lean = 0; P.ang = 0; P.pitch = -100;
+          P.recoil = 0; P.kick = 0; P.ads = 0; P.fireT = 0; P.reloadT = 0; P.swapT = 0; P.semiLock = false; P.weapon = 0;
+          P.mag = [12, 6, 34]; P.reserve = [150, 66, 280]; P.shots = 0; P.hits = 0; P.kills = 0; P.dmg = 0; P.gren = 1;
+          const lx = action === 'far' ? 17.5 : 9.753142857100888, ly = 6.5;
+          const L = { x: lx, y: ly, z: LHOVER, r: 7.2, str: 1, col: [255, 220, 160], stat: 1 };
+          const lamp = { tex: PROP.lamp, x: lx, y: ly, scale: 0.95, z: 0, kind: 'lamp', yaw: 0, light: L };
+          PROPS.push(lamp); LIGHTS.push(L); window.__lampProp = lamp; window.__lampLight = L;
+          const e = makeEnemy('grunt', sightArm ? 4.5 : 13.5, sightArm ? 16.5 : 6.5);
+          e.hp = e.maxhp = 34; e.state = 'sleep'; e.alert = false; e.cd = 999; e.atkT = 0; e.loseT = 1.6; e.search = 0;
+          e.type = Object.assign({}, e.type, { sight: 12, spd: 0, reach: 0, proj: 0, cd: 999 });
+          e.vx = e.vy = e.svx = e.svy = 0; e.air = false; ENEMIES.push(e); window.__lampEnemy = e;
+          rebakeLightField();
+          const snap = () => ({ doused: !!lamp.doused, lightDoused: !!L.doused, str: L.str,
+            solid: propSolid(lamp), light: cellLightAt(P.x, P.y), pooled: inDousedPool(P.x, P.y),
+            sight: losZ(e.x, e.y, bodyAlt(e) + e.scale * 0.62, P.x, P.y, eyeH()),
+            alert: e.alert, state: e.state, lx: e.lx, ly: e.ly, enemyHp: e.hp, playerHp: P.hp,
+            gren: P.gren, mag: P.mag[0], shots: P.shots, projectiles: PROJ.length,
+            band: floorAt(P.x, P.y) === floorAt(lamp.x, lamp.y) && floorAt(e.x, e.y) === floorAt(P.x, P.y) });
+          const before = snap();
+          if (action !== 'lit') {
+            window.__grenadeKey('KeyG', true); window.__grenadeKey('KeyG', false);
+            let n = 0; for (; n < 240 && PROJ.some(p => p.kind === 'gren'); n++) updateProjectiles(1 / 60);
+            for (let i = 0; i < 40; i++) updateProps(1 / 60);
+          }
+          if (sightArm) updateEnemies(1 / 60);
+          return { action, before, after: snap() };
+        };
+        return { grenade: arm('grenade'), far: arm('far'), lit: arm('lit'), dark: arm('dark') };
+      })()`, ctxVm);
+    } catch (e) {
+      expect('grenade lamp regression setup (#1226)', false, e.stack.split('\\n').slice(0, 4).join('\\n'));
+    } finally {
+      sandbox.Math.random = random;
+      delete sandbox.__grenadeKey;
+      vm.runInContext('delete window.__lampProp; delete window.__lampLight; delete window.__lampEnemy', ctxVm);
+    }
+    if (arms) {
+      const g = arms.grenade, f = arms.far, l = arms.lit, d = arms.dark;
+      expect('grenade lamp regression found same-band encounters (#1226)',
+        [g, f, l, d].every(a => a && a.before.band && a.after.band), JSON.stringify(arms));
+      expect('real G detonates one grenade and douses the lamp without changing blast damage (#1226)',
+        g.before.gren === 1 && !g.before.doused && !g.before.pooled && !g.before.sight &&
+        g.after.gren === 0 && g.after.projectiles === 0 && g.after.doused && g.after.lightDoused &&
+        g.after.str === 0 && g.after.solid && g.after.pooled && g.after.light <= 0.05 &&
+        g.after.enemyHp === 34 && g.after.playerHp === 100 && g.after.mag === 12 && g.after.shots === 0,
+        JSON.stringify(g));
+      expect('the grenade blast draws the sleeping grunt to the blast cell (#1226)',
+        g.after.alert && g.after.state === 'chase' && Math.abs(g.after.lx - 9.753142857100888) < 0.001 &&
+        Math.abs(g.after.ly - 6.5) < 0.001, JSON.stringify(g.after));
+      expect('a lamp outside the grenade blast remains lit (#1226)',
+        !f.after.doused && !f.after.lightDoused && f.after.str === 1 && f.after.solid && f.after.gren === 0,
+        JSON.stringify(f));
+      expect('the lit clear-sight control permits new acquisition (#1226)',
+        !l.before.pooled && l.before.sight && !l.after.doused && l.after.alert && l.after.state === 'chase',
+        JSON.stringify(l));
+      expect('the grenade-created dark pool prevents new sight acquisition (#1226)',
+        d.after.doused && d.after.lightDoused && d.after.pooled && d.after.light <= 0.05 && d.after.sight &&
+        !d.after.alert && d.after.state === 'sleep', JSON.stringify(d));
     }
   }
 

@@ -329,9 +329,15 @@ function tryMelee() {
     deflected = true;
   }
   const h = hitscan(P.ang, 0, 1.35, 0);
-  if (!h.enemy && !deflected) return;
+  if (!deflected && h.info && h.info.prop && h.info.prop.kind === 'lamp' && douseLamp(h.info.prop)) {
+    P.fireT = 0.3;
+    return;
+  }
+  const barrel = h.info && h.info.barrel;
+  if (!h.enemy && !barrel && !deflected) return;
   P.fireT = 0.3;
   if (h.enemy) damageEnemy(h.enemy, 18, false, Math.cos(P.ang), Math.sin(P.ang));
+  else if (barrel) hurtBarrel(barrel, BARREL_HP);
 }
 function reload(partial = false) {
   const w = WEAPONS[P.weapon];
@@ -348,8 +354,13 @@ function finishReload() {
   P.mag[P.weapon] += take; P.reserve[P.weapon] -= take;
   P.reloadPartial = false;
 }
+function cycleWeapon(dir) {
+  const at = P.carried.indexOf(P.weapon);
+  const next = P.carried[(at + dir + P.carried.length) % P.carried.length];
+  switchWeapon(next);
+}
 function switchWeapon(i, allowCancel = false) {
-  if (i === P.weapon || i < 0 || i >= WEAPONS.length) return;
+  if (i === P.weapon || i < 0 || i >= WEAPONS.length || !P.carried.includes(i)) return;
   if (P.swapT > 0) {
     if (allowCancel && i === P.swapFrom) {
       P.weapon = i; P.swapT = 0; P.swapFrom = -1; SND.ui(520);
@@ -428,7 +439,7 @@ function hurtBarrel(p, dmg) {
   burstParts(p.x, p.y, 0.6, 5, 1.6, '#ffcf70', 0.3, 0.05, true, 0.7);
   if (p.hp <= 0) { p.dead = true; p.boom = 0.02; }
 }
-function explode(x, y, z, radius, dmg, ownDmg) {
+function explode(x, y, z, radius, dmg, ownDmg, douseLamps = false) {
   SND.explosion(0);
   S.shake += 9; S.flash = 1.0; S.flashCol = [255, 170, 70];
   burstParts(x, y, z, 46, 5.5, '#ffd07a', 0.75, 0.13, true, 1.3);
@@ -460,6 +471,7 @@ function explode(x, y, z, radius, dmg, ownDmg) {
     }
   }
   for (const p of PROPS) if (p.kind === 'barrel' && !p.dead && Math.hypot(p.x - x, p.y - y) < radius * 0.9 && banded(p.x, p.y)) { p.dead = true; p.boom = 0.12 + Math.random() * 0.16; }
+  if (douseLamps) for (const p of PROPS) if (p.kind === 'lamp' && Math.hypot(p.x - x, p.y - y) < radius && banded(p.x, p.y)) douseLamp(p);
   const pd = Math.hypot(P.x - x, P.y - y);
   if (pd < radius * 1.1 && ownDmg && banded(P.x, P.y)) {
     if (pd < 0.9 || los(x, y, P.x, P.y)) damagePlayer(ownDmg * (1 - pd / (radius * 1.1)), Math.atan2(y - P.y, x - P.x), true);
@@ -747,6 +759,17 @@ function atReturnArrival() {
     dist2(P.x, P.y, trip.arrivalX, trip.arrivalY) < 0.55);
 }
 
+/* X without forward is a non-damaging close-range shove. Use the melee hit solver's reach
+   and the established stagger impulse, but leave HP, ammunition and attack state alone. */
+function shoveHostile() {
+  const h = hitscan(P.ang, 0, 1.35, 0);
+  if (!h.enemy) return false;
+  const e = h.enemy;
+  e.stagger = 0.26;
+  e.stgx = Math.cos(P.ang) * 2.2;
+  e.stgy = Math.sin(P.ang) * 2.2;
+  return true;
+}
 /* X is a one-shot action, consumed by the next simulation frame. A crate must be in the
    adjacent cell the player is facing; its destination must be open terrain on the same band
    and clear of every other live prop. No terrain or random stream is touched. */
@@ -817,7 +840,10 @@ function updatePlayer(dt) {
   let shoveFrame = false;
   if (P.shoveQueued) {
     P.shoveQueued = false;
-    if (!dead && (keys['KeyW'] || keys['ArrowUp'])) shoveFrame = shoveCrate();
+    if (!dead) {
+      if (keys['KeyW'] || keys['ArrowUp']) shoveFrame = shoveCrate();
+      else shoveFrame = shoveHostile();
+    }
   }
   if (dead) { P.vx *= 0.9; P.vy *= 0.9; }
   else {
@@ -1151,8 +1177,9 @@ function updateEnemies(dt) {
        where the body IS, not about what it can see. */
     const px = playerEyeX(), py = playerEyeY(), sightD = Math.hypot(px - e.x, py - e.y);
     /* A shot-created dark pool is a route, not just a darker picture. Naturally dark lanes and
-       cells still lit by another lamp keep their existing acquisition rules; noise and cover are unchanged. */
-    const see = !e.air && sightD < e.type.sight && !inDousedPool(px, py) &&
+       cells still lit by another lamp keep their existing acquisition rules; noise and cover are unchanged.
+       The carried light is the deliberate exception: on, it exposes the player even in that pool. */
+    const see = !e.air && sightD < e.type.sight && (!inDousedPool(px, py) || P.flashlight) &&
       losZ(e.x, e.y, bodyAlt(e) + e.scale * 0.62, px, py, eyeH()) && P.deadT === 0;
     if (see) { e.alert = true; e.lx = P.x; e.ly = P.y; e.loseT = 1.6; }
     else if (e.alert) {
@@ -1341,7 +1368,7 @@ function updateProjectiles(dt) {
       p.trail = (p.trail || 0) + dt;
       if (p.trail > 0.03) { p.trail = 0; addPart(p.x, p.y, p.z, rnd(0.3), rnd(0.3), 0.2, 0.5, '#ffdd88', 0.05, true); }
       if (p.t <= 0) {
-        explode(p.x, p.y, p.z, 3.4, 95, 42);
+        explode(p.x, p.y, p.z, 3.4, 95, 42, true);
         // A grenade can draw unaware hostiles to its blast instead of the player. Run after the
         // blast's damage and propagation so close hits keep their existing behavior; barrels do not cue here.
         alertEnemies(p.x, p.y, 9, 1);

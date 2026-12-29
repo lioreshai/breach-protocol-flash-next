@@ -1015,6 +1015,8 @@ const RANK_YIELD_OUT = 0.95;        // its exit band, wider: hysteresis at the s
 const PROPRANK = { props: 0, yields: 0, bodies: 0, at: [] };
 
 function renderWorld() {
+  // Probes and direct frame captures may render without an update; keep the carried field live.
+  if (syncFlashlight() && MAP.tintDirty) buildTint();
   const bobP = P.bob * 1.4 + P.kick * 0.4;
   const flash = S.flash;
   planeLen = cfg.plane * (1 - P.ads * 0.55);
@@ -6649,6 +6651,7 @@ function renderOverlay() {
   drawDamageDirs(U);
   drawGrain(q);
   drawHUD(U);
+  drawTargetStatus(U, cx, cy);
   if (S.showMap) drawMinimap(U);
   drawFeed(U);
   if (S.bannerT > 0) {
@@ -6686,6 +6689,33 @@ function drawCrosshair(U, cx, cy) {
       ctx.beginPath(); ctx.moveTo(cx + ax * s2 * 0.4, cy + ay * s2 * 0.4); ctx.lineTo(cx + ax * s2, cy + ay * s2); ctx.stroke();
     }
   }
+}
+/* Keep inspection on the original read-only ray query, independent of caller-side shot instrumentation. */
+const targetStatusHitscan = hitscan;
+/* ADS target inspection uses the same ray as the shot, so walls, props and band faces cannot
+   reveal a hostile through cover. It is a read-only query: aiming never changes damage or AI. */
+function targetedStatusEnemy() {
+  if (S.mode !== 'play' || P.deadT > 0 || !mouse.rdown || P.ads < 0.85) return null;
+  const hit = targetStatusHitscan(P.ang, pitchTan(), 46, 0);
+  const e = hit.enemy;
+  return e && e.state !== 'dead' && e.hp > 0 ? e : null;
+}
+function drawTargetStatus(U, cx, cy) {
+  const e = targetedStatusEnemy();
+  if (!e) return;
+  const hp = Math.max(0, Math.ceil(e.hp));
+  const max = Math.max(1, Math.ceil(e.maxhp || e.type.hp));
+  const x = cx, y = cy + 42 * U;
+  ctx.save();
+  ctx.fillStyle = 'rgba(4,8,14,.78)';
+  ctx.fillRect(x - 70 * U, y - 17 * U, 140 * U, 42 * U);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `700 ${14 * U}px ui-monospace,monospace`;
+  ctx.fillStyle = '#ffdcc0'; ctx.fillText(`${hp}/${max}`, x, y - 5 * U);
+  ctx.font = `700 ${10 * U}px ui-monospace,monospace`;
+  ctx.fillStyle = e.alert ? '#ff6a4a' : '#8fa6bf';
+  ctx.fillText(e.alert ? 'ALERT' : 'IDLE', x, y + 12 * U);
+  ctx.restore();
 }
 function drawDamageDirs(U) {
   if (!S.dmgDirT || S.dmgDirT <= 0) return;
@@ -6986,9 +7016,10 @@ function drawHUD(U) {
   }
   /* weapon slots */
   ctx.textAlign = 'right';
-  for (let i = 0; i < WEAPONS.length; i++) {
+  for (let slot = 0; slot < P.carried.length; slot++) {
+    const i = P.carried[slot];
     const on = i === P.weapon;
-    const y = baseY - bh * (3.9 + (WEAPONS.length - 1 - i) * 0.85);
+    const y = baseY - bh * (3.9 + (P.carried.length - 1 - slot) * 0.85);
     ctx.font = `700 ${12 * U}px ui-monospace,monospace`;
     ctx.fillStyle = on ? '#ffd9b0' : 'rgba(150,170,195,.55)';
     ctx.fillText((i + 1) + '  ' + WEAPONS[i].name + (on ? '  ' + P.mag[i] + '/' + P.reserve[i] : ''), DW - pad, y);

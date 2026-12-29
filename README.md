@@ -38,34 +38,34 @@ Captured from the deployed build, refreshed by any merged PR that changes the pi
 frame, at what seed and by what route, is one row per file in
 [`docs/screens/provenance.json`](docs/screens/provenance.json); what changed between recaptures is in the PR that
 moved it, because a byte claim written here is false by the next merge. `node tools/recap.js check` decodes the
-eight PNGs and fails if any number below disagrees with the bytes. The eight decode to **60.28 / 81.72 / 60.27 / 69.08 / 65.38 / 72.80 / 67.28 / 64.03** mean luma
-(`0.2126 R + 0.7152 G + 0.0722 B`, the rule `DEV.lum` uses), in the order they appear, and the deltas to **−0.15 / +0.37 / −0.14 / +0.04 / +0.13 / +0.00 / +0.01 / −0.02** against the frames each one supersedes, recorded per shot
+eight PNGs and fails if any number below disagrees with the bytes. The eight decode to **65.65 / 81.58 / 65.65 / 64.95 / 65.13 / 71.32 / 81.79 / 80.44** mean luma
+(`0.2126 R + 0.7152 G + 0.0722 B`, the rule `DEV.lum` uses), in the order they appear, and the deltas to **+5.37 / −0.14 / +5.38 / −4.13 / −0.25 / −1.48 / +14.51 / +16.41** against the frames each one supersedes, recorded per shot
 at the pass that superseded it (#668). A dark row is one whose own mean luma is under 24 — the threshold the tool
 measures at, whatever a sentence labels.
 
-![the spawn seat on a lit datum floor, a raised band ahead with the edge of its own deck lit](docs/screens/level0-spawn.png)
-ARCHIVE SUBLEVEL as dealt, at the seat you wake at. **0 of 763 rows average below luminance 24**, **−0.15** on the frame it replaces.
+![the spawn room with a raised band and stairs ahead](docs/screens/level0-spawn.png)
+ARCHIVE SUBLEVEL as dealt, at the seat you wake at. **0 of 763 rows average below luminance 24**, **+5.37** on the frame it replaces.
 
-![a long deck under a slab roof, in air that is dim rather than black](docs/screens/level0-facing-wall.png)
-Turned to a long wall run: air dim rather than black — a ceiling lit by its room rather than by a lamp under it. **0 of 763 rows average below luminance 24**, **+0.37** on the frame it replaces.
+![a long deck and wall run under a slab roof, with lamps along the wall](docs/screens/level0-facing-wall.png)
+Turned to a long wall run: a lit deck, lamps, and a ceiling lit by the room. **0 of 763 rows average below luminance 24**, **−0.14** on the frame it replaces.
 
-![one posed grunt, 6 m out, standing on the raised band above the camera's own deck](docs/screens/level0-enemies.png)
-A hostile at 6 m, mid-stride, on the band above your deck. **0 of 763 rows average below luminance 24** and nothing under 34 either: he separates from the wall by value, not by an outline. **−0.14** on the frame he replaces.
+![the spawn room with one hostile remaining in the HUD; the posed grunt is not clearly visible](docs/screens/level0-enemies.png)
+ARCHIVE SUBLEVEL with one hostile remaining; the capture pose does not clearly show the spawned grunt. **0 of 763 rows average below luminance 24**, **+5.38** on the frame it replaces.
 
-![the deck edge from the band above it, its own lip lit, with the room falling away beyond it](docs/screens/level0-props.png)
-On a raised band at its edge: the strip to the lip is deck, and what stands behind it is drawn rather than the level stopping at the lip. **0 of 763 rows average below luminance 24**, **+0.04** on the frame it replaces.
+![a ceiling and beam crossing the view; the old deck-edge subject is not clearly visible](docs/screens/level0-props.png)
+The recorded camera looks across a ceiling and beam rather than the old deck-edge subject; this capture-pose defect is disclosed here. **0 of 763 rows average below luminance 24**, **−4.13** on the frame it replaces.
 
-![standing on the datum deck at a lit wall run with a crate mid-frame and the slab edge's own lip lit on the right](docs/screens/level0-pitfloor.png)
-The floor you can fall through — a pit lip whose crease is kept, so the edge reads in a bright room instead of fading with it. **0 of 763 rows average below luminance 24**, **+0.13** on the frame it replaces.
+![the datum deck with crates, a wall run, and the ceiling above](docs/screens/level0-pitfloor.png)
+The recorded pose shows the datum deck, crates, wall run, and ceiling; it does not clearly show the old pit-lip subject. **0 of 763 rows average below luminance 24**, **−0.25** on the frame it replaces.
 
-![the authored two-storey level from its own spawn seat](docs/screens/level3-stack.png)
-THE STACK, hand-authored, from its spawn seat after the route's clear. **0 of 763 rows average below luminance 24**, **+0.00** on the frame it replaces: an authored plan does not move with a seed.
+![the authored two-storey level from its own spawn seat, with lamps and a wall run](docs/screens/level3-stack.png)
+THE STACK, hand-authored, from its spawn seat after the route's clear. **0 of 763 rows average below luminance 24**, **−1.48** on the frame it replaces.
 
-![ABATOIR CORE from its arrival seat: the slab over the room fills the top of the frame](docs/screens/level2-abatoir.png)
-ABATOIR CORE's arrival seat, where a storey of air is in the first frame and the slab over the room is a surface rather than more roof. **0 of 763 rows average below luminance 24**, **+0.01** on the frame it replaces.
+![ABATOIR CORE close to a wall and green portal; the old wide-room view is not present](docs/screens/level2-abatoir.png)
+The current arrival pose is dominated by a nearby wall and green portal, not the old slab-over-room composition; this capture-pose defect is disclosed here. **0 of 763 rows average below luminance 24**, **+14.51** on the frame it replaces.
 
-![the same seat tilted up at the ceiling it lands on, and the wall band under it](docs/screens/level2-abatoir-ceiling.png)
-That seat tilted up at the ceiling above it. **0 of 763 rows average below luminance 24**, **−0.02** on the frame it replaces. Streaks in a ceiling seen at a grazing angle are a known cost of a mip sampler with no anisotropy.
+![the nearby ABATOIR wall and portal with part of the ceiling above](docs/screens/level2-abatoir-ceiling.png)
+The tilted pose shows the nearby wall and portal with part of the ceiling, not a clear wide ceiling study; this capture-pose defect is disclosed here. **0 of 763 rows average below luminance 24**, **+16.41** on the frame it replaces.
 
 ## How it works
 

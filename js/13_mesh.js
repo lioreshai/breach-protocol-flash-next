@@ -2273,6 +2273,14 @@ const MESH = (function () {
          is kept (it is what makes the muzzle swing with the wind-up) and re-based on the new lay. */
       const el = Math.max(-1, Math.min(1, (A.hy - A.ey) / s.fore));
       let gy = -0.30 + 0.26 * (el + 1), gx = 0.52, gz = 0.74;
+      /* As the wind-up grows, lay the held weapon upward as well as moving the hands.  The raised
+         barrel gives the attack a second readable outline without changing its colour or lighting. */
+      if (!q.dying && q.wind > 0) {
+        const w = Math.sqrt(q.wind);
+        gy = gy * (1 - w) + w * 0.92;
+        gx = gx * (1 - w) + w * 0.28;
+        gz = gz * (1 - w) + w * 0.18;
+      }
       /* A corpse must not be able to hold its own top edge up. `anim`'s topple rows found this at once:
          silhouette top moved 8 px of a 272 px body where main moves it 88..91, and the row wants 15% of
          the body's rise - so the corpse stopped reading as collapsed even though 89% of its pixels moved.
@@ -2318,7 +2326,7 @@ const MESH = (function () {
        with. The mesh authors pitch from atk and die instead, where the bucket means what it says. */
   function joints(kind, p, mv, atk, die, dv) {
     const s = SPEC[kind], dying = die > 0.01, dr = dying ? dieRow(kind, dv) : null;
-    const q = { bob: 0, pitch: 0, topple: 0, dying: 0, leg: [], arm: [] };
+    const q = { bob: 0, pitch: 0, topple: 0, dying: 0, wind: dying ? 0 : atk, leg: [], arm: [] };
     q.bob = dying ? -die * dr.sk : -mv * 0.016 * Math.abs(Math.sin(p * TAU));
     q.pitch = dying ? 0 : atk * 0.20;
     q.topple = dying ? die * dr.tp : 0;               // the rig's die pitch, now about the ground line
@@ -2331,13 +2339,12 @@ const MESH = (function () {
       const kx = side * s.hipLat * 0.8, ky = s.hip + q.bob - s.thigh * Math.cos(sw) + lift;
       const kz = s.thigh * Math.sin(sw) + 0.01, sa2 = sw - bend;
       q.leg.push({ kx, ky, kz, fx: kx, fy: ky - s.shin * Math.cos(sa2), fz: kz + s.shin * Math.sin(sa2) });
-      /* A wind-up needs a silhouette, not just a different chest angle.  At combat range the old
-         forward arm swing stayed inside the torso; raise and spread both arms as the attack signal
-         grows, so the hands and held weapon clear the idle outline before the shot.  Idle and death
-         poses keep their original values. */
+      /* A wind-up is a silhouette cue, not a combat rule.  Raise and spread both arms above the
+         shoulders as the existing attack signal grows, so the hands and held weapon clear the idle
+         outline before the shot at ordinary combat range.  Idle and death poses keep their values. */
       const wind = dying ? 0 : atk;
-      const aa = dying ? dr.aa[i] : Math.sin(a2 + Math.PI) * (0.05 + 0.26 * mv) + wind * 2.80;
-      const ax = side * (s.shLat + wind * s.shLat * 0.65), ay = s.sh + q.bob;
+      const aa = dying ? dr.aa[i] : Math.sin(a2 + Math.PI) * (0.05 + 0.26 * mv) + wind * 3.60;
+      const ax = side * (s.shLat + wind * s.shLat * 1.65), ay = s.sh + q.bob;
       const ey = ay - s.upper * Math.cos(aa), ez = s.upper * Math.sin(aa) + 0.02;
       const sa3 = aa + (dying ? dr.sa[i] : 0.24 - 0.18 * atk);
       q.arm.push({ ex: ax * 1.05, ey, ez, hx: ax * 1.1, hy: ey - s.fore * Math.cos(sa3), hz: ez + s.fore * Math.sin(sa3) });
