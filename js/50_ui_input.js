@@ -329,7 +329,8 @@ function touchPointerUp(e) {
   const p = touchInput.pointers[e.pointerId];
   if (!p) return;
   delete touchInput.pointers[e.pointerId];
-  if (p.kind === 'look') touchInput.lookDX = touchInput.lookDY = 0;
+  // Keep an unreleased drag's look delta for updatePlayer, which consumes and clears it.
+  // Only the held pointer is released here; pause/menu resetTouchInput still cancels pending look.
   refreshTouchState();
   if (e.preventDefault) e.preventDefault();
 }
