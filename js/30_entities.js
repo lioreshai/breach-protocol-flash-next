@@ -824,12 +824,19 @@ function updatePlayer(dt) {
     P.ang += mouse.dx * s;
     P.pitch = clamp(P.pitch - mouse.dy * s * focalPx(), -BH * 0.62, BH * 0.62);
   }
+  // Touch look is independent of pointer lock; desktop mouse look keeps its original gate.
+  if (!dead && (touchInput.lookDX || touchInput.lookDY)) {
+    const s = cfg.sens * (1 - P.ads * 0.45);
+    P.ang += touchInput.lookDX * s;
+    P.pitch = clamp(P.pitch - touchInput.lookDY * s * focalPx(), -BH * 0.62, BH * 0.62);
+  }
   // Numpad look is frame-rate independent and does not require pointer lock.
   const keyTurn = (keys['Numpad6'] ? 1 : 0) - (keys['Numpad4'] ? 1 : 0);
   const keyPitch = (keys['Numpad8'] ? 1 : 0) - (keys['Numpad2'] ? 1 : 0);
   if (!dead && keyTurn) P.ang += keyTurn * dt * 1.8;
   if (!dead && keyPitch) P.pitch = clamp(P.pitch + keyPitch * dt * focalPx() * 1.1, -BH * 0.62, BH * 0.62);
   mouse.dx = 0; mouse.dy = 0;
+  touchInput.lookDX = 0; touchInput.lookDY = 0;
   let shoveFrame = false;
   if (P.shoveQueued) {
     P.shoveQueued = false;
@@ -845,6 +852,10 @@ function updatePlayer(dt) {
     if (keys['KeyS'] || keys['ArrowDown']) fw -= 1;
     if (keys['KeyD'] || keys['ArrowRight']) sd += 1;
     if (keys['KeyA'] || keys['ArrowLeft']) sd -= 1;
+    const keyboardMove = !!(fw || sd);
+    fw += touchInput.moveY;
+    sd += touchInput.moveX;
+    const touchMove = Math.min(1, Math.hypot(touchInput.moveX, touchInput.moveY));
     P.crouch = lerp(P.crouch, (keys['KeyC'] || keys['ControlLeft']) ? 1 : 0, 1 - Math.pow(0.001, dt));
     const wantSprint = (keys['ShiftLeft'] || keys['ShiftRight']) && fw > 0 && P.crouch < 0.4;
     /* Sprint is a burst with a cost, not a free speed toggle. An empty meter latches the
@@ -863,7 +874,8 @@ function updatePlayer(dt) {
     const spd = (3.55 + 2.15 * P.sprint - 1.7 * P.crouch) * (1 - P.ads * 0.42);
     const len = Math.hypot(fw, sd) || 1;
     const ca = Math.cos(P.ang), sa = Math.sin(P.ang);
-    const ax = (ca * fw - sa * sd) / len, ay = (sa * fw + ca * sd) / len;
+    const moveScale = !keyboardMove && touchMove > 0 ? touchMove : 1;
+    const ax = (ca * fw - sa * sd) / len * moveScale, ay = (sa * fw + ca * sd) / len * moveScale;
     const tvx = ax * spd * (fw || sd ? 1 : 0), tvy = ay * spd * (fw || sd ? 1 : 0);
     const accel = fw || sd ? 14 : 11;
     P.vx += (tvx - P.vx) * Math.min(1, accel * dt);
@@ -891,7 +903,7 @@ function updatePlayer(dt) {
        why a 0.63 m crate could be vaulted and a half-wall of the same height could not. Neither half is
        reached unless Space is held and the body is airborne, so the grounded path is untouched. */
     const mount = keys['Space'] ? Math.max(propMount(P.x, P.y, 0.28, P.z), terrainMount(P.x, P.y, 0.28, P.z)) : -1;
-    const climb = onLadder(P.x, P.y) ? ((keys['KeyE'] ? 1 : 0) - (keys['KeyQ'] ? 1 : 0)) : 0;
+    const climb = onLadder(P.x, P.y) ? (((keys['KeyE'] || touchInput.interact) ? 1 : 0) - (keys['KeyQ'] ? 1 : 0)) : 0;
     if (climb) { P.air = false; P.vz = 0; P.dzV = 0; P.z = clamp(P.z + climb * 1.6 * dt, gz, Math.max(gz, ceilAt(P.x, P.y) - cfg.eye)); }
     else {
       if ((keys['Space']) && !P.air && P.crouch < 0.4) { P.air = true; P.vz = 3.0; P.dzV = 0; SND.step(); }
@@ -994,8 +1006,8 @@ function updatePlayer(dt) {
   if (P.meleeQueued) { P.meleeQueued = false; if (!dead) tryMelee(); }
   const w = WEAPONS[P.weapon];
   const automatic = w.auto && (P.weapon !== 2 || P.vkMode !== 'SEMI');
-  const primaryFire = mouse.down || !!keys['Numpad0'];
-  P.ads = lerp(P.ads, (mouse.rdown && P.reloadT <= 0) ? 1 : 0, 1 - Math.pow(0.0005, dt));
+  const primaryFire = mouse.down || !!keys['Numpad0'] || touchInput.fire;
+  P.ads = lerp(P.ads, ((mouse.rdown || touchInput.aim) && P.reloadT <= 0) ? 1 : 0, 1 - Math.pow(0.0005, dt));
   if (!dead && primaryFire && (automatic || P.fireT === 0)) {
     if (automatic) { if (P.fireT <= 0) tryFire(); }
     else if (!P.semiLock) { tryFire(); P.semiLock = true; }

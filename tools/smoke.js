@@ -4473,6 +4473,111 @@ const release = () => fire('mouseup', { button: 0 });
     expect('portal U refuses a full grenade pouch without changing resources (#1215)',
       JSON.stringify(fullBefore) === JSON.stringify(fullAfter) &&
       fullFeed.some(t => t.includes('GRENADE POUCH FULL')), JSON.stringify({fullAfter, fullFeed}));
+
+    // #1228: I is the other portal exchange: health for the equipped weapon's reserve.
+    const armHealthTradePortal = (hp = 50, reserve = [30, 20, 40], gren = 2) => {
+      armPortal();
+      vm.runInContext(`P.weapon=0; P.hp=${hp}; P.armor=20; P.reserve=[${reserve.join(',')}]; P.gren=${gren}; P.bankedKit=false;
+        ENEMIES.length=0; S.exitOpen=true; S.returnTrip=null; feed.length=0;`, ctxVm);
+    };
+    const healthResources = () => vm.runInContext(`({level:S.level,hp:P.hp,armor:P.armor,reserve:P.reserve.slice(),gren:P.gren,
+      banked:P.bankedKit,weapon:P.weapon,mag:P.mag.slice(),exitOpen:S.exitOpen})`, ctxVm);
+    armHealthTradePortal();
+    press('KeyI');
+    const healthTraded = healthResources();
+    const healthTradedFeed = tradeFeed();
+    const healthTradedHud = hudText();
+    expect('portal I spends 15 HP for 12 equipped reserve rounds without advancing (#1228)',
+      healthTraded.level === 0 && healthTraded.hp === 35 && healthTraded.armor === 20 &&
+      healthTraded.reserve.join(',') === '42,20,40' && healthTraded.gren === 2 &&
+      healthTraded.banked === false && healthTraded.weapon === 0 && healthTraded.exitOpen === true &&
+      healthTraded.mag.join(',') === '12,6,34', JSON.stringify(healthTraded));
+    expect('portal I reports its health cost and ammo gain in the rendered feed (#1228)',
+      healthTradedFeed.includes('-15 HP · +12 M9 SIDEARM AMMO') &&
+      healthTradedHud.some(t => t.includes('-15 HP · +12 M9 SIDEARM AMMO')),
+      JSON.stringify({healthTradedFeed, healthTradedHud}));
+    armHealthTradePortal(); press('KeyU');
+    const healthU = healthResources();
+    expect('portal U retains the ammo-to-grenade choice at the health-for-ammo state (#1228)',
+      healthU.level === 0 && healthU.hp === 50 && healthU.armor === 20 &&
+      healthU.reserve.join(',') === '18,20,40' && healthU.gren === 3 && healthU.banked === false,
+      JSON.stringify(healthU));
+    armHealthTradePortal(); press('KeyN');
+    const healthN = healthResources();
+    expect('portal N retains banked recovery without a health-for-ammo conversion (#1228)',
+      healthN.level === 1 && healthN.hp === 50 && healthN.armor === 20 &&
+      healthN.reserve.join(',') === '30,20,40' && healthN.gren === 2 && healthN.banked === true,
+      JSON.stringify(healthN));
+    armHealthTradePortal(15);
+    const lowHpBefore = healthResources();
+    press('KeyI');
+    const lowHpAfter = healthResources();
+    const lowHpFeed = tradeFeed();
+    expect('portal I refuses a lethal health cost without changing resources (#1228)',
+      JSON.stringify(lowHpBefore) === JSON.stringify(lowHpAfter) &&
+      lowHpFeed.some(t => t.includes('INSUFFICIENT HP') && t.includes('15')),
+      JSON.stringify({lowHpBefore, lowHpAfter, lowHpFeed}));
+    armHealthTradePortal(50, [139, 20, 40]);
+    const cappedBefore = healthResources();
+    press('KeyI');
+    const cappedAfter = healthResources();
+    const cappedFeed = tradeFeed();
+    expect('portal I refuses a reserve overflow without changing resources (#1228)',
+      JSON.stringify(cappedBefore) === JSON.stringify(cappedAfter) &&
+      cappedFeed.some(t => t.includes('RESERVE FULL') && t.includes('12')),
+      JSON.stringify({cappedBefore, cappedAfter, cappedFeed}));
+
+    // #1234: O is the reverse trade. Each arm starts from the issue's seeded state and drives
+    // the real key listener; a refusal must leave every player and sector resource untouched.
+    armHealthTradePortal();
+    const grenadePromptHud = hudText();
+    press('KeyO');
+    const grenadeTraded = healthResources();
+    const grenadeTradedFeed = tradeFeed();
+    const grenadeTradedHud = hudText();
+    expect('portal O spends one grenade for six equipped reserve rounds without advancing (#1234)',
+      grenadeTraded.level === 0 && grenadeTraded.hp === 50 && grenadeTraded.armor === 20 &&
+      grenadeTraded.reserve.join(',') === '36,20,40' && grenadeTraded.gren === 1 &&
+      grenadeTraded.banked === false && grenadeTraded.weapon === 0 && grenadeTraded.exitOpen === true &&
+      grenadeTraded.mag.join(',') === '12,6,34', JSON.stringify(grenadeTraded));
+    expect('portal O reports its grenade cost and ammo gain in the rendered feed (#1234)',
+      grenadeTradedFeed.includes('-1 GRENADE · +6 M9 SIDEARM AMMO') &&
+      grenadeTradedHud.some(t => t.includes('-1 GRENADE · +6 M9 SIDEARM AMMO')),
+      JSON.stringify({grenadeTradedFeed, grenadeTradedHud}));
+    expect('open portal shows the U, I, and O supply trades (#1234)',
+      grenadePromptHud.some(t => t.includes('U: 12 AMMO') && t.includes('I: 15 HP') && t.includes('O: 1 GRENADE') && t.includes('+6 AMMO')),
+      JSON.stringify(grenadePromptHud));
+
+    armHealthTradePortal(50, [30, 20, 40], 0);
+    const noGrenadeBefore = healthResources();
+    press('KeyO');
+    const noGrenadeAfter = healthResources();
+    const noGrenadeFeed = tradeFeed();
+    expect('portal O without a grenade changes no resources and explains the refusal (#1234)',
+      JSON.stringify(noGrenadeBefore) === JSON.stringify(noGrenadeAfter) &&
+      noGrenadeFeed.some(t => t.includes('NO GRENADES') && t.includes('1 GRENADE')),
+      JSON.stringify({noGrenadeBefore, noGrenadeAfter, noGrenadeFeed}));
+
+    armHealthTradePortal(50, [148, 20, 40], 2);
+    const grenadeCapBefore = healthResources();
+    press('KeyO');
+    const grenadeCapAfter = healthResources();
+    const grenadeCapFeed = tradeFeed();
+    expect('portal O refuses a six-round reserve overflow without changing resources (#1234)',
+      JSON.stringify(grenadeCapBefore) === JSON.stringify(grenadeCapAfter) &&
+      grenadeCapFeed.some(t => t.includes('RESERVE FULL') && t.includes('6') && t.includes('M9 SIDEARM')),
+      JSON.stringify({grenadeCapBefore, grenadeCapAfter, grenadeCapFeed}));
+
+    armHealthTradePortal();
+    vm.runInContext('P.x += 2;', ctxVm);
+    const awayOBefore = healthResources();
+    press('KeyO');
+    const awayOAfter = healthResources();
+    const awayOFeed = tradeFeed();
+    expect('portal O outside the open portal changes no resources and explains the requirement (#1234)',
+      JSON.stringify(awayOBefore) === JSON.stringify(awayOAfter) &&
+      awayOFeed.some(t => t.includes('OPEN PORTAL REQUIRED') && t.includes('GRENADE FOR AMMO')),
+      JSON.stringify({awayOBefore, awayOAfter, awayOFeed}));
   }
 
   /* #1199: abort is a choice to hold an in-memory run, not a fresh deal. Drive the real

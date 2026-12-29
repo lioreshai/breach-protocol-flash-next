@@ -13,6 +13,15 @@ html,body{margin:0;height:100%;background:var(--bg);color:#dfe6ef;overflow:hidde
 #screen{position:fixed;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated;background:#000}
 #scan{position:fixed;inset:0;pointer-events:none;z-index:3;opacity:.45;
   background:repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0 1px,rgba(0,0,0,0) 1px 3px)}
+#touch-controls{display:none;position:fixed;inset:0;z-index:4;pointer-events:none;touch-action:none}
+#touch-controls.show{display:block}
+#touch-look{position:absolute;inset:0;z-index:1;pointer-events:auto;touch-action:none;background:transparent}
+#touch-move{position:absolute;left:18px;bottom:112px;z-index:2;width:124px;height:124px;border:2px solid rgba(223,230,239,.55);border-radius:50%;background:rgba(5,10,16,.38);pointer-events:auto;touch-action:none}
+#touch-knob{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border:2px solid var(--acc2);border-radius:50%;background:rgba(62,224,255,.22);pointer-events:none}
+.touch-btn{position:absolute;z-index:2;width:72px;height:72px;padding:0;border-radius:50%;border-color:rgba(223,230,239,.65);background:rgba(5,10,16,.62);font-size:12px;letter-spacing:.08em;pointer-events:auto;touch-action:none}
+#touch-fire{right:18px;bottom:112px;border-color:var(--acc)}
+#touch-aim{right:106px;bottom:122px;width:64px;height:64px}
+#touch-use{right:18px;bottom:200px;width:64px;height:64px}
 .ov{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;
   z-index:6;text-align:center;padding:22px;cursor:default;
   background:radial-gradient(ellipse at 50% 42%,rgba(10,16,26,.66),rgba(2,3,6,.94) 72%)}
@@ -42,6 +51,14 @@ button.on{border-color:var(--acc2);box-shadow:0 0 0 1px var(--acc2) inset,0 0 18
 <body>
 <canvas id="screen"></canvas>
 <div id="scan"></div>
+
+<div id="touch-controls" aria-label="Touch controls">
+  <div id="touch-look" aria-label="Touch look area"></div>
+  <div id="touch-move" aria-label="Movement joystick"><div id="touch-knob"></div></div>
+  <button id="touch-fire" class="touch-btn" type="button">FIRE</button>
+  <button id="touch-aim" class="touch-btn" type="button">AIM</button>
+  <button id="touch-use" class="touch-btn" type="button">USE</button>
+</div>
 
 <div class="ov show" id="menu">
   <h1>BREACH PROTOCOL</h1>
