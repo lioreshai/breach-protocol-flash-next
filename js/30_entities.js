@@ -749,11 +749,18 @@ function eyeGive() {
   if (P.landT < 0) return 0;
   return -P.landV * P.landT * Math.exp(-LAND_GIVE_W * P.landT);
 }
-/* The same open exit is both the HUD's confirmation cue and the key handler's transition gate. Keep
-   the established same-floor/radius rule in one place so rendering and input cannot disagree. */
-function atExitPortal() {
-  return !!S.exitOpen && floorAt(P.x, P.y) === floorAt(exitX, exitY) &&
+/* The same exit geometry serves the open-portal confirmation and the closed-exit abandonment
+   gesture. Keep the established same-floor/radius rule in one place so rendering and input cannot
+   disagree; only the open portal may use the immediate Enter transition. */
+function atExitPortalArea() {
+  return floorAt(P.x, P.y) === floorAt(exitX, exitY) &&
     dist2(P.x, P.y, exitX, exitY) < 0.55;
+}
+function atExitPortal() {
+  return !!S.exitOpen && atExitPortalArea();
+}
+function atClosedExitPortal() {
+  return !S.exitOpen && enemiesLeft() > 0 && atExitPortalArea();
 }
 
 /* The return action belongs to the arrival seat in the sector just entered. */

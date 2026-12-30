@@ -7157,6 +7157,15 @@ function drawHUD(U) {
     }
     ctx.font = `600 ${11 * U}px ui-monospace,monospace`; ctx.fillStyle = 'rgba(200,220,235,.9)';
     ctx.fillText(returning ? 'NO SECOND CLEAR RECOVERY' : 'STAY TO COLLECT SUPPLIES', DW / 2, y + (returning ? 40 : 60) * U);
+  } else if (S.mode === 'play' && atClosedExitPortal()) {
+    const y = DH * 0.72;
+    ctx.fillStyle = 'rgba(5,10,16,.78)';
+    ctx.fillRect(DW / 2 - 240 * U, y - 30 * U, 480 * U, 58 * U);
+    ctx.textAlign = 'center';
+    ctx.font = `800 ${14 * U}px ui-monospace,monospace`; ctx.fillStyle = '#ffd166';
+    ctx.fillText('HOLD ENTER TO ABANDON — NO CLEAR RECOVERY', DW / 2, y);
+    ctx.font = `600 ${11 * U}px ui-monospace,monospace`; ctx.fillStyle = 'rgba(200,220,235,.9)';
+    ctx.fillText('RELEASE TO KEEP FIGHTING', DW / 2, y + 20 * U);
   }
   ctx.textAlign = 'left';
   ctx.font = `600 ${11 * U}px ui-monospace,monospace`; ctx.fillStyle = 'rgba(120,145,175,.75)';
