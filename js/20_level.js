@@ -4676,8 +4676,8 @@ const CZ_AUTH_STOREY = 11;
 const AUTHORED = {
   size: 20,
   rects: [{ x: 1, y: 1, w: 8, h: 18, cx: 5, cy: 9 }, { x: 13, y: 1, w: 6, h: 18, cx: 16, cy: 9 }],
-  /* #1230: one bounded outdoor route. The doorway opens onto flat datum ground; the outdoor row
-     then climbs and descends a quantized hill before joining the existing raised east room.
+  /* #1230: one bounded outdoor route. The doorway opens onto flat datum ground; a short quantized
+     hill climbs and descends before the existing four-tread approach to the raised east room.
      Movement, collision and reachability all read this same floor grid. */
   outdoorRects: [{ x: 9, y: 9, w: 10, h: 1 }, { x: 13, y: 1, w: 6, h: 18 }],
   geo: [
@@ -4712,7 +4712,7 @@ const AUTHORED = {
     "4444" + "9944" + "4444" + "4888" + "8884",   //  6   // #421 the mezzanine's north row at +1.25 m, one quantum ABOVE the datum hall's own ceiling plane (CZ_DEF = 1.00 m), which is what makes its underside a plane of its own instead of the hall roof
     "4444" + "4444" + "4444" + "4888" + "8884",   //  7
     "4444" + "4444" + "4444" + "4888" + "8884",   //  8
-    "4444" + "4444" + "4456" + "7876" + "7884",   //  9   // #1230: flat outdoor datum, then a climb and descent before the raised landing
+    "4444" + "4444" + "4456" + "5456" + "7884",   //  9   // #1230: flat datum, a short hill, then the raised-landing approach
     "4444" + "4444" + "4444" + "4888" + "8884",   // 10
     "4444" + "4444" + "4444" + "4888" + "8884",   // 11
     "4444" + "4444" + "4444" + "4888" + "8884",   // 12
