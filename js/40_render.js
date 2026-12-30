@@ -1014,83 +1014,49 @@ const RANK_YIELD_IN = 0.62;         // metres of lateral offset that puts a prop
 const RANK_YIELD_OUT = 0.95;        // its exit band, wider: hysteresis at the seam, not a strobe
 const PROPRANK = { props: 0, yields: 0, bodies: 0, at: [] };
 
-/* #1230: an authored outdoor column has no ceiling sheet. The ground pass still solves the old
-   indoor plane so its depth and the two deferred copies stay unchanged; this pass only replaces
-   the above-horizon answer when that answer lands in a marked outdoor air cell. Walls and sprites
-   are drawn afterwards and keep their normal depth tests. With no outdoor mask the pass is inert. */
+/* #1230: an authored outdoor column has no ceiling sheet. Trace each above-horizon ray to
+   distinguish open outdoor air from a nearer indoor ceiling; the wall pass still draws real faces. */
+function outdoorSkyRay(rx, ry, absP) {
+  const N = MAP.w, cellArr = MAP.cell, outdoor = MAP.outdoor, cp = MAP.ceilPlane;
+  let cx = Math.floor(camX), cy = Math.floor(camY), tIn = 0, seen = 0;
+  const ax = Math.abs(rx), ay = Math.abs(ry);
+  const sx = rx > 0 ? 1 : -1, sy = ry > 0 ? 1 : -1;
+  let tx = ax > 0 ? (rx > 0 ? cx + 1 - camX : camX - cx) / ax : Infinity;
+  let ty = ay > 0 ? (ry > 0 ? cy + 1 - camY : camY - cy) / ay : Infinity;
+  for (let g = 0; g < 2 * N + 4; g++) {
+    if (cx < 0 || cy < 0 || cx >= N || cy >= N) return seen;
+    const i = cy * N + cx;
+    if (cellArr[i]) return seen;                 // the wall pass owns this pixel
+    if (outdoor[i]) seen = 1;                   // outdoor air has no ceiling to solve
+    else {
+      const dz = cp[i] - eyeZ;
+      const tOut = tx < ty ? tx : ty;
+      if (dz > 1e-9 && absP > 0) {
+        const tCeil = dz * BH / absP;
+        if (tCeil >= tIn && tCeil <= tOut) return 0; // indoor ceiling owns it
+      }
+    }
+    const tOut = tx < ty ? tx : ty;
+    if (!isFinite(tOut) || tOut > FARB * 4) return seen;
+    const stepX = tx < ty, nx = cx + (stepX ? sx : 0), ny = cy + (stepX ? 0 : sy);
+    cx = nx; cy = ny; tIn = tOut;
+    if (stepX) tx += 1 / ax; else ty += 1 / ay;
+  }
+  return seen;
+}
 function paintOutdoorSky() {
   const outdoor = MAP && MAP.outdoor;
   if (!outdoor) return;
-  const N = MAP.w, cellArr = MAP.cell, cz = MAP.cz, hInt = Math.round(horizon);
+  const hInt = Math.round(horizon);
   for (let y = 0; y < hInt; y++) {
     const sky = clamp((hInt - y) / Math.max(1, hInt), 0, 1);
     const r = clampi(104 + 28 * sky), g = clampi(139 + 30 * sky), b = clampi(174 + 35 * sky);
     for (let x = 0; x < BW; x++) {
-      const i = y * BW + x, d = zbuf[i];
-      if (!isFinite(d) || d <= 0) continue;
-      const cam = x * 2 / BW - 1;
-      const wx = camX + (dirX + planeX * cam) * d, wy = camY + (dirY + planeY * cam) * d;
-      const gx = Math.floor(wx), gy = Math.floor(wy);
-      if (gx < 0 || gy < 0 || gx >= N || gy >= N) continue;
-      const ci = gy * N + gx;
-      if (!outdoor[ci] || cellArr[ci] || cz[ci] <= CZ_DEF) continue;
+      const i = y * BW + x, cam = x * 2 / BW - 1;
+      if (!outdoorSkyRay(dirX + planeX * cam, dirY + planeY * cam, hInt - y)) continue;
       px[i] = pack(r, g, b);
-      /* Keep the original ceiling depth.  An infinite value would make every later
-         wall face win, including a face behind the open sky; the ground pass already
-         answered which surface owns this pixel. */
+      zbuf[i] = Infinity;
       if (SURF) SURF[i] = 0;
-    }
-  }
-}
-
-/* #1230: draw the continuous outdoor support surface. The ground pass still
-   supplies the flat grid and its depth; this pass only replaces pixels whose
-   first ramp intersection is nearer. castWalls afterwards keeps normal occlusion. */
-function paintOutdoorRamp() {
-  const r = MAP && MAP.ramp;
-  if (!r) return;
-  const N = MAP.w, hInt = Math.round(horizon), mid = (r.x0 + r.x1) * 0.5;
-  const tex = MAP.floorTex || FLOORS.CONCRETE;
-  const mm = tex && tex.mips ? tex.mips[0] : tex;
-  const tileF = MAP.floorTile || 1.15;
-  for (let y = hInt + 1; y < BH; y++) {
-    const p = y - hInt;
-    for (let x = 0; x < BW; x++) {
-      const cam = x * 2 / BW - 1;
-      const rx = dirX + planeX * cam, ry = dirY + planeY * cam;
-      let best = Infinity, wx = 0, wy = 0, ci = -1;
-      for (let s = 0; s < 2; s++) {
-        const xa = s === 0 ? r.x0 : mid, xb = s === 0 ? mid : r.x1;
-        const ha = s === 0 ? 0 : r.height, hb = s === 0 ? r.height : 0;
-        const m = (hb - ha) / (xb - xa);
-        const den = p / BH + m * rx;
-        if (Math.abs(den) < 1e-9) continue;
-        const d = (eyeZ - ha - m * (camX - xa)) / den;
-        if (d <= 0 || d >= best) continue;
-        const pxw = camX + rx * d, pyw = camY + ry * d;
-        if (pxw < xa - 1e-6 || pxw > xb + 1e-6 || pyw < r.y0 || pyw >= r.y1) continue;
-        const gx = Math.floor(pxw), gy = Math.floor(pyw);
-        if (gx < 0 || gy < 0 || gx >= N || gy >= N) continue;
-        const j = gy * N + gx;
-        if (MAP.cell[j] || !MAP.outdoor[j]) continue;
-        best = d; wx = pxw; wy = pyw; ci = j;
-      }
-      const i = y * BW + x;
-      if (best >= zbuf[i]) continue;
-      const fog = fogAt(best), light = MAP.light[ci] || 0;
-      const base = clamp(AMB + 0.30 + light * 0.30, 0.25, 1.5);
-      let sr = 112, sg = 122, sb = 82;
-      if (mm && mm.data && mm.w && mm.h) {
-        const tx = ((wx / tileF * mm.w) | 0) % mm.w;
-        const ty = ((wy / tileF * mm.h) | 0) % mm.h;
-        const v = mm.data[(ty < 0 ? ty + mm.h : ty) * mm.w + (tx < 0 ? tx + mm.w : tx)];
-        sr = v & 255; sg = v >> 8 & 255; sb = v >> 16 & 255;
-      }
-      px[i] = pack(clampi(sr * base * (1 - fog) + FOGC[0] * fog),
-        clampi(sg * base * (1 - fog) + FOGC[1] * fog),
-        clampi(sb * base * (1 - fog) + FOGC[2] * fog));
-      zbuf[i] = best;
-      if (SURF) SURF[i] = 1;
     }
   }
 }
@@ -1139,7 +1105,6 @@ function renderWorld() {
   buildShadowGrid();
 
   castGround(flash, fcR, fcG, fcB);
-  paintOutdoorRamp();
   paintOutdoorSky();
   castWalls(flash, fcR, fcG, fcB);
   drawCeilPanes(flash, fcR, fcG, fcB);
@@ -5543,10 +5508,7 @@ function castWalls(flash, fcR, fcG, fcB) {
       /* #421: a guarded edge's span top is `rzt`, the deck line plus its guard; every other face keeps
          the top it had. `rz1` below and beside this line still means the higher FLOOR, which is what the
          crease, the lip band and the nosing are anchored on. */
-      const outdoorFace = !riser && ox >= 0 && oy >= 0 && ox < N && oy < N && MAP.outdoor && MAP.outdoor[oy * N + ox];
-      const z0 = riser ? rz0 : faceZ0(ox, oy, fd);
-      const z1 = riser ? rzt : outdoorFace ? Math.min(z0 + 1.25, eyeZ + 0.35) : (ox >= 0 && oy >= 0 && ox < N && oy < N ? cp[oy * N + ox] : 1);
-      const dz = z1 - z0;
+      const z0 = riser ? rz0 : faceZ0(ox, oy, fd), z1 = riser ? rzt : (ox >= 0 && oy >= 0 && ox < N && oy < N ? cp[oy * N + ox] : 1), dz = z1 - z0;
       let y0 = horizon + (eyeZ - z1) * hpx, y1 = horizon + (eyeZ - z0) * hpx;
       let ds = Math.max(0, Math.ceil(y0));
       /* #517: A SLAB SIDE YIELDS TO THE TOP SURFACE OF ITS OWN SLAB. A wall face is always nearer than

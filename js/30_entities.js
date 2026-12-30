@@ -576,18 +576,6 @@ function tryMove(o, dx, dy, rad) {
   const fz = o.z;
   const wx = o.x, wy = o.y;
   slide(o, dx, dy, rad, fz);
-  // A tall authored ramp is followed by its eased descent even after the feet reach the low
-  // landing. Remember that crossing: the next cell is flat ground, so its neighbours cannot
-  // prove the descent, and treating the residue as a new fall makes the player airborne.
-  if ((wx | 0) !== (o.x | 0) || (wy | 0) !== (o.y | 0)) {
-    const d = sideFrom(wx, wy, o.x, o.y);
-    if (d >= 0) {
-      const i = (wy | 0) * MW + (wx | 0), j = (o.y | 0) * MW + (o.x | 0);
-      if (MAP.fz[i] - MAP.fz[j] > STEP_Q &&
-          ((MAP.vb[i] & (VB_RAMP << (d << 2))) ||
-           (MAP.vb[j] & (VB_RAMP << (((d ^ 2) << 2)))))) o.rampDown = true;
-    }
-  }
   /* THE CORNER WEDGE (#832): NO DIRECTION moves this mover while it stands in a legal cell.
      The slide asks THREE canEnter questions per axis - the destination and two lateral probes at
      +- rad * 0.7 - and in a 90-degree corner both laterals land in the two wall cells, so both axes
@@ -925,7 +913,7 @@ function updatePlayer(dt) {
     const climb = onLadder(P.x, P.y) ? (((keys['KeyE'] || touchInput.interact) ? 1 : 0) - (keys['KeyQ'] ? 1 : 0)) : 0;
     if (climb) { P.air = false; P.vz = 0; P.dzV = 0; P.z = clamp(P.z + climb * 1.6 * dt, gz, Math.max(gz, ceilAt(P.x, P.y) - cfg.eye)); }
     else {
-      if ((keys['Space']) && !P.air && P.crouch < 0.4) { P.air = true; P.rampDown = false; P.vz = 3.0; P.dzV = 0; SND.step(); }
+      if ((keys['Space']) && !P.air && P.crouch < 0.4) { P.air = true; P.vz = 3.0; P.dzV = 0; SND.step(); }
       // Two questions, in this order, and neither answers the other.
       // (1) IS THERE NO FLOOR? A floor more than ONE STEP below the feet is not support. STEP_Z is
       //     the generator's own crossing threshold (js/20_level.js), and STEP_EPS is the eased
@@ -944,8 +932,7 @@ function updatePlayer(dt) {
       //     computed number thrown away - and it read as the eye's velocity popping back UP to rest at
       //     the lip before gravity restarted from zero. Walking off flat ground arrives here with P.dzV
       //     already 0, so every impact and damage figure in `view.js drop` reads what it read before.
-      if (!P.air && gz < P.z - STEP_Z - STEP_EPS && !P.rampDown &&
-          !steppedDownInto(P.x, P.y, P.z)) { P.air = true; P.vz = P.dzV; P.dzV = 0; }
+      if (!P.air && gz < P.z - STEP_Z - STEP_EPS && !steppedDownInto(P.x, P.y, P.z)) { P.air = true; P.vz = P.dzV; P.dzV = 0; }
       if (P.air) {
         // #833: pressing into a handhold pays the REST of the climb, in velocity. PRICED, not tuned:
         // sqrt(2 g PROP_STEP_UP) is the speed this branch's own 9.2 carries the feet exactly PROP_STEP_UP,
@@ -994,7 +981,7 @@ function updatePlayer(dt) {
           const brake = -Math.sqrt(2 * STEP_FOLLOW_A * -dz);
           P.dzV = Math.max(P.dzV - STEP_FOLLOW_A * dt, brake);
           P.z += P.dzV * dt;
-          if (P.z <= gz) { P.z = gz; P.dzV = 0; P.rampDown = false; }
+          if (P.z <= gz) { P.z = gz; P.dzV = 0; }
         }
         else P.z += Math.abs(dz) < 1e-4 ? dz : dz * Math.min(1, 16 * dt);
       }

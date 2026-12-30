@@ -538,21 +538,10 @@ const DIRX = [1, 0, -1, 0], DIRY = [0, 1, 0, -1];
 const BFS_SIDES = [0, 2, 1, 3];
 
 /* Floor altitude of a column in world units; the void outside the map is the ground. */
-/* #1230: a bounded outdoor height field. The grid remains the collision/band
-   authority; only this authored rectangle interpolates the support surface. */
-function rampHeightAt(x, y) {
-  const r = MAP && MAP.ramp;
-  if (!r || x < r.x0 || x > r.x1 || y < r.y0 || y >= r.y1) return null;
-  const t = (x - r.x0) / (r.x1 - r.x0);
-  return r.height * (t < 0.5 ? t * 2 : (1 - t) * 2);
-}
 const floorAt = (x, y) => {
   const ix = x | 0, iy = y | 0;
   if (ix < 0 || iy < 0 || ix >= MW || iy >= MH) return 0;
-  const i = iy * MW + ix, base = MAP.fz[i] * ZQ;
-  if (MAP.cell[i]) return base;
-  const ramp = rampHeightAt(x, y);
-  return ramp === null ? base : ramp;
+  return MAP.fz[iy * MW + ix] * ZQ;
 };
 /* Is the descent the feet just took authored as a STEP? #634's airborne test asks this of the level
    instead of re-solving a height difference, because #633 stores one kind per directed boundary: a
@@ -4687,12 +4676,10 @@ const CZ_AUTH_STOREY = 11;
 const AUTHORED = {
   size: 20,
   rects: [{ x: 1, y: 1, w: 8, h: 18, cx: 5, cy: 9 }, { x: 13, y: 1, w: 6, h: 18, cx: 16, cy: 9 }],
-  /* #1230: one bounded outdoor route. Datum cells are flat outdoor ground; a new quantized hill
-     rises to a flat crest and descends again before the outer wall. The return walk uses the same
-     grounded step path. No ramp physics or indoor floor changes. */
+  /* #1230: one bounded outdoor route. The doorway opens onto flat datum ground; the outdoor row
+     then climbs and descends a quantized hill before joining the existing raised east room.
+     Movement, collision and reachability all read this same floor grid. */
   outdoorRects: [{ x: 9, y: 9, w: 10, h: 1 }, { x: 13, y: 1, w: 6, h: 18 }],
-  // Flat datum at both ends, then a continuous 1 m hill over the outdoor row.
-  ramp: { x0: 10, x1: 18, y0: 9, y1: 10, height: 1 },
   geo: [
     "####" + "####" + "####" + "####" + "####",   //  0
     "#..." + "...." + ".###" + "#..." + "...#",   //  1
@@ -4725,7 +4712,7 @@ const AUTHORED = {
     "4444" + "9944" + "4444" + "4888" + "8884",   //  6   // #421 the mezzanine's north row at +1.25 m, one quantum ABOVE the datum hall's own ceiling plane (CZ_DEF = 1.00 m), which is what makes its underside a plane of its own instead of the hall roof
     "4444" + "4444" + "4444" + "4888" + "8884",   //  7
     "4444" + "4444" + "4444" + "4888" + "8884",   //  8
-    "4444" + "4444" + "4444" + "4444" + "4444",   //  9   // #1230: flat grid; rampHeightAt supplies the outdoor hill
+    "4444" + "4444" + "4456" + "7876" + "7884",   //  9   // #1230: flat outdoor datum, then a climb and descent before the raised landing
     "4444" + "4444" + "4444" + "4888" + "8884",   // 10
     "4444" + "4444" + "4444" + "4888" + "8884",   // 11
     "4444" + "4444" + "4444" + "4888" + "8884",   // 12
@@ -4894,7 +4881,7 @@ function buildAuthored(li) {
     // single default (js/40_render.js `tileF`), which is the one place that number lives - the authored path
     // used to declare nothing at all, which is how THE STACK stayed on 1.15 m after the rest of the game moved.
     floorTile: cfgL.floorTile,
-    fz, cz, vb: new Uint16Array(N * N), feat, outdoor, ramp: A.ramp || null,
+    fz, cz, vb: new Uint16Array(N * N), feat, outdoor,
     ceilPlane: new Float64Array(N * N), ceilSlab: new Uint16Array(N * N)
   };
   // Outdoor columns keep a tall playable band for collision, but the renderer treats their roof
