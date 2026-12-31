@@ -1481,16 +1481,21 @@ WFIX.SCONCE = fixTex(48, 64, (s, w, h) => {
 const CFIX = {};
 CFIX.STRIP = fixTex(48, 48, (s, w, h) => {
   s.clear();
-  const c = w * 0.5;
-  s.rrect(w * 0.05, h * 0.05, w * 0.90, h * 0.90, w * 0.10, [78, 82, 92], 1);      // housing tray
-  s.rrect(w * 0.10, h * 0.10, w * 0.80, h * 0.80, w * 0.07, [42, 44, 50], 1);      // recessed rim
-  s.rrect(w * 0.15, h * 0.15, w * 0.70, h * 0.70, w * 0.05, [212, 196, 162], 1);   // diffuser panel
-  s.rgrad(c, c, w * 0.30, [[0, [244, 232, 204], 1], [1, [206, 188, 152], 0]], 0);  // hot at the tube
-  for (const by of [h * 0.115, h * 0.885])                                         // the two tubes
-    s.rect(w * 0.17, by - h * 0.028, w * 0.66, h * 0.056, [250, 242, 220], 0.85);
-  for (const bx of [w * 0.09, w * 0.91]) for (const by of [h * 0.09, h * 0.91])     // corner bolts
+  /* #1108: keep the housing and diffuser coarse enough to survive the lens's
+     player-distance projection. The old 5% tray and rim could disappear between
+     point samples, leaving one bright rectangle. The dark tray and central
+     diffuser seam are paint, not a second light or a fetch change. */
+  s.rrect(w * 0.03, h * 0.03, w * 0.94, h * 0.94, w * 0.08, [88, 92, 102], 1);     // housing tray
+  s.rrect(w * 0.11, h * 0.11, w * 0.78, h * 0.78, w * 0.06, [30, 32, 38], 1); // recessed rim
+  s.rrect(w * 0.20, h * 0.20, w * 0.60, h * 0.60, w * 0.04, [224, 208, 174], 1);   // diffuser panel
+  s.lgrad(w * 0.20, h * 0.20, w * 0.60, h * 0.60,
+    [[0, [244, 232, 204], 1], [0.5, [214, 198, 164], 1], [1, [232, 218, 186], 1]], 0);
+  s.rect(w * 0.47, h * 0.20, w * 0.06, h * 0.60, [74, 70, 64], 1);                 // diffuser seam
+  for (const by of [h * 0.32, h * 0.68])                                           // the two tubes
+    s.rect(w * 0.25, by - h * 0.035, w * 0.50, h * 0.07, [252, 242, 218], 0.9);
+  for (const bx of [w * 0.07, w * 0.93]) for (const by of [h * 0.07, h * 0.93])     // corner bolts
     s.circle(bx, by, 1.9, [132, 134, 140], 0.9);
-  s.rect(w * 0.05, h * 0.05, w * 0.90, h * 0.05, [58, 60, 66], 0.7);               // cast shade, one side
+  s.rect(w * 0.03, h * 0.03, w * 0.94, h * 0.06, [42, 44, 50], 0.8);               // cast shade, one side
   fixAge(s, w, h);
 });
 
