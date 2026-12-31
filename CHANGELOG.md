@@ -1,5 +1,15 @@
 # Changelog
 
+## [v1.4.63] - 2026-12-31
+
+### Added
+
+- **Abandon an uncleared sector at its exit portal** (#1197, PR #1213). Hold **Enter** for one second at a closed portal to advance without the normal +15 HP clear recovery. A quick tap or early release does nothing, and the HUD warns that clear recovery is forfeited.
+
+### Still open
+
+- **Abandoning a sector forfeits clear recovery** (#1197). Leaving early trades the +15 HP reward for skipping the remaining encounter; open-portal recovery, banking, and return-trip behavior are unchanged.
+
 ## [v1.4.62] - 2026-12-29
 
 ### Added
