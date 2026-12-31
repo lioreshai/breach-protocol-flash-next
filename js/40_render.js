@@ -1014,6 +1014,53 @@ const RANK_YIELD_IN = 0.62;         // metres of lateral offset that puts a prop
 const RANK_YIELD_OUT = 0.95;        // its exit band, wider: hysteresis at the seam, not a strobe
 const PROPRANK = { props: 0, yields: 0, bodies: 0, at: [] };
 
+/* #1230: an authored outdoor column has no ceiling sheet. Trace each above-horizon ray to
+   distinguish open outdoor air from a nearer indoor ceiling; the wall pass still draws real faces. */
+function outdoorSkyRay(rx, ry, absP) {
+  const N = MAP.w, cellArr = MAP.cell, outdoor = MAP.outdoor, cp = MAP.ceilPlane;
+  let cx = Math.floor(camX), cy = Math.floor(camY), tIn = 0, seen = 0;
+  const ax = Math.abs(rx), ay = Math.abs(ry);
+  const sx = rx > 0 ? 1 : -1, sy = ry > 0 ? 1 : -1;
+  let tx = ax > 0 ? (rx > 0 ? cx + 1 - camX : camX - cx) / ax : Infinity;
+  let ty = ay > 0 ? (ry > 0 ? cy + 1 - camY : camY - cy) / ay : Infinity;
+  for (let g = 0; g < 2 * N + 4; g++) {
+    if (cx < 0 || cy < 0 || cx >= N || cy >= N) return seen;
+    const i = cy * N + cx;
+    if (cellArr[i]) return seen;                 // the wall pass owns this pixel
+    if (outdoor[i]) seen = 1;                   // outdoor air has no ceiling to solve
+    else {
+      const dz = cp[i] - eyeZ;
+      const tOut = tx < ty ? tx : ty;
+      if (dz > 1e-9 && absP > 0) {
+        const tCeil = dz * BH / absP;
+        if (tCeil >= tIn && tCeil <= tOut) return 0; // indoor ceiling owns it
+      }
+    }
+    const tOut = tx < ty ? tx : ty;
+    if (!isFinite(tOut) || tOut > FARB * 4) return seen;
+    const stepX = tx < ty, nx = cx + (stepX ? sx : 0), ny = cy + (stepX ? 0 : sy);
+    cx = nx; cy = ny; tIn = tOut;
+    if (stepX) tx += 1 / ax; else ty += 1 / ay;
+  }
+  return seen;
+}
+function paintOutdoorSky() {
+  const outdoor = MAP && MAP.outdoor;
+  if (!outdoor) return;
+  const hInt = Math.round(horizon);
+  for (let y = 0; y < hInt; y++) {
+    const sky = clamp((hInt - y) / Math.max(1, hInt), 0, 1);
+    const r = clampi(104 + 28 * sky), g = clampi(139 + 30 * sky), b = clampi(174 + 35 * sky);
+    for (let x = 0; x < BW; x++) {
+      const i = y * BW + x, cam = x * 2 / BW - 1;
+      if (!outdoorSkyRay(dirX + planeX * cam, dirY + planeY * cam, hInt - y)) continue;
+      px[i] = pack(r, g, b);
+      zbuf[i] = Infinity;
+      if (SURF) SURF[i] = 0;
+    }
+  }
+}
+
 function renderWorld() {
   // Probes and direct frame captures may render without an update; keep the carried field live.
   if (syncFlashlight() && MAP.tintDirty) buildTint();
@@ -1058,6 +1105,7 @@ function renderWorld() {
   buildShadowGrid();
 
   castGround(flash, fcR, fcG, fcB);
+  paintOutdoorSky();
   castWalls(flash, fcR, fcG, fcB);
   drawCeilPanes(flash, fcR, fcG, fcB);
 

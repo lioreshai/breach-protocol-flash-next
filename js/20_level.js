@@ -4676,6 +4676,10 @@ const CZ_AUTH_STOREY = 11;
 const AUTHORED = {
   size: 20,
   rects: [{ x: 1, y: 1, w: 8, h: 18, cx: 5, cy: 9 }, { x: 13, y: 1, w: 6, h: 18, cx: 16, cy: 9 }],
+  /* #1230: one bounded outdoor route. The doorway opens onto flat datum ground; a short quantized
+     hill climbs and descends before the existing four-tread approach to the raised east room.
+     Movement, collision and reachability all read this same floor grid. */
+  outdoorRects: [{ x: 9, y: 9, w: 10, h: 1 }, { x: 13, y: 1, w: 6, h: 18 }],
   geo: [
     "####" + "####" + "####" + "####" + "####",   //  0
     "#..." + "...." + ".###" + "#..." + "...#",   //  1
@@ -4686,8 +4690,8 @@ const AUTHORED = {
     "#.A." + "...." + ".###" + "#..." + "...#",   //  6
     "#..." + ".L.." + ".###" + "#..." + "g..#",   //  7   // #421 the west hall's own fixture, SOUTH of the deck. Two things had to be true at once and only this side of the slab satisfies both: it must light the aisle the slab's underside stands over (so the slab stops being a dark sheet - the whole point of the increment), and it must not stand in a line of sight some other row is already measuring. At (7,3) it was 1.5 m in front of the east wall the `mip` wall-fetch row samples, and its disc raised that face's scene light from 0.06 to 0.59 - all-opaque mean 101 -> 143, emissive-vs-opaque gap 50 -> 8 against a floor of 20 - and it sat in the arrival row, which is how the same move took THE STACK's first frame to 77.9, outside the 35-75 band. Here it is 5.7 m off that face and 6.4 m from the seat, on the same datum band, still under the slab it is there to light.
     "#..." + "...." + ".###" + "#..." + "...#",   //  8   // #631 THIS ROW WAS TRIAL AND WITHDRAWN: the jamb north of the row-9 crossing stood at (8,8), and it turned `mip` red on THE STACK twice over - the ceiling-fan figure went 16 -> 52 against an accepted 25+4 and the #952 grazing-deck negative control landed inside its own ceiling - because the fan census seats at 8.50,6.50 and looks INTO that face, so a wall standing there replaces most of the roof the census measures with a wall it does not. A look census going red is a picture change, not a re-record, so the authored doorway form stays with the generated sectors (PR #1058) and this row is main's. The hall's own break is the pier on row 11.
-    "#.L." + "...." + "...." + ".L.." + "...#",   //  9   // #318: this lamp x12 -> x13, out of the doorway (see PROP COLLISION note in tools/view.js)
-    "#..." + "...." + ".###" + "#..." + "...#",   // 10   // #631 the jamb south of the row-9 crossing, withdrawn with its twin above for the same measured reason.
+    "#.L." + "...." + "...." + "...." + "...#",   //  9   // #318: this lamp x12 -> x13, out of the doorway (see PROP COLLISION note in tools/view.js)
+    "#..." + "...." + ".###" + "#.L." + "...#",   // 10   // #1230: the lamp is off the outdoor route, not on its hill   // #631 the jamb south of the row-9 crossing, withdrawn with its twin above for the same measured reason.
     "#..." + "pppp" + "B###" + "#..." + "C..#",   // 11   // #631/#1184 THE WEST HALL'S OWN BREAK: the pier now reaches x=7, leaving a one-cell east shortcut at x=8 with a live barrel and a longer west detour around the pier. The barrel is the route choice, not a new explosive mechanic; both aisles remain on the datum band through the shared destination at (8,12).
     "#.L." + "...." + ".###" + "#..L" + "...#",   // 12
     "#..." + "...." + ".###" + "#..." + "...#",   // 13
@@ -4708,7 +4712,7 @@ const AUTHORED = {
     "4444" + "9944" + "4444" + "4888" + "8884",   //  6   // #421 the mezzanine's north row at +1.25 m, one quantum ABOVE the datum hall's own ceiling plane (CZ_DEF = 1.00 m), which is what makes its underside a plane of its own instead of the hall roof
     "4444" + "4444" + "4444" + "4888" + "8884",   //  7
     "4444" + "4444" + "4444" + "4888" + "8884",   //  8
-    "4444" + "4444" + "4456" + "7888" + "8884",   //  9
+    "4444" + "4444" + "4456" + "5456" + "7884",   //  9   // #1230: flat datum, a short hill, then the raised-landing approach
     "4444" + "4444" + "4444" + "4888" + "8884",   // 10
     "4444" + "4444" + "4444" + "4888" + "8884",   // 11
     "4444" + "4444" + "4444" + "4888" + "8884",   // 12
@@ -4730,7 +4734,7 @@ const AUTHORED = {
     "..T." + "UU.." + "...." + ".TTT" + "TTT.",   //  6
     "..T." + "...." + "...." + ".TTT" + "TTT.",   //  7
     ".TTT" + "...." + "...." + ".TTT" + "TTT.",   //  8
-    ".TTT" + "...." + "..SS" + "STTT" + "TTT.",   //  9
+    ".TTT" + "...." + "...." + ".TTT" + "TTT.",   //  9
     ".TTT" + "...." + "...." + ".TTT" + "TTT.",   // 10
     ".TTT" + "...." + "...." + ".TTT" + "TTT.",   // 11
     ".TTT" + "...." + "...." + ".TTT" + "TTT.",   // 12
@@ -4802,7 +4806,10 @@ function buildAuthored(li) {
       return bad(pair[0] + ' row ' + y + ' is ' + pair[1][y].length + ' chars, not ' + N);
   }
   const cell = new Uint8Array(N * N), fz = new Int8Array(N * N),
-    cz = new Uint8Array(N * N).fill(CZ_DEF), feat = new Uint8Array(N * N);
+    cz = new Uint8Array(N * N).fill(CZ_DEF), feat = new Uint8Array(N * N),
+    outdoor = new Uint8Array(N * N);
+  for (const r of A.outdoorRects || []) for (let y = r.y; y < r.y + r.h; y++)
+    for (let x = r.x; x < r.x + r.w; x++) if (x >= 0 && y >= 0 && x < N && y < N) outdoor[y * N + x] = 1;
   const spots = [];
   let sx = -1, sy = -1, ex = -1, ey = -1, openCells = 0;
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
@@ -4874,9 +4881,12 @@ function buildAuthored(li) {
     // single default (js/40_render.js `tileF`), which is the one place that number lives - the authored path
     // used to declare nothing at all, which is how THE STACK stayed on 1.15 m after the rest of the game moved.
     floorTile: cfgL.floorTile,
-    fz, cz, vb: new Uint16Array(N * N), feat, ceilPlane: new Float64Array(N * N),
-    ceilSlab: new Uint16Array(N * N)
+    fz, cz, vb: new Uint16Array(N * N), feat, outdoor,
+    ceilPlane: new Float64Array(N * N), ceilSlab: new Uint16Array(N * N)
   };
+  // Outdoor columns keep a tall playable band for collision, but the renderer treats their roof
+  // as open sky. This is clearance, not an indoor ceiling change.
+  for (let i = 0; i < N * N; i++) if (outdoor[i] && !cell[i]) cz[i] = CZ_AUTH_TALL;
   // the same finalisation every path through this file ends with: the derived arrays are derived,
   // never authored, and anything that wrote MAP.fz/MAP.cz without this would ship last frame's ceilings
   MW = N; MH = N; linkBoundaries(); decalGridInit(); explored = new Uint8Array(N * N); S.revealed = 0;
